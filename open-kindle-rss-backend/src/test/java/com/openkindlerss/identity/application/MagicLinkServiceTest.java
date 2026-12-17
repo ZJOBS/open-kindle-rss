@@ -189,6 +189,13 @@ class MagicLinkServiceTest {
         }
 
         @Override
+        public Optional<UserAccount> findById(UUID id) {
+            return accountsByEmail.values().stream()
+                    .filter(account -> account.id().equals(id))
+                    .findFirst();
+        }
+
+        @Override
         public UserAccount createActive(String emailNormalized, Instant now) {
             UserAccount account = new UserAccount(USER_ID, emailNormalized, UserStatus.ACTIVE);
             accountsByEmail.put(emailNormalized, account);
@@ -212,6 +219,16 @@ class MagicLinkServiceTest {
         @Override
         public void updateDeliveryStatus(UUID tokenId, LoginTokenDeliveryStatus status) {
             updates.add(status);
+        }
+
+        @Override
+        public Optional<LoginTokenSnapshot> findByTokenHash(byte[] tokenHash) {
+            return Optional.empty();
+        }
+
+        @Override
+        public boolean consume(UUID tokenId, Instant now) {
+            return false;
         }
 
         List<LoginTokenDeliveryStatus> statusHistory() {

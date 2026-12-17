@@ -24,7 +24,8 @@
 | FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发 | 否 |
 | CONTENT_MAX_BYTES / CONTENT_RETRY_LIMIT | 正文上限和重试 | 否 |
 | DELIVERY_MAX_EPUB_BYTES / MAX_ITEMS | 投递上限 | 否 |
-| APP_LOGIN_TOKEN_TTL / RATE_LIMIT_* | 登录令牌有效期；默认 15m；限流阈值待下一任务接入 | 否 |
+| APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
+| RATE_LIMIT_* | 登录请求限流阈值；待后续任务接入 | 否 |
 | DATA_RETENTION_DAYS | 数据清理策略 | 否 |
 
 所有数值默认必须有边界校验。未列出具体默认值的项在阶段 0 定下合理保守值并说明依据。secret 不允许通过公开 API、异常堆栈或配置 dump 暴露。
@@ -34,7 +35,8 @@
 - 登录 token 用安全随机数生成，足够熵；数据库只保留加盐或不可逆哈希；一次性、短时有效、不可重放。
 - 请求 magic link 对存在/不存在邮箱返回相同文案与近似响应，避免枚举；按 IP、邮箱和全局限制频率；错误响应不泄露账户状态。
 - 当前实现（阶段 1.2）：`APP_ALLOWED_LOGIN_EMAILS` 控制允许邮箱（空列表默认无人可登录）；允许邮箱首次请求创建 `ACTIVE` 用户；原始 token 不落库，只存 SHA-256 哈希；默认 15 分钟 TTL；请求 IP 仅以 SHA-256 哈希存 `request_ip_hash`；固定使用 `APP_PUBLIC_BASE_URL` 生成链接。频率限制尚未实现，下一任务补齐后才能视为满足 SEC-05。
-- 登录 token 仅承载一次认证，不用作长期会话。验证成功后轮换 session id，存储其哈希，设置 Secure/HttpOnly/SameSite Cookie，并校验 CSRF。
+- 当前实现（阶段 1.3）：`POST /api/v1/auth/verify` 通过数据库条件更新原子消费一次性 token（仅未消费且未过期时写入 `consumed_at`），并在同一事务中创建会话；原始会话令牌为 32 字节安全随机数，只写入 HttpOnly、SameSite=Lax、Path=/ 的 `okr_session` Cookie，数据库只存 SHA-256 哈希。`APP_PUBLIC_BASE_URL` 为 `https://` 时 Cookie 自动带 Secure，本地 `http://` 开发地址不带 Secure，生产必须使用 HTTPS。会话默认 30 天（`APP_SESSION_TTL`，本项目候选值）；同一 token 重放、过期 token、未知 token 和禁用用户均返回统一 401，且不创建会话。CSRF 校验、`/auth/me`、`/auth/logout` 和请求限流尚未实现，SEC-05 仍未完全满足。
+- 登录 token 仅承载一次认证，不用作长期会话。验证成功后创建新会话，存储其哈希，设置 Secure/HttpOnly/SameSite Cookie，并校验 CSRF。
 - 邮件链接使用固定配置的 APP_PUBLIC_BASE_URL，不基于不可信 Host header 拼接。
 - 禁止将 magic link token 放在外部分析/追踪系统；页面加载后清除 URL token，并设置严格 Referrer-Policy。
 - 账户允许列表由部署方维护；首版默认不开匿名公开注册。用户增加/撤销需有管理员文档。

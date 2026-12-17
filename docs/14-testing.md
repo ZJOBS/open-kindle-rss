@@ -37,7 +37,8 @@
 ### 身份与授权
 
 - 当前阶段 1.2 覆盖：邮箱规范化边界、允许列表外/禁用用户不生成 token、token 只存 SHA-256 哈希、默认 TTL、固定基础 URL 链接、本地 GreenMail SMTP sink 收到登录邮件、统一 202 防枚举、空白邮箱 400 验证错误。
-- 待覆盖：有效/过期/重复使用/被撤销的登录链接、token 消费与会话轮换、频率限制（SEC-05）、Cookie 属性与 CSRF、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离。
+- 当前阶段 1.3 覆盖：有效 magic link 一次性消费并创建会话、重放/过期/未知 token 与禁用用户返回统一 401、空白 token 400 验证错误、HttpOnly/Secure/SameSite=Lax Cookie 属性、会话默认 30 天 TTL、数据库只存会话令牌 SHA-256 哈希。
+- 待覆盖：被撤销的会话、Cookie 在 HTTP 开发地址下不带 Secure、频率限制（SEC-05）、CSRF、`/auth/me`、`/auth/logout`、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离。
 
 ### 数据库迁移与备注
 

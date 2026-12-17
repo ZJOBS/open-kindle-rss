@@ -5,6 +5,7 @@ import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.identity.domain.UserStatus;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,11 @@ public class JpaUserAccountStore implements UserAccountStore {
     @Override
     public Optional<UserAccount> findByNormalizedEmail(String emailNormalized) {
         return repository.findByEmailNormalized(emailNormalized).map(JpaUserAccountStore::toDomain);
+    }
+
+    @Override
+    public Optional<UserAccount> findById(UUID id) {
+        return repository.findById(id).map(JpaUserAccountStore::toDomain);
     }
 
     @Override

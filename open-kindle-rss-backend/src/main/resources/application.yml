@@ -62,6 +62,7 @@ app:
   public-base-url: ${APP_PUBLIC_BASE_URL:http://127.0.0.1:5173}
   allowed-login-emails: ${APP_ALLOWED_LOGIN_EMAILS:}
   login-token-ttl: ${APP_LOGIN_TOKEN_TTL:15m}
+  session-ttl: ${APP_SESSION_TTL:30d}
   mail-from-address: ${SMTP_FROM_ADDRESS:no-reply@example.invalid}
 
 management:

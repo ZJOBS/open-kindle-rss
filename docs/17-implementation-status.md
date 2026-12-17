@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID 和阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink 已完成；基线 schema 的数据库表/列备注、identity JPA 实体字段备注以及代码与配置注释已统一为中文；认证校验、会话、限流和业务页面尚未实现。
+**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie 已完成；基线 schema 备注和代码注释已统一为中文；`/auth/me`、登出、CSRF、限流和业务页面尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java) | magic link 校验、会话、CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
+| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java) | `/auth/me`、登出、CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -39,8 +39,34 @@
 | 2026-12-17 | 统一 API 错误包络、服务端生成 `X-Request-Id`、内部异常脱敏 | docs/06-api.md（无新增 ADR） | `common.web`、HTTP 错误处理 |
 | 2026-12-17 | 允许列表邮箱首次请求 magic link 时创建 ACTIVE 用户；token 只存 SHA-256 哈希；默认 15 分钟 TTL；SMTP 密码支持 `_FILE` | docs/02-functional-rules.md、docs/12-configuration-security.md（无新增 ADR） | `identity`、`mail` 模块、`.env.example`、secret 白名单 |
 | 2026-12-17 | 基线 schema 通过 `V2__baseline_comments.sql` 添加中文表/列 `COMMENT`；identity JPA 实体类与字段添加中文 JavaDoc；不修改已提交的 V1 迁移 | docs/05-database.md（无新增 ADR） | `V2` 迁移、`DatabaseMigrationIntegrationTest`、identity 实体 |
+| 2026-12-17 | magic link 校验原子消费 token；会话默认 30 天 TTL；Cookie 名 `okr_session`，HttpOnly/SameSite=Lax，HTTPS 公开地址自动加 Secure；只存会话令牌 SHA-256 | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`AppProperties`、`.env.example` |
 
 ## 变更记录
+
+### 2026-12-17 — 阶段 1.3 magic link 校验、一次性消费与会话 Cookie
+
+**完成内容：**
+
+- 新增 `POST /api/v1/auth/verify`：请求体 `{ "token": "..." }`；成功返回 200 `{ "user": { "id", "email" } }` 并设置 `okr_session` Cookie；无效/过期/已消费 token 或禁用用户统一返回 401 `INVALID_OR_EXPIRED_TOKEN`；空白/超长 token 返回 400 验证错误包络。
+- `LoginTokenVerificationService` 在同一事务中校验 token 哈希、过期与用户状态，调用 `LoginTokenRepository.consume` 的条件更新原子消费 `consumed_at`，然后创建会话；会话令牌为 32 字节安全随机数，数据库只保存 SHA-256 哈希。
+- Cookie 属性：`HttpOnly`、`SameSite=Lax`、`Path=/`；`APP_PUBLIC_BASE_URL` 为 `https://` 时自动添加 `Secure`；默认会话 TTL 30 天（`APP_SESSION_TTL`），本项目候选值。
+- 新增配置 `APP_SESSION_TTL` 及 `AppProperties.sessionTtl`/`usesHttpsPublicBaseUrl()`；同步 `application.yml`、`.env.example`、`docs/02`、`docs/06`、`docs/12`、`docs/14`、`docs/17`。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=LoginTokenVerificationServiceTest,MagicLinkServiceTest,MagicLinkVerifyIntegrationTest,MagicLinkRequestIntegrationTest` → `Tests run: 18, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 67, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- 集成测试使用嵌入式 PostgreSQL 17.12.0 验证：有效 token 消费一次并生成会话哈希；Cookie 含 HttpOnly/Secure/SameSite=Lax/Path=/ 且 Max-Age=30 天；重放、过期、未知 token 与禁用用户均无会话，禁用用户 token 不被消费；空白 token 返回 `VALIDATION_ERROR`。
+
+**未验证或阻塞：**
+
+- `/auth/me`、`/auth/logout`、会话撤销、会话查找中间件、CSRF 校验与登录请求限流尚未实现；SEC-05 未完全满足。
+- 未验证 HTTP 公开地址下 Cookie 不带 Secure 的集成场景（仅在代码中按 `APP_PUBLIC_BASE_URL` 协议推导），未验证真实浏览器跨域/代理 Cookie 行为。
+- 未执行 Docker/Compose、独立 PostgreSQL、真实 SMTP/TLS 或远程 CI；原版行为 V-01 至 V-10 仍保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；会话 30 天默认 TTL、Cookie 名称与属性作为本项目候选实现记录在 docs/12，设备记住时长仍属原版 TBD。
+
+**下一步入口条件：** 用户检查并提交后，继续 `/auth/me`、`/auth/logout`/会话校验，或先补登录请求限流与 CSRF。
 
 ### 2026-12-17 — 代码与配置注释统一为中文
 

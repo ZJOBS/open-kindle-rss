@@ -12,6 +12,7 @@ public class AppProperties {
     private List<String> allowedLoginEmails = new ArrayList<>();
     private Duration loginTokenTtl = Duration.ofMinutes(15);
     private String mailFromAddress = "no-reply@example.invalid";
+    private Duration sessionTtl = Duration.ofDays(30);
 
     public String getPublicBaseUrl() {
         return publicBaseUrl;
@@ -43,5 +44,19 @@ public class AppProperties {
 
     public void setMailFromAddress(String mailFromAddress) {
         this.mailFromAddress = mailFromAddress;
+    }
+
+    public Duration getSessionTtl() {
+        return sessionTtl;
+    }
+
+    public void setSessionTtl(Duration sessionTtl) {
+        this.sessionTtl = sessionTtl;
+    }
+
+    /** 公开访问地址是否为 HTTPS；会话 Cookie 的 Secure 属性据此推导。 */
+    public boolean usesHttpsPublicBaseUrl() {
+        return publicBaseUrl != null
+                && publicBaseUrl.strip().regionMatches(true, 0, "https://", 0, "https://".length());
     }
 }

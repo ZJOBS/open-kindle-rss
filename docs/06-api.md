@@ -21,7 +21,9 @@
 
 魔法链接 token 不应通过 Referer 泄漏；验证页面要从 URL 中尽快清除 token。邮件发送和请求频率受限。注册/allowlist 策略详见 docs/12。
 
-已实现（阶段 1.2）：`POST /api/v1/auth/magic-link` 请求体 `{ "email": "..." }`，成功或未允许/无效/禁用邮箱统一返回 202 `{ "message": "If the address is allowed, a sign-in link has been sent." }`；空白/超长邮箱返回 400 错误包络。允许列表来自 `APP_ALLOWED_LOGIN_EMAILS`；允许邮箱首次请求创建 `ACTIVE` 用户；token 只存 SHA-256 哈希，默认 15 分钟过期；邮件链接固定为 `APP_PUBLIC_BASE_URL` + `/auth/verify?token=...`，不使用请求 Host 头。`/auth/verify`、会话 Cookie、CSRF、频率限制和前端页面尚未实现，`/auth/me`、`/auth/logout` 也尚未实现。
+已实现（阶段 1.2）：`POST /api/v1/auth/magic-link` 请求体 `{ "email": "..." }`，成功或未允许/无效/禁用邮箱统一返回 202 `{ "message": "If the address is allowed, a sign-in link has been sent." }`；空白/超长邮箱返回 400 错误包络。允许列表来自 `APP_ALLOWED_LOGIN_EMAILS`；允许邮箱首次请求创建 `ACTIVE` 用户；token 只存 SHA-256 哈希，默认 15 分钟过期；邮件链接固定为 `APP_PUBLIC_BASE_URL` + `/auth/verify?token=...`，不使用请求 Host 头。
+
+已实现（阶段 1.3）：`POST /api/v1/auth/verify` 请求体 `{ "token": "..." }`；有效 token 被原子消费并创建会话，返回 200 `{ "user": { "id": "uuid", "email": "规范化邮箱" } }`，同时通过 `Set-Cookie` 设置 `okr_session`（HttpOnly、SameSite=Lax、Path=/；`APP_PUBLIC_BASE_URL` 为 https 时加 Secure；默认 `Max-Age` 30 天，由 `APP_SESSION_TTL` 配置）。数据库只保存会话令牌的 SHA-256 哈希。无效、过期、已消费 token 或禁用用户统一返回 401 错误包络 `{ "error": { "code": "INVALID_OR_EXPIRED_TOKEN", ... } }`，不设置 Cookie；空白 token 返回 400 验证错误。`/auth/me`、`/auth/logout`、CSRF 校验、频率限制和前端登录页面尚未实现。
 
 ## 3. 来源目录与订阅
 
