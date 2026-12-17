@@ -1,0 +1,100 @@
+# 本地开发说明
+
+本文件描述当前代码骨架的构建方式。产品与架构约束以 `AGENTS.md` 和 `docs/` 为准；本文件只记录实际可执行的开发命令。
+
+## 当前范围
+
+阶段 0.2 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线：
+
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库。
+- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL。
+- 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
+- 尚未实现：Docker Compose、secret 文件（`_FILE`）加载、认证、API、业务页面和后续领域模块的 JPA 映射。
+
+## 环境要求
+
+- JDK 25（构建与运行基线；`.java-version` 已声明，`pom.xml` 使用 `--release 25`）
+- Node.js 22+（当前开发机使用 Node 26 验证）
+- npm 10+
+- 仅运行应用时需要可访问的 PostgreSQL 17；`./mvnw test` 使用嵌入式 PostgreSQL 17
+- 后端构建使用仓库内 Maven Wrapper，不要求全局 Maven
+
+macOS 上如安装了多个 JDK，构建前显式指定：
+
+```bash
+export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home
+```
+
+嵌入式 PostgreSQL 测试二进制通过 Maven profile 按平台选择，当前覆盖 Linux x86_64/ARM64 与 macOS x86_64/ARM64。
+
+## 后端
+
+```bash
+cd open-kindle-rss-backend
+./mvnw test
+./mvnw verify
+```
+
+启动应用前需准备 PostgreSQL 17 数据库和用户。默认连接：
+
+```text
+SPRING_DATASOURCE_URL=jdbc:postgresql://127.0.0.1:5432/open_kindle_rss
+SPRING_DATASOURCE_USERNAME=open_kindle_rss
+SPRING_DATASOURCE_PASSWORD=
+```
+
+可通过环境变量覆盖 URL、用户名、密码及连接池上限/空闲数（`DB_POOL_MAX_SIZE`、`DB_POOL_MIN_IDLE`）。不得把真实 secret 写入仓库。
+
+```bash
+./mvnw spring-boot:run
+```
+
+启动时 Flyway 执行 `src/main/resources/db/migration` 下的版本迁移，Hibernate 只校验实体与表结构是否一致，不自动建表或改表。默认监听 `http://127.0.0.1:8080`。健康端点：
+
+- `GET /actuator/health/liveness`：进程存活状态
+- `GET /actuator/health/readiness`：包含 `readinessState` 与数据库连接检查 `db`
+- `/actuator/health` 不返回组件细节，其他 Actuator 端点不暴露
+- 数据库不可用或迁移失败时应用不会启动，readiness 也不会返回 `UP`
+
+## 前端
+
+```bash
+cd open-kindle-rss-frontend
+npm install
+npm run dev
+```
+
+默认监听 `http://127.0.0.1:5173`，并把 `/api` 与 `/actuator` 代理到 `http://127.0.0.1:8080`。后端地址可通过 `BACKEND_URL` 覆盖：
+
+```bash
+BACKEND_URL=http://127.0.0.1:8080 npm run dev
+```
+
+构建与静态检查：
+
+```bash
+npm run lint
+npm run build
+```
+
+## 目录与模块边界
+
+```text
+open-kindle-rss-backend/src/main/java/com/openkindlerss/
+  <module>/             # identity、catalog、subscription 等按业务模块分包
+  identity/domain/      # 领域实体与枚举（当前含 AppUser、LoginToken、UserSession）
+  identity/repository/  # Spring Data JPA 仓库
+open-kindle-rss-backend/src/main/resources/
+  application.yml       # 数据源、JPA、Flyway、Actuator 运行配置
+  db/migration/         # 纯 SQL Flyway 版本迁移
+open-kindle-rss-frontend/src/
+  api/                  # HTTP 访问封装
+  components/           # 跨页面展示组件
+  pages/                # 路由页面
+```
+
+后端保持一个 Maven 模块，模块之间只通过应用服务接口协作；后续用 ArchUnit 固化依赖方向。跨模块不做 JPA 关联遍历；并发敏感的租约/`SKIP LOCKED`/批量更新使用 `JdbcTemplate` 显式 SQL。前端不直接访问数据库或第三方 feed，所有授权由后端执行。
+
+## 配置与 secret
+
+仓库只提交示例配置。实际 `.env`、`secrets/`、抓取产物和构建输出不得提交；secret 只从环境变量或 `_FILE` 挂载读取，具体规则见 `docs/12-configuration-security.md`。当前应用通过 `SPRING_DATASOURCE_PASSWORD` 环境变量接收数据库密码；`_FILE` 注入与 Compose 文件尚未落地。

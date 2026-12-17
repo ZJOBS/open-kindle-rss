@@ -1,0 +1,74 @@
+# 03 — 系统架构
+
+## 1. 设计原则
+
+- 一个可独立部署的 Spring Boot 模块化单体；模块以应用服务和领域接口协作，避免跨模块直接写表。
+- PostgreSQL 是业务数据和持久化调度状态的唯一主存储。Quartz 使用同一 PostgreSQL，但独立 schema 或表前缀。
+- 外部输入均不可信；抓取、邮件和文件生成都有边界、超时、大小上限及可观测结果。
+- 外部副作用通过数据库状态和幂等键协调。关键业务事件可先在事务中记录；首版无需消息代理。
+- 前端是独立构建的 React/TypeScript SPA，经反向代理与后端同源部署，减少 CORS 和公开端口。
+
+## 2. 逻辑模块
+
+| 模块 | 负责 | 主要依赖 |
+|---|---|---|
+| identity | 用户、允许登录策略、magic link 与会话 | mail outbound、数据库 |
+| catalog | FeedSource 目录、手动 URL 发现与元数据 | feed fetch/解析 |
+| subscription | 用户订阅、分组、批量管理 | catalog、feed polling |
+| ingestion | Quartz 轮询、RSS/Atom 规范化、去重 | Rome、HTTP client、数据库 |
+| content | HTML 抓取、Jsoup 清理、Readability4J 提取 | ingestion、网络安全策略 |
+| library | 文章查询、全文搜索、收藏、规则匹配 | content、subscription |
+| delivery | 投递计划、批次、候选内容快照 | library、subscription |
+| epub | EPUB 3 包装、资源处理、校验 | delivery snapshot |
+| mail | SMTP 发送、结果记录、错误分类 | identity、delivery |
+| operations | 健康、清理、审计、管理员状态 | all modules read-only / explicit ports |
+
+目录建议：各功能模块按 domain/application/adapter 分包；共享的基础类型只放在有限的 common 包中，不建立无边界的 shared/util 大包。模块依赖方向为 Web/Job/Adapter → Application → Domain；领域对象不依赖 Spring、Rome、Jsoup 或数据库 ORM。
+
+## 3. 运行时组件
+
+~~~text
+浏览器
+  │ HTTPS (反向代理可选/推荐)
+  ▼
+React SPA ── /api ── Spring Boot 单体
+                         ├─ REST Controller
+                         ├─ 应用服务 / 领域模块
+                         ├─ PostgreSQL 17 (业务 + Quartz JobStore)
+                         ├─ RSS/网页 HTTP 客户端 (出站)
+                         ├─ SMTP 服务 (出站)
+                         └─ 文件临时目录 (EPUB 构建后清理)
+~~~
+
+开发和部署拓扑见 docs/11-deployment-nas.md。PostgreSQL 数据卷和上传/导出持久卷均需备份策略；EPUB 临时文件默认不持久，成功/失败批次是否保留归档由配置决定。
+
+## 4. 请求与异步任务边界
+
+- REST 请求负责验证和持久化用户意图，快完成的读写可同步返回。
+- feed 轮询、正文抓取、批次组装和 SMTP 发送在后台执行；API 返回任务/批次 ID 和当前状态。
+- Quartz job 本身只调用应用服务。领域规则和幂等逻辑不能埋在 Job 类中。
+- 一次批量操作拆成有上限的小任务；数据库事务不跨越网络 I/O。
+- 首版的任务调度可由 Quartz 直接触发模块服务，作业处理需要短事务、租约/锁和可恢复状态，不要求消息队列。
+
+## 5. 事务与幂等
+
+1. 轮询：获取 FeedSource 的短租约 → 发 HTTP 请求（事务外）→ 在短事务中 upsert 条目和记录 poll result → 释放租约。
+2. 正文：原子领取一篇待处理内容并增加 attempt → 网络抓取/解析（事务外）→ 按 entry_id + processor_version 保存结果；重复工作安全覆盖同版本快照。
+3. 批次：以 user_id + window_start + window_end + plan_version 建立自动批次唯一键；手动批次以请求幂等键去重。先保存所选条目快照，再生成 EPUB。
+4. 邮件：提交 SENDING 状态/尝试记录后向 SMTP 发送；SMTP 返回后保存 message-id 和结果。连接中断或响应丢失时使用 UNCERTAIN，不假定邮件未送达。
+5. 手动重试必须引用原批次并留下 attempt 记录；是否重发整包或仅失败项由产品规则决定，首版只开放安全、明确的操作。
+
+## 6. 网络与客户端
+
+- 优先使用一个带连接池、总超时、重定向限制和响应体限制的 HTTP client；RSS 与正文共享 SSRF 守卫，但使用不同并发/频率配置。
+- DNS 解析后和每次重定向前都校验目标地址，阻止回环、私网、链路本地、多播、保留地址和云元数据地址；重定向次数有限。
+- TLS 证书验证不得关闭。User-Agent 应标明应用及联系信息，具体文案 TBD。
+- SMTP 由 Spring mail adapter 封装；认证凭据只在启动时注入，不通过普通配置读取 API 返回。
+
+## 7. 前端边界
+
+React 页面按发现/订阅、文章库、规则、投递、设置组织。所有授权在后端执行；前端隐藏按钮不构成权限检查。API 返回统一错误格式和 request_id。React 不直接访问数据库或第三方 feed。
+
+## 8. 演进路径
+
+如 NAS 负载测量显示单实例不足，先优化轮询批量、索引和并发；需要水平扩容时再评估多副本 Quartz、分离 worker 或消息系统，并新增 ADR。任何拆分都需保留 PostgreSQL 状态机和幂等语义，不得作为首版前置条件。

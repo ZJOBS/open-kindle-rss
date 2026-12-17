@@ -1,0 +1,120 @@
+# 17 — 实施状态
+
+## 当前状态
+
+**状态：** 阶段 0 进行中。前后端可构建骨架与 PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线已落地；Compose、认证和业务功能尚未实现。
+
+**最近更新：** 2026-12-17
+
+## 阶段状态
+
+| 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
+|---|---|---|---|
+| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线待用户检查） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | 环境样例、secret `_FILE` 注入、Compose/真实容器验证待做；原版行为仍 TBD |
+| 1 骨架与身份 | 未开始 | TBD | 阶段 0 收尾后进入；当前仅有 identity 持久化映射 |
+| 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
+| 3 轮询与条目 | 未开始 | TBD | — |
+| 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
+| 5 EPUB 3 | 未开始 | TBD | 目标 Kindle 渲染待验证 |
+| 6 SMTP/手动投递 | 未开始 | TBD | 需要用户自有 SMTP 和 Kindle 地址 |
+| 7 自动计划/恢复 | 未开始 | TBD | “当天”窗口和 DST 策略待定 |
+| 8 NAS 发布 | 未开始 | TBD | 目标机型/资源未确认 |
+
+## 待验证项
+
+维护 docs/02-functional-rules.md 中 V-01 至 V-10 的状态。每条记录：验证人、日期、目标版本/环境、步骤、结果、证据位置、对应需求/API/数据模型变更。如无法验证，保持 TBD 并写采用的临时行为及原因。
+
+当前 V-01 至 V-10 均保持 TBD，本任务未改变任何原版行为假设。
+
+## 决策记录
+
+| 日期 | 决策 | ADR | 影响 |
+|---|---|---|---|
+| 本设计包 | 模块化单体作为部署形态 | decisions/ADR-0001-modular-monolith.md | 单体模块边界 |
+| 本设计包 | 处理管线采用持久化状态与幂等步骤 | decisions/ADR-0002-processing-pipeline.md | RSS/正文/调度 |
+| 本设计包 | 邮件投递结果保留不确定状态 | decisions/ADR-0003-kindle-delivery.md | 批次/邮件重试 |
+| 2026-12-16 | 工程与构建基线 | decisions/ADR-0004-engineering-baseline.md | 构建工具、迁移、前端、HTTP client、EPUB |
+| 2026-12-17 | 构建/运行基线同步为 Java 25；无 Docker 的本地测试采用固定版本嵌入式 PostgreSQL 17 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、`.java-version`、CI、开发文档与测试栈 |
+
+## 变更记录
+
+### 2026-12-17 — 阶段 0.2 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线
+
+**完成内容：**
+
+- 按用户要求将项目构建/运行基线从 Java 21 同步为 Java 25：`pom.xml` 使用 `java.version=25`、`maven.compiler.release=25`，并同步 `.java-version`、CI、README、AGENTS、DEVELOPMENT、概览和 ADR 记录。
+- 后端依赖新增 `spring-boot-starter-data-jpa`、`flyway-core`、`flyway-database-postgresql`、`postgresql` 运行时驱动；测试范围加入 Zonky `embedded-postgres` 2.2.3，并通过 OS profile 固定 PostgreSQL 17.12.0 二进制。
+- 数据源配置改为环境变量驱动：`SPRING_DATASOURCE_URL`、`SPRING_DATASOURCE_USERNAME`、`SPRING_DATASOURCE_PASSWORD`、`DB_POOL_MAX_SIZE`、`DB_POOL_MIN_IDLE`；Hikari 连接池设置连接/校验超时。仓库未写入真实密码。
+- Flyway 从 `classpath:db/migration` 对 `app` schema 执行纯 SQL 迁移，校验迁移命名并自动创建 schema；Hibernate 配置 `open-in-view=false`、`ddl-auto=validate`、UTC 时区和默认 schema，不通过 JPA 自动建表或改表。
+- `V1__baseline.sql` 建立 `app` schema 和 15 张业务表（`app_user`、`login_token`、`user_session`、`user_feed_group`、`feed_source`、`subscription`、`feed_entry`、`article_content`、`filter_rule`、`favorite`、`delivery_plan`、`delivery_batch`、`delivery_batch_item`、`delivery_attempt`、`poll_run`）：UUID 主键、UTC `timestamptz`、外键、状态/数值 CHECK 约束、唯一键与文档要求的索引。
+- 通过部分唯一索引保证自动批次 `(user_id, window_start, window_end, plan_version)` 唯一、手动批次 `(user_id, trigger_request_id)` 幂等；CHECK 约束要求 MANUAL 批次必须带 `trigger_request_id` 且 `window_end > window_start`。这为 AC-08 提供数据库约束基础，批次业务服务与并发/重启测试尚未实现。
+- `app_user.email_normalized` 使用 `varchar(320)` 唯一约束，未引入 CITEXT 扩展；邮箱规范化由应用后续实现。
+- 新增 identity 模块 JPA 映射：`AppUser`、`LoginToken`、`UserSession` 实体、对应状态枚举与 Spring Data JPA 仓库（`AppUserRepository`、`LoginTokenRepository`、`UserSessionRepository`）。其他业务表暂不映射实体，随对应模块阶段补充，避免一次性生成未实现模块的持久化代码。
+- Actuator 保持仅暴露 `health`、`show-details=never`；readiness 分组显式包含 `readinessState` 与 `db`，数据库不可用时 readiness 不返回 `UP`；liveness 仍只表示进程存活（对应 OPS-04 的当前实现基础，尚未做数据库故障注入测试）。
+- 测试支撑：`PostgresIntegrationTest` 每个测试 JVM 启动一个临时 PostgreSQL 17.12.0 实例并通过动态属性注入数据源；原有 context/健康端点测试改为使用真实 PostgreSQL，新增迁移、身份仓库唯一约束、批次部分唯一索引/CHECK 约束集成测试。
+
+**实际执行的验证：**
+
+- 在 macOS arm64、Java 25.0.2 环境首次运行 `./mvnw -B test` 时，旧测试因尝试连接本机 `127.0.0.1:5432` 而失败；改为嵌入式 PostgreSQL 测试支撑后修复。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 16, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`（包含 9 个主源码文件与 6 个测试源码文件编译；测试覆盖迁移、15 张业务表、timestamptz、身份实体读写与唯一约束、批次唯一/CHECK 约束、应用上下文与健康端点）。
+- 上述测试日志确认实际使用嵌入式 PostgreSQL 17.12.0（`aarch64-apple-darwin`），Flyway 成功应用 V1，Hibernate `ddl-auto=validate` 初始化通过；第二个 Spring 测试上下文复用同一数据库时 Flyway 校验版本 1 已是最新。
+- 全仓库检索旧项目名（大小写不敏感，排除 `.git`、`node_modules`、`target`、`dist`）→ 无匹配。
+- 本任务未修改前端源码，因此未重跑前端 format/lint/build；沿用阶段 0.1 的前端检查证据。
+
+**未验证或阻塞：**
+
+- 本机无 Docker，且未安装独立 `psql`/PostgreSQL 服务；Docker Compose、容器启动、真实容器网络和独立 PostgreSQL 实例启动未执行。数据层仅在嵌入式真实 PostgreSQL 17.12.0 上验证，未使用 H2 或 mock 替代。
+- 嵌入式 PostgreSQL 测试二进制仅在 macOS arm64 实际运行；Linux/macOS x86_64 profile 已配置但本环境未执行，GitHub Actions 工作流尚未在远程实际运行。
+- `_FILE` secret 文件加载、`SPRING_DATASOURCE_PASSWORD_FILE`、`.env.example` 与 Compose 文件尚未实现；当前数据库密码通过 `SPRING_DATASOURCE_PASSWORD` 环境变量读取。
+- 其他 12 张业务表尚无 JPA 实体/仓库和服务层；无 API、登录、业务页面或邮件投递实现。
+- 原版行为 V-01 至 V-10 仍未验证，保持 TBD；未默认开启匿名注册或真实 Kindle 邮件发送。
+
+**TBD/ADR 变化：** ADR-0004 已记录 Java 25 基线更新与嵌入式 PostgreSQL 17 本地测试回退方案；新增实现采用应用规范化文本列而非 CITEXT 扩展；V-01 至 V-10 无变化。未新增微服务、消息代理或额外基础设施前提。
+
+**下一步入口条件：** 用户检查并提交本任务后，进入阶段 0 剩余配置/环境基线与最小验证（`.env.example`、secret `_FILE` 读取或明确的注入方式、模块依赖规则/ArchUnit、Compose；Compose 验证需要 Docker 或用户认可的环境），或按用户指定先进入阶段 1 登录/会话功能。在这些入口条件完成前不进入下一阶段业务实现。
+
+### 2026-12-16 — 阶段 0.1 前后端框架骨架（历史记录：Java 基线已于 0.2 升级为 25）
+
+**完成内容：**
+
+- 新增 ADR-0004，固定 Maven 3.9.9、Spring Boot 3.5.16、Java 21、Flyway、Spring Data JPA + JdbcTemplate、Vite 8 + React 19 + Ant Design 6、Apache HttpClient 5、自研 EPUB 3 和测试栈。
+- 后端：Maven Wrapper、最小 Spring Boot 服务、Actuator liveness/readiness；仅暴露 health，`show-details=never`。
+- 前端：Vite + React + TypeScript + Ant Design SPA 骨架；系统状态页通过 Vite 代理读取后端 readiness；404 页面。
+- 目录统一命名为 `open-kindle-rss-backend` 与 `open-kindle-rss-frontend`，同步更新构建命令、CI、忽略规则和文档链接。
+- 项目标识统一为 `open-kindle-rss`：Java 包改为 `com.openkindlerss`，Maven `artifactId` 改为 `open-kindle-rss`，前端包名改为 `open-kindle-rss-frontend`，移除全部旧项目名字样。
+- 工程基础：根 `.gitignore`、`.editorconfig`、`.java-version`、`DEVELOPMENT.md`、GitHub Actions CI 配置（后端 `verify`、前端 lint/build）。
+- 前端使用 oxlint + Prettier；后端编译目标 `--release 21`。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=<jdk21> ./mvnw -B clean verify` → `Tests run: 4, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-frontend && npm run format:check` → 所有文件符合 Prettier。
+- `cd open-kindle-rss-frontend && npm run lint` → 通过，无警告。
+- `cd open-kindle-rss-frontend && npm run build` → TypeScript 检查与 Vite 构建通过。
+- 手工联调：后端监听 18080、Vite 监听 15173；`GET http://127.0.0.1:15173/actuator/health/readiness` 经代理返回 `{"status":"UP"}`；首页标题为 `Open Kindle RSS`。
+
+**未验证或阻塞：**
+
+- 本机未安装 Docker，PostgreSQL/Flyway/Compose 尚未实现和验证。
+- CI 工作流已加入配置，但尚未在远程仓库实际运行。
+- 前端目前只有系统状态页，无登录、订阅、文章或投递页面。
+- 原版行为 V-01 至 V-10 仍未验证，保持 TBD。
+
+**TBD/ADR 变化：** 新增 ADR-0004；Flyway、ORM、HTTP client 和 EPUB 方案已定案，但尚未落地代码。
+
+## 变更日志模板
+
+~~~text
+日期：YYYY-MM-DD
+阶段：
+改动：
+验收 ID：
+实际执行的构建/测试/手工检查：
+结果及证据：
+未执行项/原因：
+TBD 或 ADR 变化：
+遗留问题：
+下一阶段入口条件：
+~~~
+
+不得将自动生成的设计内容标记成已实现；更新状态前检查实际代码、迁移和运行证据。

@@ -1,0 +1,102 @@
+# 04 — 领域模型与状态
+
+## 1. 领域关系
+
+~~~text
+User 1──N Subscription N──1 FeedSource 1──N FeedEntry 1──0..1 ArticleContent
+  │             │                           │                    │
+  ├──N Favorite ────────────────────────────┘                    │
+  ├──N FilterRule (可选作用域到 Subscription)                    │
+  └──1 DeliveryPlan ──N DeliveryBatch ──N BatchItem ─────────────┘
+                                            └──N DeliveryAttempt
+~~~
+
+FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可由多个用户订阅的来源共享，因此收藏、过滤、送入批次均通过 user_id 关系计算，不在 FeedEntry 上保存单用户字段。若首版确认采用严格单用户，仍保持用户外键以免未来迁移困难。
+
+## 2. 核心实体
+
+| 实体 | 标识及关键字段 | 说明 |
+|---|---|---|
+| User | UUID、email_normalized、status、created_at | 用户身份；个人部署初始只开放管理员邮箱 |
+| LoginToken | token_hash、user_id、expires_at、consumed_at | 只保存令牌哈希，不存明文 magic link token |
+| Session | session_hash、user_id、expires_at、revoked_at | 浏览器会话，Cookie 只存高熵随机值 |
+| FeedSource | UUID、feed_url、site_url、title、status、etag、last_modified | 规范化订阅源和最近轮询信息 |
+| Subscription | UUID、user_id、feed_source_id、enabled、group_id、created_at | 用户对源的关系及个性化轮询/展示设置 |
+| FeedEntry | UUID、feed_source_id、external_id、canonical_url、title、published_at、content_hash | 规范化 feed 条目；以 source + dedupe key 唯一 |
+| ArticleContent | feed_entry_id、status、text/html sanitized、processor_version、attempt_count | 可读正文及其处理状态 |
+| FilterRule | UUID、user_id、subscription_id nullable、kind、operator、value、enabled、position | 用户的规则；字段枚举须经 API 验证 |
+| Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
+| DeliveryPlan | UUID、user_id、timezone、local_time、enabled、rule_version | 用户投递设置；具体窗口候选规则待确认 |
+| DeliveryBatch | UUID、user_id、window_start/end、status、epub_hash、created_at | 固定内容快照的投递批次 |
+| BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、url_snapshot | 批次中不可变的文章序列/快照 |
+| DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、error_code | 每次发送结果；保留不确定状态 |
+| PollRun | feed_source_id、started_at、finished_at、status、http_status、error_code | 每次轮询的诊断记录 |
+
+## 3. 状态机
+
+### FeedSource.poll_status
+
+~~~text
+FeedSource.status: ACTIVE ↔ DISABLED; INVALID 表示来源配置无效
+FeedSource.poll_status: IDLE → POLLING → IDLE
+                                  └→ RETRY_WAIT → POLLING
+~~~
+
+来源可用状态与轮询状态分字段，防止一次暂时性错误把订阅关系删除；对应 feed_source 表的 status 和 poll_status 字段见 docs/05。
+
+### ArticleContent.status
+
+~~~text
+PENDING → FETCHING → READY
+                   ├→ UNAVAILABLE
+                   └→ RETRY_WAIT → FETCHING
+~~~
+
+READY 表示已保存经过净化的可读内容；UNAVAILABLE 表示本轮策略已确认无法提取或到达最大尝试次数，可仍使用 FeedEntry 摘要/原文链接。临时超时用 RETRY_WAIT。过滤是对用户与 FeedEntry 的计算结果，不是正文状态。
+
+### DeliveryBatch.status
+
+~~~text
+PLANNED → BUILDING → READY → SENDING → SENT
+             └→ FAILED       ├→ PARTIAL
+                             ├→ FAILED
+                             └→ UNCERTAIN
+READY / FAILED / PARTIAL → CANCELLED 或按明确操作重新生成/重发
+~~~
+
+- PLANNED：候选窗口登记，尚未生成内容快照。
+- BUILDING：选择条目并生成 EPUB；可由租约过期后恢复。
+- READY：EPUB 和条目快照已持久记录/可重新生成，尚未投递。
+- SENDING：邮件调用进行中。
+- SENT：SMTP 接受了邮件；不表示 Kindle 已实际送达或下载。
+- PARTIAL：多封/多收件项场景下仅部分成功；首版单收件时通常不使用。
+- FAILED：明确失败且可判定没有被 SMTP 接受。
+- UNCERTAIN：请求可能已被 SMTP 接受，但确认结果缺失；需要人工核对或采用显式重发策略。
+- CANCELLED：用户显式取消，不代表已经撤回已发邮件。
+
+### DeliveryAttempt.status
+
+CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN。仅 ACCEPTED 对应批次 SENT；连接超时等不确定错误为 UNKNOWN，升级批次 UNCERTAIN。SMTP 的 ACCEPTED 不等同于 Kindle 设备端成功。
+
+## 4. 状态转换要求
+
+- 使用 compare-and-set 更新和事务内唯一约束，防止多个 worker 同时领取同一项。
+- 每个重试保留 attempt_count、next_attempt_at、last_error_code、last_error_at。
+- 超时/进程退出后，恢复作业先检查租约和数据库状态，再决定重试；不得把 SENDING 直接认定失败。
+- 状态变化附带 changed_at 和 request/job correlation id。旧错误正文应脱敏。
+- API 不接受任意状态字段写入，只暴露“启用订阅”“重试抓取”“取消批次”等命令。
+
+## 5. 时间语义
+
+- 数据库事件时间以 UTC timestamptz 存储。
+- 计划采用用户 IANA timezone 解释本地日历窗口和 local_time。夏令时无效/重复时间点的处理需固定 Java 策略并覆盖测试。
+- 批次保存实际 window_start、window_end、timezone、plan_version；重试沿用原窗口，不能重新计算成当前窗口。
+- “当天”具体用发布时间还是首次发现时间作为归属，属于 TBD。数据模型同时保留 published_at、first_seen_at，批次规则版本决定取舍。
+
+## 6. 不变量
+
+1. 一个用户不能访问另一用户的 Subscription、Favorite、FilterRule、DeliveryPlan 或批次。
+2. FeedEntry 的外部身份去重作用域至少包含 FeedSource。
+3. BatchItem 创建后属于内容快照；源标题或正文更新不能悄悄改写已生成 EPUB 的历史内容。
+4. 自动批次唯一键为 user_id + window_start + window_end + plan_version；手动批次以请求幂等键防重，用户显式再次投递时生成新的请求键并留下审计记录。
+5. 邮件结果不确定时保留 UNCERTAIN/UNKNOWN，不自动声称成功或失败。

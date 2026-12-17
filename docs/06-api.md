@@ -1,0 +1,91 @@
+# 06 — HTTP API 契约基线
+
+## 1. 通用约定
+
+- 根路径 `/api/v1`；JSON；UTF-8；时间戳 ISO-8601 UTC；分页采用 limit + opaque cursor，默认和最大值由配置限定。
+- 后端授权每个用户资源；user_id 从会话解析，客户端不得指定覆盖。
+- 写操作的幂等性通过资源唯一约束或 Idempotency-Key 支持；外部副作用必须可查状态。
+- 错误格式：`{ "error": { "code": "...", "message": "...", "requestId": "...", "retryable": false } }`。message 可展示，内部细节只写脱敏日志。
+- 未认证 401；无权限 403 或为防枚举返回 404；字段验证 400/422；限流 429；冲突 409；服务器错误 500。
+- 以下是资源和行为契约基线，不意味着已经有实现。具体 DTO、OpenAPI 文档在阶段实现时同步生成并纳入版本控制。
+
+## 2. 身份
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| POST | /auth/magic-link | 请求登录邮件；返回统一确认，防邮箱枚举 |
+| POST | /auth/verify | 提交一次性 token，创建 HttpOnly 会话 Cookie |
+| GET | /auth/me | 当前用户和非敏感配置摘要 |
+| POST | /auth/logout | 撤销当前会话、清除 Cookie |
+
+魔法链接 token 不应通过 Referer 泄漏；验证页面要从 URL 中尽快清除 token。邮件发送和请求频率受限。注册/allowlist 策略详见 docs/12。
+
+## 3. 来源目录与订阅
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | /catalog/feeds | 分页检索来源目录，支持 query/category（类别是否启用 TBD） |
+| POST | /catalog/discover | 对用户提供的 URL 执行安全发现/解析，不创建订阅 |
+| GET | /subscriptions | 当前用户订阅列表、过滤状态 |
+| POST | /subscriptions | 以 feed_source_id 或已验证发现结果创建订阅 |
+| PATCH | /subscriptions/{id} | 启停、重命名、分组等允许字段 |
+| DELETE | /subscriptions/{id} | 取消订阅，不删除共享源 |
+| POST | /subscriptions/bulk | 批量创建/更新/删除，返回逐项结果 |
+| POST | /subscriptions/{id}/refresh | 请求一次后台轮询，返回 poll_run_id |
+| GET | /subscriptions/{id}/status | 最近轮询、条目数、错误码 |
+
+目录记录要显式标识 curated/community/user-added 来源；若社区共享未确认，则禁止公开个人添加项。bulk API 必须限制数量并允许部分成功明细。
+
+## 4. 条目、搜索与收藏
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | /entries | 分页列出当前用户订阅可见条目；支持 feed、日期、favorite、query 过滤 |
+| GET | /entries/{id} | 条目元数据与正文状态；授权需验证当前订阅或收藏关系 |
+| POST | /entries/{id}/content/retry | 请求重试正文抓取，返回内容状态 |
+| PUT | /entries/{id}/favorite | 幂等收藏 |
+| DELETE | /entries/{id}/favorite | 幂等取消收藏 |
+| GET | /favorites | 当前用户收藏列表 |
+
+搜索不透露其他用户的条目关系；无正文条目仍可按元数据搜索。查询语法仅开放明确列出的参数，不拼接 SQL。
+
+## 5. 规则
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | /filter-rules | 列出当前用户规则 |
+| POST | /filter-rules | 创建规则，服务端验证 field/operator/value |
+| PATCH | /filter-rules/{id} | 修改规则 |
+| DELETE | /filter-rules/{id} | 删除规则 |
+| POST | /filter-rules/preview | 对一组近期条目预览匹配结果，不持久化 |
+
+API 必须把规则应用范围、比较语义、错误正则策略明确化；首版如未支持 REGEX，必须拒绝，不可静默解释成普通文本。
+
+## 6. 投递
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | /delivery-plan | 当前用户安全配置，不返回 SMTP secret |
+| PUT | /delivery-plan | 保存 Kindle 地址、时区、时间、过滤/计划参数 |
+| POST | /delivery/preview | 返回候选条目数、清单、估算体积；不发送邮件 |
+| POST | /delivery/batches | 手动创建/构建批次，Idempotency-Key 映射到 trigger_request_id |
+| GET | /delivery/batches | 列出当前用户批次 |
+| GET | /delivery/batches/{id} | 状态、窗口、项目、尝试记录（脱敏） |
+| GET | /delivery/batches/{id}/download | 下载 EPUB；授权且有时效，文件名安全化 |
+| POST | /delivery/batches/{id}/send | 显式发送 READY 批次；重发策略需限制并审计 |
+| POST | /delivery/batches/{id}/cancel | 取消未发送/可取消批次 |
+
+自动调度不通过公开 API 暴露任意 cron。SMTP 配置是实例级部署设置，通过运维环境配置，不从普通用户 API 接收密码。
+
+## 7. 运维与健康
+
+`GET /actuator/health/liveness` 仅检查进程存活；`GET /actuator/health/readiness` 检查 DB 和关键依赖。管理细节端点应只绑定内部网络或关闭。应用版本、迁移版本和不敏感配置状态可以受保护的页面展示。
+
+## 8. 安全要求
+
+- Cookie 会话默认 SameSite=Lax、Secure（HTTPS）、HttpOnly；CSRF 对 cookie-auth 写请求启用 token 或同源策略保护。
+- CORS 默认同源；开发代理单独配置。
+- 所有资源 ID 读写都在查询中加入当前 user_id/授权关系，不能先读取再依赖前端判断。
+- URL、邮箱、过滤表达式、分页和批量大小全部服务端验证。
+- 登录和发送接口限流；返回值避免枚举账户。
+- 遇到跨模块契约变更，更新本文和 OpenAPI schema，并在状态文件记录。

@@ -1,2 +1,57 @@
-# open-kindle-rss
-订阅rss 推送kindle
+# Open Kindle RSS 工程文档包
+
+本套文档用于指导 AI coding agent 分阶段实现个人部署的 Open Kindle RSS 核心功能复刻版。产品和技术基线已固定；原版行为证据不足处明确标注 TBD / 待验证，避免伪造兼容性承诺。
+
+## 目录
+
+~~~text
+open-kindle-rss/
+├── AGENTS.md                         # agent 入口和协作规则
+├── README.md                         # 本说明和阅读顺序
+└── docs/
+    ├── 00-overview.md                # 目标、边界、术语、关键约束
+    ├── 01-prd.md                     # 用户、需求、范围与质量属性
+    ├── 02-functional-rules.md        # 功能和业务规则、待验证清单
+    ├── 03-architecture.md            # 模块化单体及运行时设计
+    ├── 04-domain-and-states.md       # 领域对象与状态机
+    ├── 05-database.md                # PostgreSQL 结构建议与迁移规则
+    ├── 06-api.md                     # REST API 契约基线
+    ├── 07-rss-fetch-content.md       # RSS、抓取、安全与正文处理
+    ├── 08-epub.md                    # EPUB 3 生成规范
+    ├── 09-kindle-delivery.md         # SMTP/Kindle 投递与失败处理
+    ├── 10-scheduling-recovery.md     # Quartz 调度、幂等、恢复
+    ├── 11-deployment-nas.md          # Docker Compose、NAS、升级
+    ├── 12-configuration-security.md # 配置、认证、威胁控制
+    ├── 13-observability-backup.md    # 日志、监控、备份恢复
+    ├── 14-testing.md                 # 分层测试和质量门禁
+    ├── 15-implementation-roadmap.md  # 阶段、依赖、交付物
+    ├── 16-acceptance.md              # 可执行验收标准
+    ├── 17-implementation-status.md   # 实施状态模板
+    ├── 18-ai-agent-workflow.md       # agent 逐阶段工作流
+    └── decisions/                    # 已记录的关键架构决策
+~~~
+
+## 建议阅读顺序
+
+1. [AGENTS.md](AGENTS.md)、[项目概览](docs/00-overview.md)、[PRD](docs/01-prd.md)、[功能规则](docs/02-functional-rules.md)。
+2. [架构](docs/03-architecture.md)、[领域和状态](docs/04-domain-and-states.md)、[数据库](docs/05-database.md)、[API](docs/06-api.md)。
+3. 专项约束：[RSS 与正文](docs/07-rss-fetch-content.md)、[EPUB](docs/08-epub.md)、[Kindle 投递](docs/09-kindle-delivery.md)、[调度恢复](docs/10-scheduling-recovery.md)、[NAS 部署](docs/11-deployment-nas.md)、[安全](docs/12-configuration-security.md)、[运维](docs/13-observability-backup.md)、[测试策略](docs/14-testing.md)。
+4. 按[实施路线图](docs/15-implementation-roadmap.md)执行阶段；用[验收标准](docs/16-acceptance.md)判定完成，用[实施状态](docs/17-implementation-status.md)记录证据。
+5. 每个阶段由[AI agent 工作流](docs/18-ai-agent-workflow.md)驱动；不应跳过入口条件或把待验证项默认为原版行为。决策见 [ADR-0001](docs/decisions/ADR-0001-modular-monolith.md)、[ADR-0002](docs/decisions/ADR-0002-processing-pipeline.md)、[ADR-0003](docs/decisions/ADR-0003-kindle-delivery.md)、[ADR-0004](docs/decisions/ADR-0004-engineering-baseline.md)。
+
+## 已知决策与假设边界
+
+个人部署、Kindle 阅读、模块化单体和技术栈是用户已选定基线。已确认的产品范围包含邮件无密码登录、源发现和订阅管理、抓取与正文、筛选、搜索、收藏和定时 Kindle 邮件投递。定时投递的具体时刻、文章切分、重发语义、内容提取成功条件、发现页数据来源、原版登录邮件和所有精确 UI/排序规则均待验证。文档中的候选默认值是本项目实施建议，不代表原版行为。
+
+## 开发入口
+
+直接将本目录作为项目文档根目录，要求 agent 先阅读 AGENTS.md 和 docs/18-ai-agent-workflow.md，再按路线图一次推进一个阶段。实施状态以 docs/17-implementation-status.md 为准。
+
+## 代码结构
+
+~~~text
+open-kindle-rss-backend/    Spring Boot 3 + Java 25（Maven Wrapper）
+open-kindle-rss-frontend/   Vite + React + TypeScript + Ant Design
+~~~
+
+当前包含阶段 0 的前后端可构建骨架，以及 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线；构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实施证据见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。

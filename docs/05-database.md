@@ -1,0 +1,96 @@
+# 05 — 数据库设计
+
+## 1. 通用约定
+
+- PostgreSQL 17；业务表放在 app schema；Quartz 表放独立 quartz schema 或采用独立前缀。
+- 主键使用 UUID；时间用 timestamptz，内容和枚举字段由迁移显式定义。
+- Flyway 或 Liquibase 二选一，在阶段 0 ADR 固定；所有 schema 变化只通过版本迁移，不在应用启动时自动改生产表。
+- 关键状态由约束限定；外键默认 RESTRICT，删除策略经确认后使用显式应用服务事务。
+- 个人数据所有权通过 user_id 字段和后端查询条件约束；如后续支持多租户，再补数据库 Row Level Security 评估。
+
+## 2. 表结构建议
+
+阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；JPA 实体映射随各模块实现逐步补充，当前仅覆盖 `app_user`、`login_token`、`user_session`。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略。
+
+### app_user
+
+id UUID PK；email_normalized VARCHAR(320) UNIQUE NOT NULL（未引入 CITEXT 扩展；由应用保守规范化后存储）；display_name nullable；status ACTIVE/INVITED/DISABLED；created_at、updated_at timestamptz。邮箱标准化规则需保守：trim、域名小写；不要擅自移除邮箱用户名中的点或加号。
+
+### login_token
+
+id UUID PK；user_id FK；token_hash BYTEA UNIQUE；expires_at；consumed_at nullable；created_at；request_ip_hash nullable；delivery_status PENDING/SENDING/ACCEPTED/FAILED/UNCERTAIN。索引 user_id + created_at。原始 token 不落库；限流计数可用 DB 时间窗或独立限流器。
+
+### user_session
+
+id UUID PK；user_id FK；session_hash BYTEA UNIQUE；created_at；expires_at；last_seen_at；revoked_at nullable。Cookie 使用 Secure、HttpOnly、SameSite=Lax；开发环境例外不得写入生产默认。
+
+### feed_source
+
+id UUID PK；feed_url TEXT UNIQUE NOT NULL；site_url TEXT；title TEXT；description TEXT；language TEXT；status ACTIVE/DISABLED/INVALID；poll_status IDLE/POLLING/RETRY_WAIT；etag TEXT；last_modified TEXT；last_polled_at；next_poll_at；failure_count INT；last_error_code TEXT；lease_owner/lease_until（轮询租约）；created_at；updated_at。
+
+### subscription
+
+id UUID PK；user_id FK；feed_source_id FK；enabled BOOLEAN；display_name nullable；group_id nullable；created_at；updated_at；UNIQUE(user_id, feed_source_id)。对 enabled + user_id 建索引。分组表 user_feed_group(id, user_id, name, position) 可选；阶段 0 确认分组实现后创建。
+
+### feed_entry
+
+id UUID PK；feed_source_id FK；dedupe_key TEXT NOT NULL；external_id TEXT；canonical_url TEXT；title TEXT NOT NULL；author TEXT；summary TEXT；published_at timestamptz；updated_at_source timestamptz；first_seen_at timestamptz NOT NULL；last_seen_at timestamptz NOT NULL；content_hash BYTEA；raw_metadata JSONB（限制字段及大小）；UNIQUE(feed_source_id, dedupe_key)。索引(feed_source_id, published_at DESC)、first_seen_at DESC；canonical_url 可建非唯一索引。
+
+### article_content
+
+feed_entry_id UUID PK/FK；status PENDING/FETCHING/READY/UNAVAILABLE/RETRY_WAIT；sanitized_html TEXT；plain_text TEXT；extractor_name TEXT；processor_version TEXT；fetched_at；attempt_count INT；next_attempt_at；last_error_code TEXT；lease_owner/lease_until（抓取租约）；updated_at。全文索引由 PostgreSQL tsvector 列或生成列实现，迁移方案需验证语言配置。限制正文最大字节数。
+
+### filter_rule
+
+id UUID PK；user_id FK；subscription_id nullable FK；name TEXT；field TITLE/AUTHOR/SUMMARY/BODY；operator CONTAINS/NOT_CONTAINS/EQUALS/REGEX（REGEX 只有明确安全评估后才启用）；value TEXT；enabled BOOLEAN；position INT；created_at；updated_at。按 user_id、enabled、position 索引。规则版本可用 updated_at 或显式 rule_version。
+
+### favorite
+
+user_id FK；feed_entry_id FK；created_at；PRIMARY KEY(user_id, feed_entry_id)。按 user_id + created_at 建索引。
+
+### delivery_plan
+
+id UUID PK；user_id FK UNIQUE；enabled BOOLEAN；kindle_email TEXT；timezone TEXT NOT NULL；local_time TIME NOT NULL；schedule_config JSONB（受服务端 schema 验证）；rule_version INT；plan_version INT；updated_at。SMTP 凭据不放在此用户表，单实例部署凭据从 secret 配置读取。
+
+### delivery_batch
+
+id UUID PK；user_id FK；trigger_type SCHEDULED/MANUAL；trigger_request_id UUID；window_start/end timestamptz；timezone TEXT；plan_version INT；status；created_at；build_started_at；ready_at；sent_at；epub_filename TEXT；epub_sha256 BYTEA；artifact_location nullable；last_error_code TEXT；lease_owner/lease_until nullable；resent_from_batch_id nullable FK（显式重发审计关联）。自动批次使用部分唯一索引 UNIQUE(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'；手动批次以 UNIQUE(user_id, trigger_request_id) WHERE trigger_type='MANUAL' 幂等，并校验 MANUAL 必须带 trigger_request_id。用户显式再次投递时生成新的 trigger_request_id，并保留与原批次的重发审计关联。索引(user_id, created_at DESC)、status + lease_until。
+
+### delivery_batch_item
+
+batch_id FK；feed_entry_id FK；ordinal INT；title_snapshot TEXT；author_snapshot TEXT；source_title_snapshot TEXT；url_snapshot TEXT；published_at_snapshot；sanitized_content_snapshot TEXT NOT NULL（正文不可用时存安全摘要及缺失标记）；PRIMARY KEY(batch_id, feed_entry_id)；UNIQUE(batch_id, ordinal)。批次快照大小须受上限限制。
+
+### delivery_attempt
+
+id UUID PK；batch_id FK；attempt_no INT；status CREATED/SENDING/ACCEPTED/REJECTED/UNKNOWN；started_at；finished_at；smtp_message_id TEXT；recipient_hash BYTEA；error_code TEXT；sanitized_detail TEXT；UNIQUE(batch_id, attempt_no)。绝不存 SMTP 密码或完整敏感对话。
+
+### poll_run
+
+id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_MODIFIED/FAILED；http_status INT；entries_seen INT；entries_inserted INT；duration_ms BIGINT；error_code TEXT；response validators。用于排错，避免存储完整远端响应。
+
+## 3. 索引和检索
+
+- Feed 条目列表：feed_source_id + published_at；用户列表通过 subscription join 后按 published_at/first_seen_at 排序。
+- 收藏列表：favorite(user_id, created_at DESC)。
+- 文章检索：tsvector GIN 索引覆盖 title、author、summary、plain_text；使用配置可调整，具体分词效果阶段 1 测试。
+- 过滤规则文本匹配首版应用层执行，批量候选数受限；不得逐篇 N+1 查询。
+- Quartz 查询索引由官方 schema 脚本创建，不随意手工删改。
+
+## 4. 并发与数据增长
+
+使用 `FOR UPDATE SKIP LOCKED` 或带租约的条件更新领取待处理项；短事务内更新状态。feed_entries/article_content 按保留策略清理，先做备份和 dry-run 统计。是否按月份分区等性能方案需要真实规模证据后 ADR，首版不预建复杂分区。
+
+## 5. 迁移和恢复
+
+启动流程：检查 DB → 执行迁移 → 初始化必需种子/管理员（幂等）→ 启动 Quartz。迁移前自动备份由部署流程负责。降级不自动执行反向迁移；采用向前兼容的 expand/migrate/contract。详情见 docs/11、docs/13。
+
+## 6. 隐私删除
+
+删除用户时按确认策略清理 login_token、session、subscription、favorite、filter_rule、plan、batch/attempt；如果批次含用户专属内容，先按保留决策销毁快照/附件。共享 FeedSource/FeedEntry 不因某一用户删除而级联删除。所有删除操作记录不含敏感值的审计事件。
+
+## 7. 待决项
+
+- Flyway 已定案并在阶段 0.2 落地为纯 SQL `V1__baseline.sql`。
+- CITEXT 扩展不启用；`app_user.email_normalized` 首版用应用规范化后的 `VARCHAR(320)` 唯一约束，若后续需要数据库级大小写不敏感比较再评估。
+- 全文检索配置和正文上限：用目标语言文章样本及 NAS 资源测试后定值。
+- 是否支持订阅分组、正文快照历史、多用户注册：结合原版验证，不隐含为首版要求。

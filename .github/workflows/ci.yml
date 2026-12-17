@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  open-kindle-rss-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      - name: Verify backend
+        working-directory: open-kindle-rss-backend
+        run: ./mvnw -B verify
+
+  open-kindle-rss-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: open-kindle-rss-frontend/package-lock.json
+      - name: Install dependencies
+        working-directory: open-kindle-rss-frontend
+        run: npm ci
+      - name: Lint
+        working-directory: open-kindle-rss-frontend
+        run: npm run lint
+      - name: Build
+        working-directory: open-kindle-rss-frontend
+        run: npm run build

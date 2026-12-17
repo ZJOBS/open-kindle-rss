@@ -1,0 +1,63 @@
+# 10 — Quartz 调度与故障恢复
+
+## 1. Quartz 选型与配置
+
+Quartz 使用 JDBC JobStoreTX，持久化在 PostgreSQL 17；不使用内存 JobStore 作为生产配置。调度表独立 schema/前缀，版本升级与数据库备份一起管理。首版按单个应用实例运行；只有明确启用 cluster 并验证锁语义后才能多副本。
+
+任务类别：
+
+1. SourcePollJob：按 FeedSource.next_poll_at 领取到期源，批量触发轮询。
+2. ContentFetchJob：领取 PENDING/到期 RETRY_WAIT 的正文。
+3. DeliveryPlanJob：按 DeliveryPlan timezone/local_time 生成窗口并调用批次服务。
+4. RecoveryJob：修复租约过期的 FETCHING/BUILDING/SENDING 状态，推进有界清理任务。
+
+Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口标识；JobDataMap 不保存敏感凭据或大块文章数据。
+
+## 2. 计划窗口语义
+
+- DeliveryPlan 保存 IANA timezone、本地投递时间、规则版本和计划启用状态。
+- 在计划触发时计算一个确定的 UTC [window_start, window_end) 并持久化；重试始终沿用已保存窗口。
+- “当天内容”归属基于 published_at 还是 first_seen_at、计划时间点之前/之后迟到的文章如何处理、DST 跳时/重复时间点如何处理均待验证。阶段 0 为窗口规则写下 versioned policy；不得散落在 cron 表达式和各 Job 实现中。
+- 允许手动 preview 使用相同规则计算候选集合，但标记为预览，不创建投递记录。
+- 每用户每窗口的自动批次由唯一键保证；计划重复触发或应用重启后，不创建重复邮件。
+
+## 3. Misfire 与时钟
+
+数据库时间作为租约和状态时间比较基准，Java `Clock` 可注入以便确定性验证。设备/NAS 主机应启用时间同步。Quartz misfire 策略须按 job 类型区分：抓取任务可以运行过期工作但按并发上限节流；每日投递需要恢复原计划窗口或按明确补发策略执行，不能悄悄跳过或把窗口改成当前日。
+
+任务积压时按每源/每用户公平策略分批，避免一次启动洪峰。日志记录计划触发时间、实际开始时间、misfire 补救决策和窗口版本。
+
+## 4. 锁、租约与并发
+
+- 单实例 Quartz 仍不能替代数据库幂等锁；每个资源通过状态条件更新和租约保护。
+- 领取一项时写 lease_owner、lease_until、attempt_count；工作结束清除租约。作业运行上限应小于续租/恢复策略允许范围，长任务支持续租。
+- 对 feed_source 的并发 poll 锁按 source_id；对 article_content 按 feed_entry_id；对 delivery_batch 按 batch_id。
+- 不在持有 DB 行锁时等待外网或 SMTP。所有外部调用有超时。
+- Quartz 集群模式开关默认关闭；启用时须配相同 scheduler name、clusterCheckin、共享 JobStore，并验证 NAS 多副本文件路径与附件访问。
+
+## 5. 重试策略
+
+- 分类为暂时可重试、明确不可重试、结果不确定。
+- 暂时错误使用指数退避加随机抖动和最大尝试次数；各值配置化，依据目标服务器和邮件提供商限制确定，不在设计阶段臆定。
+- 不可重试错误（无效 feed 格式、unsupported MIME、认证拒绝）进入明确终态并展示给用户。
+- SMTP 结果不确定进入 UNKNOWN/UNCERTAIN，隔离自动重试。
+- 超出最大尝试后进入 UNAVAILABLE/FAILED，保留手动重试入口但受限流和审计保护。
+
+## 6. 重启恢复
+
+应用启动后：
+
+1. 验证配置与数据库迁移状态。
+2. Quartz 从 JDBC JobStore 恢复已登记触发器。
+3. 恢复流程扫描过期租约；POLLING/FETCHING/BUILDING 根据操作幂等性返回队列或终态。
+4. SENDING 若没有明确 SMTP 结果转为 UNCERTAIN，不自动重发。
+5. 建立定时计划时通过唯一 key upsert；计划调整写新版本，旧批次窗口保持不变。
+6. 报告恢复数量和异常，不在启动阶段同步处理大量外网抓取。
+
+## 7. 备份和调度数据
+
+PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用户需要保留的已生成 EPUB 文件（如果配置为归档）及其元信息。恢复到另一个 NAS 后，确认时间区、SMTP secrets、挂载路径，避免 Quartz 误补发旧批次。恢复操作后默认暂停邮件自动投递，人工检查积压批次再启用。
+
+## 8. 故障注入验收
+
+需覆盖进程在抓取中、EPUB 构建中、状态转 SENDING 前后退出；DB 短暂不可用；SMTP 明确拒绝和结果不确定；Quartz misfire；时区/DST 边界。验收标准见 docs/16。恢复完成前不得将“SMTP 不确定”自动标成已发送或失败。

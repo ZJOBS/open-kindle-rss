@@ -1,0 +1,71 @@
+# 07 — RSS、抓取与内容处理
+
+## 1. 输入与流程
+
+~~~text
+安全校验 feed URL → HTTP GET/条件请求 → Rome 解析 RSS/Atom
+→ 字段规范化 → dedupe_key → upsert FeedEntry
+→ 排队 ArticleContent → 安全抓取 canonical URL
+→ Jsoup DOM 解析 → Readability4J 提取 → 净化/限长
+→ 保存正文状态及处理版本
+~~~
+
+Feed 拉取、文章抓取和 HTML 提取分别记录耗时、状态和可重试错误。网络调用始终在数据库事务之外执行。一个来源的坏条目不得中断同一 feed 其余项目的持久化。
+
+## 2. Feed URL 校验
+
+- 只接受 HTTP/HTTPS；拒绝含用户名/密码、危险 scheme、控制字符和超长 URL。
+- 规范化主机名、默认端口和路径时保留真实路径语义；不要随意删除查询参数。
+- DNS 解析后拒绝 localhost、私有地址、loopback、link-local、multicast、保留网络及云元数据目标；IPv4-mapped IPv6 同样校验。
+- 每个重定向都重新解析和校验目标，限制重定向次数；禁止跨协议降级；限制压缩后响应大小，防解压炸弹。
+- 连接、读超时、每主机并发和整体并发需配置；HTTPS 证书校验必须开启。
+- 地址重新解析与实际连接之间存在 DNS rebinding 风险；HTTP client 应绑定已校验地址或通过 egress 网络策略约束，并在阶段 0 明确实现方案。
+
+## 3. 轮询和解析
+
+- 优先使用 If-None-Match/ETag 和 If-Modified-Since/Last-Modified；304 记录成功轮询，无条目变更。
+- Rome 解析 RSS 2.x、RDF/RSS 1.0、Atom 常见结构；未知/畸形 feed 记录 parse error，不应吞掉原始定位信息。
+- 对每条 feed entry 映射：external id/GUID、canonical URL、title、author、summary、published/updated 日期、language 及受限白名单内的扩展字段。
+- 缺失/不可解析日期时保留 null 与 first_seen_at；不得用当前时间伪装发布日期。
+- Feed 重定向后的最终 URL可作为候选 canonical feed URL，但合并两个 FeedSource 前需严格验证身份，避免意外合并。
+- 来源轮询频率按全局和单源配置限制；失败指数退避加抖动；401/403/404/410 与临时 5xx/超时分开分类。是否自动禁用 410 源为 TBD。
+
+## 4. 去重
+
+依次选择：规范化 GUID/Atom ID；规范化条目 URL；由 feed_source_id、规范化标题、published_at 的稳定哈希。所有算法带版本标记，以便将来改变规则时避免静默碰撞。无 GUID、URL 和标题的项目作为无效记录计入 poll_run 统计，不进文章库。
+
+URL 规范化只移除明确可安全忽略的片段；跟踪参数清理列表不能误删内容身份参数。不能只用标题去重，也不能跨来源无条件合并文章。
+
+## 5. 正文抓取
+
+- 首选 feed entry 的链接；禁止跟随至非公网地址，设置重定向上限、总超时、内容类型白名单和响应字节上限。
+- `text/html`、`application/xhtml+xml` 可处理；PDF、视频、登录页等不支持类型标记为 UNAVAILABLE 或稍后扩展，不返回伪造空正文。
+- Jsoup 解析响应编码，限制 DOM 大小和节点数量；Readability4J 提取正文候选。
+- 提取结果做最低合理内容判定（文本长度、有效标题等）；阈值先作为配置，在实测文章集上校准。提取失败保留原始 feed 摘要供前端和 EPUB 回退。
+- ArticleContent 保存 extractor_name 和 processor_version。升级提取器可通过显式重处理任务生成新版本，不静默覆盖已固定的历史批次快照。
+- 站点 robots、速率限制、版权与服务条款的遵守策略在实现前核验；不得规避身份验证、付费墙、CAPTCHA 或访问控制。
+
+## 6. HTML 净化和链接
+
+- 使用 allowlist 净化器，仅保留正文所需的语义元素（标题、段落、列表、引用、表格、代码、强调、链接、图片等）；禁用 script/style 中的脚本、form、iframe、object、embed、事件属性、危险 CSS 和 `javascript:` / `data:` URL。
+- 清理 `target`、外部字体、远程样式和刷新标签；链接保留为绝对 HTTPS/HTTP 并标记来源。
+- UI 不直接渲染未净化 HTML；若使用 HTML renderer，增加隔离和 CSP。EPUB 对净化后的 XHTML 再做 XML 安全校验。
+- 图片默认可以保留安全的远程链接，但 Kindle 离线可读性较差。下载并内嵌图片为建议方向，须限制 MIME、像素、数量、体积并重新运行 SSRF 校验；是否首版开启待实机验证。
+- 不抓取 CSS、脚本、跟踪像素或第三方 iframe。图片 EXIF/元数据清理可后续决定。
+
+## 7. 失败分类、重试与诊断
+
+错误码示例：FEED_DNS_FAILED、FEED_TIMEOUT、FEED_HTTP_4XX、FEED_PARSE_FAILED、ENTRY_NO_URL、ARTICLE_BLOCKED、ARTICLE_UNSUPPORTED_TYPE、ARTICLE_TOO_LARGE、ARTICLE_EXTRACT_EMPTY。错误码稳定、日志中不含令牌、cookie、完整敏感查询参数或大段文章正文。
+
+临时网络错误可进入 RETRY_WAIT；永久/不支持情况进入 UNAVAILABLE。最大尝试次数、退避时长、每源并发和响应限制应集中配置并在 NAS 验证后定值。失败详情保存受限长度的清洁摘要和 correlation id。
+
+## 8. 数据源和测试语料
+
+使用自建 fixture feed 覆盖 RSS、Atom、无 GUID、重复项、无效 XML、缺失日期、HTTP validators 和多种文章 HTML。不要把真实私有站点响应或凭据提交到仓库。站点特定解析器须有可共享的脱敏 fixture，并评估后续维护成本。
+
+## 9. 待验证
+
+- Rome 对目标 feed 扩展字段的覆盖；目标语言与正文长度分布。
+- 原版正文提取、图片、发布时间筛选和失败展示行为。
+- 目标 NAS 网络/DNS 环境对 SSRF 防护的支持方式。
+- 抓取频率和大小上限须在目标硬件和站点要求下确认，不在文档里预设未经验证的吞吐量。

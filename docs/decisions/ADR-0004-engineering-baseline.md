@@ -1,0 +1,26 @@
+# ADR-0004：工程与构建基线
+
+- **状态：** Accepted（阶段 0）
+- **日期：** 2026-12-12
+- **背景：** 路线图阶段 0 要求在写业务功能前固定构建工具、版本锁定、迁移框架、前端 bundler、HTTP client、ORM 和 EPUB 实现方式，并建立最小可构建服务。技术栈的总基线见 docs/00-overview.md 与 ADR-0001。
+- **决策：**
+  - **构建：** 后端使用 Maven 3.9.9，并提交 Maven Wrapper（`open-kindle-rss-backend/mvnw`），避免依赖机器全局 Maven 版本。Java 编译与运行基线为 25（`--release 25`）；该版本由用户于 2026-12-17 明确指定，以与本地 JDK 25 保持一致。后续升级 Java 需单独评估并同步 CI、文档和镜像基线。
+  - **框架版本：** Spring Boot 3.5.16（Spring Framework 6.2.x 体系），由父 POM 统一管理依赖版本。升级 Spring Boot 需单独提交并执行完整测试。
+  - **数据库迁移：** Flyway，纯 SQL 版本迁移，位于 `open-kindle-rss-backend/src/main/resources/db/migration`，命名 `V<版本>__<描述>.sql`。生产启动只执行版本迁移，不使用 Hibernate `ddl-auto` 建表；本地开发也不启用自动建表，保证 schema 来源唯一。
+  - **持久化：** PostgreSQL 17。聚合写入使用 Spring Data JPA，租约/`FOR UPDATE SKIP LOCKED`/批量更新等并发敏感操作使用 `JdbcTemplate` 显式 SQL。禁止跨模块 JPA 关联遍历；跨模块只通过应用服务接口。
+  - **后端模块：** 首版保持一个 Maven 模块，按 `com.openkindlerss.<module>` 做包级模块化；模块边界用 ArchUnit 测试约束。只有当构建时间或边界证明需要时才拆 Maven 多模块，并新增 ADR。
+  - **前端：** Vite 8 + React 19 + TypeScript 7 + Ant Design 6，npm 管理并提交 `package-lock.json`；构建产物由 Spring Boot 静态资源或反向代理同源提供。前端版本在主任务落地时以 lockfile 固定。
+  - **HTTP client：** Apache HttpClient 5（连接池、连接/读取超时、手工重定向、可注入 DNS 解析器）。不采用 JDK `HttpClient` 作为抓取主客户端，因为其 DNS 解析/连接目标不可在同一层固定，难以满足 docs/07 的 DNS rebinding 与逐跳重定向校验要求。
+  - **EPUB：** 自行生成 EPUB 3，使用 JDK `java.util.zip` + StAX 写 XML，不引入第三方 EPUB 写入库；EPUBCheck 只作为测试/验收工具，不作为运行时依赖。
+  - **测试：** JUnit 5、AssertJ、Spring MockMvc、Testcontainers（PostgreSQL 17）、ArchUnit；前端 Vitest + Testing Library。Testcontainers 依赖 Docker，缺失时相关测试明确跳过并记录，不得假装通过。无 Docker 的本地开发由固定版本 Zonky `embedded-postgres`（PostgreSQL 17 二进制）提供等价实例；两种方式都必须在真实 PostgreSQL 17 上执行迁移和仓库集成测试，不能以 H2 替代。
+  - **配置：** 允许的环境变量名以 docs/12 为准；secret 只从环境变量或 `_FILE` 挂载读取，仓库只提交 `.env.example`。
+- **影响：**
+  - 阶段 0 的“新机器可复现构建”由 Maven Wrapper、Node lockfile 和固定基础镜像共同保证；当前子任务只完成 Maven 部分。
+  - 引入 Spring Data JPA 不改变“迁移是 schema 唯一来源”的约束。
+  - 后端以 Java 25 为最低运行版本；Docker 基础镜像后续固定到 25 LTS，不使用浮动 tag。
+- **替代方案：**
+  - Gradle：可行，但个人单体项目用 Maven 的版本锁定和可读性更直接，团队/工具链假设更少。
+  - Liquibase：能力强但 XML/YAML changelog 对当前规模偏重；纯 SQL 更易审查。
+  - JDK HttpClient：API 简洁，但 SSRF 防护需要自建 DNS/连接控制，不如 Apache HttpClient 5 直接。
+  - 第三方 EPUB 库：减少样板代码，但难以精确控制 mimetype 存储方式、资源清单和 EPUB 3 nav，验收风险更高。
+- **重新评估条件：** 构建时间显著影响迭代、模块边界无法用 ArchUnit 维持、SSRF 控制证明 Apache HttpClient 不足、或目标 NAS 无法运行 Java 25 时，提出新 ADR。
