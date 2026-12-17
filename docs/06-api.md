@@ -7,6 +7,7 @@
 - 写操作的幂等性通过资源唯一约束或 Idempotency-Key 支持；外部副作用必须可查状态。
 - 错误格式：`{ "error": { "code": "...", "message": "...", "requestId": "...", "retryable": false } }`。message 可展示，内部细节只写脱敏日志。
 - 未认证 401；无权限 403 或为防枚举返回 404；字段验证 400/422；限流 429；冲突 409；服务器错误 500。
+- 当前已实现统一错误处理骨架（`common.web`）：每个响应携带服务端生成的 UUID `X-Request-Id`，错误体 `requestId` 与响应头一致并写入日志 MDC；字段验证返回 400 `VALIDATION_ERROR`，格式错误/畸形 JSON 返回 400 `INVALID_REQUEST`，未知路径 404 `NOT_FOUND`，方法不允许 405 `METHOD_NOT_ALLOWED`，媒体类型不支持 415 `UNSUPPORTED_MEDIA_TYPE`，不可接受 406 `NOT_ACCEPTABLE`；声明式 `ApiException` 返回指定状态/错误码/可重试性（如 409 `CONFLICT`、429 `RATE_LIMITED`）；未预期异常只返回通用 500 `INTERNAL_ERROR`，日志仅记录 `requestId` 与异常类型，不输出异常消息或堆栈到响应。401/403/422/503 等业务状态码随认证/投递模块实现接入同一格式。
 - 以下是资源和行为契约基线，不意味着已经有实现。具体 DTO、OpenAPI 文档在阶段实现时同步生成并纳入版本控制。
 
 ## 2. 身份

@@ -30,6 +30,10 @@
 - ArchUnit 只导入生产类（排除测试类），验证业务模块只使用 `domain/application/adapter` 分层包、模块间无循环、跨模块只依赖对方 `application`、`application` 不依赖本模块 `adapter`、`domain` 只依赖 JDK 与 `common`、`config`/`common` 不反向依赖业务模块。
 - 新增模块、跨模块调用或新增顶层包时，架构测试必须随代码一起通过；不得通过放宽规则绕过分层。
 
+### HTTP 错误边界
+
+- `GlobalApiExceptionHandlerTest` 覆盖统一错误包络、字段验证、畸形 JSON、404/405/409/415/429/500 状态映射、内部错误信息不泄漏、请求 ID 响应头与 MDC 清理；后续新增公开端点须复用同一错误格式。
+
 ### 身份与授权
 
 - 有效、过期、重复使用、被撤销的登录链接。

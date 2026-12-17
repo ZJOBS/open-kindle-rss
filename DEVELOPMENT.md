@@ -6,7 +6,7 @@
 
 阶段 0.2 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线：
 
-- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库。
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID。
 - 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL。
 - 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
 - 尚未实现：Docker Compose、SMTP 等其他 secret 的 `_FILE` 读取、认证、API、业务页面和后续领域模块的 JPA 映射（数据库密码已支持 `SPRING_DATASOURCE_PASSWORD_FILE`）。
@@ -85,6 +85,7 @@ open-kindle-rss-backend/src/main/java/com/openkindlerss/
   <module>/application/ # 应用服务与跨模块协作接口
   <module>/adapter/     # web、persistence、job 等适配器
   identity/adapter/persistence/ # 当前 JPA 实体 AppUser/LoginToken/UserSession 与 Spring Data 仓库
+  common/web/           # 统一 API 错误响应、请求关联 ID 过滤器
   config/               # 跨模块基础配置（如 secret 文件注入）
 open-kindle-rss-backend/src/main/resources/
   application.yml       # 数据源、JPA、Flyway、Actuator 运行配置

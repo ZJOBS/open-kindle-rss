@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 0 进行中。前后端可构建骨架、PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线、数据库密码 `_FILE` 读取和模块依赖约束已落地；Compose、认证和业务功能尚未实现。
+**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID 已完成；认证、业务页面和业务功能尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 未开始 | TBD | 阶段 0 收尾后进入；当前仅有 identity 持久化映射 |
+| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[GlobalApiExceptionHandlerTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/common/web/GlobalApiExceptionHandlerTest.java) | 认证、会话、前端页面待做；本地 Compose 待 Docker 环境验证 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -36,8 +36,32 @@
 | 2026-12-16 | 工程与构建基线 | decisions/ADR-0004-engineering-baseline.md | 构建工具、迁移、前端、HTTP client、EPUB |
 | 2026-12-17 | 构建/运行基线同步为 Java 25；无 Docker 的本地测试采用固定版本嵌入式 PostgreSQL 17 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、`.java-version`、CI、开发文档与测试栈 |
 | 2026-12-17 | 后端接入 Lombok：Java 25 显式注解处理、optional 编译期依赖、重打包排除 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、identity 实体样板代码 |
+| 2026-12-17 | 统一 API 错误包络、服务端生成 `X-Request-Id`、内部异常脱敏 | docs/06-api.md（无新增 ADR） | `common.web`、HTTP 错误处理 |
 
 ## 变更记录
+
+### 2026-12-17 — 阶段 1.1 统一 API 错误格式与请求关联 ID
+
+**完成内容：**
+
+- 新增 `common.web` 基础组件：`ApiError`/`ApiErrorResponse` 定义 docs/06 错误包络 `{ "error": { code, message, requestId, retryable } }`；`ApiException` 承载声明式预期失败；`RequestIdFilter` 为每个请求生成 UUID 请求 ID，写入响应头 `X-Request-Id` 和日志 MDC，并在请求结束时清理；`GlobalApiExceptionHandler` 统一映射字段验证、畸形 JSON、未知路径、方法不允许、媒体类型不支持、不可接受、`ApiException` 与未预期异常。
+- 未预期异常只返回通用 500 `INTERNAL_ERROR`，不以异常消息、堆栈、SQL 或类名响应；日志仅记录 `requestId` 与异常类型。错误响应不暴露内部细节；`requestId` 响应体与响应头一致。
+- 同步更新 `docs/03`（`common.web` 的职责边界）、`docs/06`（已实现状态与错误码说明）、`docs/14`（错误边界测试）和 `DEVELOPMENT.md` 目录说明。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=GlobalApiExceptionHandlerTest` → `Tests run: 8, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`；覆盖字段验证 400、409/429 声明错误、畸形 JSON 400 不泄漏解析器细节、未预期异常 500 不泄漏内部消息、未知路径 404、415、405、成功请求的 `X-Request-Id` 与 MDC 匹配及清理。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 42, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`；包含既有迁移、identity 持久化、secret、健康端点、架构测试及新增错误处理测试。
+
+**未验证或阻塞：**
+
+- 尚未实现认证端点，因此 401/403/422 以及安全过滤器链产生的错误尚未接入；当前分支未配置认证/CSRF，不能视为已受保护。
+- 未编写 OpenAPI/接口实现；本次仅完成跨切面 HTTP 错误边界。未修改数据库、前端或依赖版本；未重跑前端检查，Docker/Compose/真实容器与远程 CI 仍未执行。
+- 原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 未新增 ADR；错误格式落实 docs/06 现有契约，`common.web` 在 `docs/03` 允许的 `common` 边界内。V-01 至 V-10 无变化。
+
+**下一步入口条件：** 用户检查并提交本任务后，按阶段 1 继续下一小任务（登录请求/magic link 与邮件测试 sink 等）；不得跳过单用 token、限流、用户隔离和 secret 不回显验收。
 
 ### 2026-12-17 — 模块依赖规则与 ArchUnit 架构测试
 
