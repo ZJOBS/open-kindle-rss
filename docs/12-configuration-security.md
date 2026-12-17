@@ -35,7 +35,8 @@
 - 登录 token 用安全随机数生成，足够熵；数据库只保留加盐或不可逆哈希；一次性、短时有效、不可重放。
 - 请求 magic link 对存在/不存在邮箱返回相同文案与近似响应，避免枚举；按 IP、邮箱和全局限制频率；错误响应不泄露账户状态。
 - 当前实现（阶段 1.2）：`APP_ALLOWED_LOGIN_EMAILS` 控制允许邮箱（空列表默认无人可登录）；允许邮箱首次请求创建 `ACTIVE` 用户；原始 token 不落库，只存 SHA-256 哈希；默认 15 分钟 TTL；请求 IP 仅以 SHA-256 哈希存 `request_ip_hash`；固定使用 `APP_PUBLIC_BASE_URL` 生成链接。频率限制尚未实现，下一任务补齐后才能视为满足 SEC-05。
-- 当前实现（阶段 1.3）：`POST /api/v1/auth/verify` 通过数据库条件更新原子消费一次性 token（仅未消费且未过期时写入 `consumed_at`），并在同一事务中创建会话；原始会话令牌为 32 字节安全随机数，只写入 HttpOnly、SameSite=Lax、Path=/ 的 `okr_session` Cookie，数据库只存 SHA-256 哈希。`APP_PUBLIC_BASE_URL` 为 `https://` 时 Cookie 自动带 Secure，本地 `http://` 开发地址不带 Secure，生产必须使用 HTTPS。会话默认 30 天（`APP_SESSION_TTL`，本项目候选值）；同一 token 重放、过期 token、未知 token 和禁用用户均返回统一 401，且不创建会话。CSRF 校验、`/auth/me`、`/auth/logout` 和请求限流尚未实现，SEC-05 仍未完全满足。
+- 当前实现（阶段 1.3）：`POST /api/v1/auth/verify` 通过数据库条件更新原子消费一次性 token（仅未消费且未过期时写入 `consumed_at`），并在同一事务中创建会话；原始会话令牌为 32 字节安全随机数，只写入 HttpOnly、SameSite=Lax、Path=/ 的 `okr_session` Cookie，数据库只存 SHA-256 哈希。`APP_PUBLIC_BASE_URL` 为 `https://` 时 Cookie 自动带 Secure，本地 `http://` 开发地址不带 Secure，生产必须使用 HTTPS。会话默认 30 天（`APP_SESSION_TTL`，本项目候选值）；同一 token 重放、过期 token、未知 token 和禁用用户均返回统一 401，且不创建会话。
+- 当前实现（阶段 1.4）：`GET /api/v1/auth/me` 与后续受保护端点通过 `SessionAuthenticationService` 按 Cookie 令牌的 SHA-256 哈希查询会话，校验未撤销、未过期且所属用户未禁用，成功时更新 `last_seen_at`；任何失败原因统一返回 401 `UNAUTHENTICATED`，不区分未知/过期/撤销/禁用。`POST /api/v1/auth/logout` 仅撤销当前有效会话（条件更新 `revoked_at`），清除 Cookie 并幂等返回 204，不影响其他会话。当前尚未实现全局认证过滤器或受保护路由声明，后续业务控制器必须显式调用会话校验服务；CSRF 校验和请求限流尚未实现，SEC-05 仍未完全满足。
 - 登录 token 仅承载一次认证，不用作长期会话。验证成功后创建新会话，存储其哈希，设置 Secure/HttpOnly/SameSite Cookie，并校验 CSRF。
 - 邮件链接使用固定配置的 APP_PUBLIC_BASE_URL，不基于不可信 Host header 拼接。
 - 禁止将 magic link token 放在外部分析/追踪系统；页面加载后清除 URL token，并设置严格 Referrer-Policy。

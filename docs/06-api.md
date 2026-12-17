@@ -7,7 +7,7 @@
 - 写操作的幂等性通过资源唯一约束或 Idempotency-Key 支持；外部副作用必须可查状态。
 - 错误格式：`{ "error": { "code": "...", "message": "...", "requestId": "...", "retryable": false } }`。message 可展示，内部细节只写脱敏日志。
 - 未认证 401；无权限 403 或为防枚举返回 404；字段验证 400/422；限流 429；冲突 409；服务器错误 500。
-- 当前已实现统一错误处理骨架（`common.web`）：每个响应携带服务端生成的 UUID `X-Request-Id`，错误体 `requestId` 与响应头一致并写入日志 MDC；字段验证返回 400 `VALIDATION_ERROR`，格式错误/畸形 JSON 返回 400 `INVALID_REQUEST`，未知路径 404 `NOT_FOUND`，方法不允许 405 `METHOD_NOT_ALLOWED`，媒体类型不支持 415 `UNSUPPORTED_MEDIA_TYPE`，不可接受 406 `NOT_ACCEPTABLE`；声明式 `ApiException` 返回指定状态/错误码/可重试性（如 409 `CONFLICT`、429 `RATE_LIMITED`）；未预期异常只返回通用 500 `INTERNAL_ERROR`，日志仅记录 `requestId` 与异常类型，不输出异常消息或堆栈到响应。401/403/422/503 等业务状态码随认证/投递模块实现接入同一格式。
+- 当前已实现统一错误处理骨架（`common.web`）：每个响应携带服务端生成的 UUID `X-Request-Id`，错误体 `requestId` 与响应头一致并写入日志 MDC；字段验证返回 400 `VALIDATION_ERROR`，格式错误/畸形 JSON 返回 400 `INVALID_REQUEST`，未知路径 404 `NOT_FOUND`，方法不允许 405 `METHOD_NOT_ALLOWED`，媒体类型不支持 415 `UNSUPPORTED_MEDIA_TYPE`，不可接受 406 `NOT_ACCEPTABLE`；声明式 `ApiException` 返回指定状态/错误码/可重试性（如 401 `INVALID_OR_EXPIRED_TOKEN`/`UNAUTHENTICATED`、409 `CONFLICT`、429 `RATE_LIMITED`）；未预期异常只返回通用 500 `INTERNAL_ERROR`，日志仅记录 `requestId` 与异常类型，不输出异常消息或堆栈到响应。403/422/503 等业务状态码随对应模块实现接入同一格式。
 - 以下是资源和行为契约基线，不意味着已经有实现。具体 DTO、OpenAPI 文档在阶段实现时同步生成并纳入版本控制。
 
 ## 2. 身份
@@ -23,7 +23,9 @@
 
 已实现（阶段 1.2）：`POST /api/v1/auth/magic-link` 请求体 `{ "email": "..." }`，成功或未允许/无效/禁用邮箱统一返回 202 `{ "message": "If the address is allowed, a sign-in link has been sent." }`；空白/超长邮箱返回 400 错误包络。允许列表来自 `APP_ALLOWED_LOGIN_EMAILS`；允许邮箱首次请求创建 `ACTIVE` 用户；token 只存 SHA-256 哈希，默认 15 分钟过期；邮件链接固定为 `APP_PUBLIC_BASE_URL` + `/auth/verify?token=...`，不使用请求 Host 头。
 
-已实现（阶段 1.3）：`POST /api/v1/auth/verify` 请求体 `{ "token": "..." }`；有效 token 被原子消费并创建会话，返回 200 `{ "user": { "id": "uuid", "email": "规范化邮箱" } }`，同时通过 `Set-Cookie` 设置 `okr_session`（HttpOnly、SameSite=Lax、Path=/；`APP_PUBLIC_BASE_URL` 为 https 时加 Secure；默认 `Max-Age` 30 天，由 `APP_SESSION_TTL` 配置）。数据库只保存会话令牌的 SHA-256 哈希。无效、过期、已消费 token 或禁用用户统一返回 401 错误包络 `{ "error": { "code": "INVALID_OR_EXPIRED_TOKEN", ... } }`，不设置 Cookie；空白 token 返回 400 验证错误。`/auth/me`、`/auth/logout`、CSRF 校验、频率限制和前端登录页面尚未实现。
+已实现（阶段 1.3）：`POST /api/v1/auth/verify` 请求体 `{ "token": "..." }`；有效 token 被原子消费并创建会话，返回 200 `{ "user": { "id": "uuid", "email": "规范化邮箱" } }`，同时通过 `Set-Cookie` 设置 `okr_session`（HttpOnly、SameSite=Lax、Path=/；`APP_PUBLIC_BASE_URL` 为 https 时加 Secure；默认 `Max-Age` 30 天，由 `APP_SESSION_TTL` 配置）。数据库只保存会话令牌的 SHA-256 哈希。无效、过期、已消费 token 或禁用用户统一返回 401 错误包络 `{ "error": { "code": "INVALID_OR_EXPIRED_TOKEN", ... } }`，不设置 Cookie；空白 token 返回 400 验证错误。
+
+已实现（阶段 1.4）：`GET /api/v1/auth/me` 读取 `okr_session` Cookie 并按令牌哈希校验会话；有效时返回 200 `{ "user": { "id", "email" }, "session": { "expiresAt": "ISO-8601 UTC" } }` 并更新 `last_seen_at`；缺少 Cookie、未知令牌、已撤销、已过期或所属用户禁用统一返回 401 `UNAUTHENTICATED`（message `Authentication is required.`），不设置 Cookie。`POST /api/v1/auth/logout` 撤销当前 Cookie 对应的有效会话并返回 204，同时以 `Max-Age=0` 清除 `okr_session`（保留 HttpOnly、SameSite=Lax、Path=/，HTTPS 公开地址带 Secure）；重复调用、无 Cookie 或无效 Cookie 同样返回 204 并清除 Cookie（幂等），不影响其他会话。CSRF 校验、频率限制和前端登录页面尚未实现。
 
 ## 3. 来源目录与订阅
 

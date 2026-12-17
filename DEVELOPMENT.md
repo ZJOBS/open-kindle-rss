@@ -6,10 +6,10 @@
 
 阶段 0.2 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线：
 
-- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；已实现 `POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，默认仅存哈希）及 SMTP 适配器/GreenMail 测试 sink。
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；已实现 `POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie，以及 SMTP 适配器/GreenMail 测试 sink。
 - 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink。
 - 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
-- 尚未实现：Docker Compose、`/auth/me`/登出/CSRF、登录请求限流、前端登录页、API 业务功能、其他领域模块的 JPA 映射。
+- 尚未实现：Docker Compose、CSRF、登录请求限流、前端登录页、API 业务功能、其他领域模块的 JPA 映射。
 
 ## 环境要求
 

@@ -194,5 +194,20 @@ class LoginTokenVerificationServiceTest {
             drafts.add(draft);
             return UUID.randomUUID();
         }
+
+        @Override
+        public Optional<SessionSnapshot> findBySessionHash(byte[] sessionHash) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void touch(UUID sessionId, Instant now) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean revoke(UUID sessionId, Instant now) {
+            return false;
+        }
     }
 }

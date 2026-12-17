@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie 已完成；基线 schema 备注和代码注释已统一为中文；`/auth/me`、登出、CSRF、限流和业务页面尚未实现。
+**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie、阶段 1.4 会话校验/`/auth/me`/登出已完成；基线 schema 备注和代码注释已统一为中文；CSRF、限流和前端登录页面尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java) | `/auth/me`、登出、CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
+| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成；1.4 会话校验/`/auth/me`/登出已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[SessionAuthenticationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/SessionAuthenticationService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java)、[SessionAuthIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/SessionAuthIntegrationTest.java) | CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -40,8 +40,34 @@
 | 2026-12-17 | 允许列表邮箱首次请求 magic link 时创建 ACTIVE 用户；token 只存 SHA-256 哈希；默认 15 分钟 TTL；SMTP 密码支持 `_FILE` | docs/02-functional-rules.md、docs/12-configuration-security.md（无新增 ADR） | `identity`、`mail` 模块、`.env.example`、secret 白名单 |
 | 2026-12-17 | 基线 schema 通过 `V2__baseline_comments.sql` 添加中文表/列 `COMMENT`；identity JPA 实体类与字段添加中文 JavaDoc；不修改已提交的 V1 迁移 | docs/05-database.md（无新增 ADR） | `V2` 迁移、`DatabaseMigrationIntegrationTest`、identity 实体 |
 | 2026-12-17 | magic link 校验原子消费 token；会话默认 30 天 TTL；Cookie 名 `okr_session`，HttpOnly/SameSite=Lax，HTTPS 公开地址自动加 Secure；只存会话令牌 SHA-256 | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`AppProperties`、`.env.example` |
+| 2026-12-17 | 会话校验统一返回 401 `UNAUTHENTICATED`；`/auth/me` 返回用户与会话过期时间并更新 `last_seen_at`；`/auth/logout` 仅撤销当前会话、幂等返回 204 并清除 Cookie | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`UserSessionRepository` |
 
 ## 变更记录
+
+### 2026-12-17 — 阶段 1.4 会话校验、`/auth/me` 与登出
+
+**完成内容：**
+
+- 新增 `GET /api/v1/auth/me`：从 `okr_session` Cookie 读取会话令牌，按 SHA-256 哈希查找会话并校验未撤销、未过期且所属用户未禁用；有效时返回 200 `{ "user": { "id", "email" }, "session": { "expiresAt": "ISO-8601 UTC" } }` 并更新 `last_seen_at`；缺失 Cookie、未知/已撤销/过期令牌或禁用用户统一返回 401 错误包络 `UNAUTHENTICATED`（`Authentication is required.`），不设置 Cookie、不更新最近活跃时间。
+- 新增 `POST /api/v1/auth/logout`：撤销当前 Cookie 对应的有效会话（条件更新 `revoked_at`），以 `Max-Age=0` 清除 `okr_session` 并返回 204；重复调用、无 Cookie 或无效 Cookie 同样返回 204 并清除 Cookie（幂等），不影响同一用户的其他会话。
+- 新增 `identity.application.SessionAuthenticationService`、`SessionSnapshot`、`AuthenticatedSession`，扩展 `SessionStore` 与 `UserSessionRepository`（`touch`/`revoke` 条件更新）、`JpaSessionStore`；新增 `identity.adapter.web.SessionCookies` 统一生成、读取和清除会话 Cookie，沿用 HttpOnly、SameSite=Lax、Path=/ 与按 `APP_PUBLIC_BASE_URL` 协议决定 Secure 的规则。
+- 同步更新 `docs/02`、`docs/06`、`docs/12`、`docs/14`、`docs/17`、`DEVELOPMENT.md`；未新增配置项或数据库迁移。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=SessionAuthenticationServiceTest,SessionCookiesTest,SessionAuthIntegrationTest` → `Tests run: 13, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 80, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- 集成测试使用嵌入式 PostgreSQL 17.12.0 验证：有效会话调用 `/auth/me` 返回用户与会话过期时间并更新 `last_seen_at`；缺失、未知、已撤销、已过期 Cookie 与禁用用户均返回统一 401 错误包络与匹配的 `X-Request-Id`，且不更新 `last_seen_at`；登出只撤销当前会话并清除 Cookie，其他会话仍可访问 `/auth/me`；重复登出与无 Cookie 登出均幂等返回 204；`/auth/verify` 颁发的 Cookie 可直接访问 `/auth/me`。
+- 单元测试覆盖会话校验/撤销边界（含 INVITED 用户、过期边界、空令牌）、Cookie 在 HTTPS/HTTP 公开地址下的 `Secure` 属性及 Cookie 读取边界。
+
+**未验证或阻塞：**
+
+- CSRF 校验、登录请求限流、全局认证过滤器/受保护业务路由声明和前端登录页面尚未实现；SEC-05 未完全满足。登出当前仅依赖 POST 与 SameSite=Lax Cookie，不能视为完整 CSRF 防护。
+- 未在真实浏览器或反向代理后验证 Cookie 行为；未执行 Docker/Compose、独立 PostgreSQL、真实 SMTP/TLS 或远程 CI；原版行为 V-01 至 V-10 仍保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；`UNAUTHENTICATED` 错误码、`/auth/me` 响应结构和幂等 204 登出作为本项目候选实现记录在 docs/06 与 docs/12。
+
+**下一步入口条件：** 用户检查并提交后，按阶段 1 继续下一小任务（建议：登录请求限流或 CSRF 防护，随后实现前端登录/验证页面）。
 
 ### 2026-12-17 — 阶段 1.3 magic link 校验、一次性消费与会话 Cookie
 
