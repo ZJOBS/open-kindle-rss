@@ -9,6 +9,7 @@
   - **数据库迁移：** Flyway，纯 SQL 版本迁移，位于 `open-kindle-rss-backend/src/main/resources/db/migration`，命名 `V<版本>__<描述>.sql`。生产启动只执行版本迁移，不使用 Hibernate `ddl-auto` 建表；本地开发也不启用自动建表，保证 schema 来源唯一。
   - **持久化：** PostgreSQL 17。聚合写入使用 Spring Data JPA，租约/`FOR UPDATE SKIP LOCKED`/批量更新等并发敏感操作使用 `JdbcTemplate` 显式 SQL。禁止跨模块 JPA 关联遍历；跨模块只通过应用服务接口。
   - **后端模块：** 首版保持一个 Maven 模块，按 `com.openkindlerss.<module>` 做包级模块化；模块边界用 ArchUnit 测试约束。只有当构建时间或边界证明需要时才拆 Maven 多模块，并新增 ADR。
+  - **Lombok：** 由 Spring Boot BOM 管理版本（当前 1.18.46），作为 `optional` 编译期依赖；Java 25 下通过 Maven Compiler Plugin 的 `annotationProcessorPaths` 显式启用注解处理。Spring Boot 重打包时排除 Lombok，避免进入运行时产物。JPA 实体只使用 `@Getter`/`@Setter` 等不改变实体语义的注解，不使用 `@Data` 自动生成实体 `equals`/`hashCode`/`toString`。
   - **前端：** Vite 8 + React 19 + TypeScript 7 + Ant Design 6，npm 管理并提交 `package-lock.json`；构建产物由 Spring Boot 静态资源或反向代理同源提供。前端版本在主任务落地时以 lockfile 固定。
   - **HTTP client：** Apache HttpClient 5（连接池、连接/读取超时、手工重定向、可注入 DNS 解析器）。不采用 JDK `HttpClient` 作为抓取主客户端，因为其 DNS 解析/连接目标不可在同一层固定，难以满足 docs/07 的 DNS rebinding 与逐跳重定向校验要求。
   - **EPUB：** 自行生成 EPUB 3，使用 JDK `java.util.zip` + StAX 写 XML，不引入第三方 EPUB 写入库；EPUBCheck 只作为测试/验收工具，不作为运行时依赖。

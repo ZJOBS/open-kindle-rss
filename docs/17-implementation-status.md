@@ -10,7 +10,7 @@
 
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
-| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线待用户检查） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | 环境样例、secret `_FILE` 注入、Compose/真实容器验证待做；原版行为仍 TBD |
+| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | 环境样例、secret `_FILE` 注入、Compose/真实容器验证待做；原版行为仍 TBD |
 | 1 骨架与身份 | 未开始 | TBD | 阶段 0 收尾后进入；当前仅有 identity 持久化映射 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
@@ -35,8 +35,35 @@
 | 本设计包 | 邮件投递结果保留不确定状态 | decisions/ADR-0003-kindle-delivery.md | 批次/邮件重试 |
 | 2026-12-16 | 工程与构建基线 | decisions/ADR-0004-engineering-baseline.md | 构建工具、迁移、前端、HTTP client、EPUB |
 | 2026-12-17 | 构建/运行基线同步为 Java 25；无 Docker 的本地测试采用固定版本嵌入式 PostgreSQL 17 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、`.java-version`、CI、开发文档与测试栈 |
+| 2026-12-17 | 后端接入 Lombok：Java 25 显式注解处理、optional 编译期依赖、重打包排除 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、identity 实体样板代码 |
 
 ## 变更记录
+
+### 2026-12-17 — 后端接入 Lombok
+
+**完成内容：**
+
+- `open-kindle-rss-backend/pom.xml` 新增 `org.projectlombok:lombok`（`optional=true`，版本由 Spring Boot BOM 管理，当前 1.18.46）。
+- 为 `maven-compiler-plugin` 增加 `annotationProcessorPaths` 显式注册 Lombok；`spring-boot-maven-plugin` 配置排除 Lombok，防止进入最终可执行 jar。
+- `AppUser`、`LoginToken`、`UserSession` 改用类级 `@Getter`/`@Setter`，删除手写 getter/setter；未使用 `@Data`，保持 JPA 实体相等性/字符串语义不变。
+- 更新 ADR-0004 记录 Lombok 使用约束。
+
+**实际执行的验证：**
+
+- 首次执行 `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` 失败：JDK 25 下未显式注册注解处理器，测试编译找不到 Lombok 生成的访问器。
+- 增加 `annotationProcessorPaths` 后重新执行同一命令 → `Tests run: 16, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `jar tf target/open-kindle-rss-0.1.0-SNAPSHOT.jar | grep -i lombok` → 无匹配，确认 Lombok 未打入可执行 jar。
+- `javap -classpath target/classes com.openkindlerss.identity.domain.AppUser` → 已生成 `getId`/`getEmailNormalized` 等 getter/setter。
+
+**未验证或阻塞：**
+
+- 本任务未改动前端与数据库结构，未重跑前端检查；沿用既有证据。
+- 未在远程 CI 运行，未验证其他平台；Lombok 仅作为编译期依赖，无运行时新增配置。
+- 原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** ADR-0004 增补 Lombok 使用约束；V-01 至 V-10 无变化。
+
+**下一步入口条件：** 用户检查并提交本任务后，再处理下一子任务。
 
 ### 2026-12-17 — 阶段 0.2 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线
 

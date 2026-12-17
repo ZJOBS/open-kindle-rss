@@ -10,7 +10,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.Getter;
+import lombok.Setter;
 
+@Getter
+@Setter
 @Entity
 @Table(name = "login_token", schema = "app")
 public class LoginToken {
@@ -40,68 +44,4 @@ public class LoginToken {
     @Enumerated(EnumType.STRING)
     @Column(name = "delivery_status", nullable = false, length = 32)
     private LoginTokenDeliveryStatus deliveryStatus;
-
-    public UUID getId() {
-        return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
-    public UUID getUserId() {
-        return userId;
-    }
-
-    public void setUserId(UUID userId) {
-        this.userId = userId;
-    }
-
-    public byte[] getTokenHash() {
-        return tokenHash;
-    }
-
-    public void setTokenHash(byte[] tokenHash) {
-        this.tokenHash = tokenHash;
-    }
-
-    public Instant getExpiresAt() {
-        return expiresAt;
-    }
-
-    public void setExpiresAt(Instant expiresAt) {
-        this.expiresAt = expiresAt;
-    }
-
-    public Instant getConsumedAt() {
-        return consumedAt;
-    }
-
-    public void setConsumedAt(Instant consumedAt) {
-        this.consumedAt = consumedAt;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
-
-    public byte[] getRequestIpHash() {
-        return requestIpHash;
-    }
-
-    public void setRequestIpHash(byte[] requestIpHash) {
-        this.requestIpHash = requestIpHash;
-    }
-
-    public LoginTokenDeliveryStatus getDeliveryStatus() {
-        return deliveryStatus;
-    }
-
-    public void setDeliveryStatus(LoginTokenDeliveryStatus deliveryStatus) {
-        this.deliveryStatus = deliveryStatus;
-    }
 }
