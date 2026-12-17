@@ -2,7 +2,9 @@
 
 ## 1. 配置来源和优先级
 
-配置由应用默认值、环境变量、容器 secret 文件组合。secret 文件路径由受控环境变量指定；应用启动时读取内容，日志只显示“已配置/缺失”。数据库存放用户业务设置，但不存 SMTP 主密码、外部服务 secret 或 magic link 明文 token。
+配置由应用默认值、环境变量、容器 secret 文件组合。secret 文件路径由受控环境变量 `_FILE` 指定；应用启动时按白名单读取内容并注入对应配置，不自动加载 `.env`。secret 内容不得写入日志或错误信息；错误只指出变量名。数据库存放用户业务设置，但不存 SMTP 主密码、外部服务 secret 或 magic link 明文 token。
+
+当前 `_FILE` 白名单仅包含 `SPRING_DATASOURCE_PASSWORD_FILE`：与 `SPRING_DATASOURCE_PASSWORD` 只能配置一个；文件必须是 UTF-8 普通文件、内容非空且不超过 64 KiB；仅移除末尾 CR/LF，保留其他字符；拒绝示例占位值 `change-me`。其他 secret（例如 `SMTP_PASSWORD_FILE`）在对应发送模块实现时再纳入白名单，当前不会读取。
 
 建议配置项：
 
@@ -12,7 +14,7 @@
 | APP_TIMEZONE | 系统默认时区；用户计划仍存 IANA 区 | 否 |
 | APP_ALLOWED_LOGIN_EMAILS | 初始个人实例允许登录列表 | 隐私敏感配置 |
 | SPRING_DATASOURCE_URL / USERNAME | 数据库连接 | 否 |
-| DB_PASSWORD_FILE 或 DB 密码注入方式 | PostgreSQL 凭据 | 是 |
+| SPRING_DATASOURCE_PASSWORD_FILE 或 SPRING_DATASOURCE_PASSWORD | PostgreSQL 凭据；二选一 | 是 |
 | SMTP_HOST / PORT / TLS_MODE / USERNAME | SMTP 连接 | 用户名可能敏感 |
 | SMTP_PASSWORD_FILE | SMTP 凭据 | 是 |
 | SMTP_FROM_ADDRESS | 合法发件地址 | 可能敏感 |
@@ -68,4 +70,4 @@ SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证
 
 ## 8. 配置示例的规则
 
-仓库只提交 `.env.example`，字段值使用 `change-me`/example 域名等无效占位，且启动时拒绝明显默认 secret。实际 `.env`、secret 文件、生成 EPUB 和备份路径加入 `.gitignore`。环境变量命名在 Java 配置类、Compose 和本文保持一致。
+仓库只提交 `.env.example`，字段值使用 `change-me`/example 域名等无效占位，启动时拒绝明显默认 secret（当前数据库密码拒绝 `change-me`）。实际 `.env`、`.env.*`（`.env.example` 除外）和 `secrets/` 已加入 `.gitignore`；后续生成的 EPUB 和备份路径也须在实现时加入。`.env` 不自动加载，需由 shell 或 Compose 显式注入。环境变量命名在 Java 配置、Compose 和本文保持一致。

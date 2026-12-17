@@ -67,7 +67,7 @@ secrets:
     file: ./secrets/smtp_password
 ~~~
 
-以上是结构示例而非可直接部署成品：镜像名、密码文件读取实现、健康检查工具、主机端口、反向代理、资源限制和用户权限需随交付 Compose 文件确定。不得把 `.invalid` 示例值用于生产。
+以上是结构示例而非可直接部署成品：镜像名、Compose 文件、健康检查工具、主机端口、反向代理、资源限制和用户权限需随交付产物确定。应用已支持 `SPRING_DATASOURCE_PASSWORD_FILE`（与 `SPRING_DATASOURCE_PASSWORD` 二选一），但 Docker/Compose 实机验证尚未执行。不得把 `.invalid` 示例值用于生产。
 
 ## 3. 网络暴露
 

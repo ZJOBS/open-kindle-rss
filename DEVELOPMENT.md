@@ -9,7 +9,7 @@
 - 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库。
 - 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL。
 - 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
-- 尚未实现：Docker Compose、secret 文件（`_FILE`）加载、认证、API、业务页面和后续领域模块的 JPA 映射。
+- 尚未实现：Docker Compose、SMTP 等其他 secret 的 `_FILE` 读取、认证、API、业务页面和后续领域模块的 JPA 映射（数据库密码已支持 `SPRING_DATASOURCE_PASSWORD_FILE`）。
 
 ## 环境要求
 
@@ -97,4 +97,16 @@ open-kindle-rss-frontend/src/
 
 ## 配置与 secret
 
-仓库只提交示例配置。实际 `.env`、`secrets/`、抓取产物和构建输出不得提交；secret 只从环境变量或 `_FILE` 挂载读取，具体规则见 `docs/12-configuration-security.md`。当前应用通过 `SPRING_DATASOURCE_PASSWORD` 环境变量接收数据库密码；`_FILE` 注入与 Compose 文件尚未落地。
+仓库只提交示例配置。实际 `.env`、`.env.*`（`.env.example` 除外）、`secrets/`、抓取产物和构建输出不得提交；secret 只从环境变量或 `_FILE` 挂载读取，具体规则见 `docs/12-configuration-security.md`。
+
+数据库密码二选一：
+
+```bash
+# 直接环境变量（不要把真实值写入仓库）
+SPRING_DATASOURCE_PASSWORD='...'
+
+# 或 secret 文件，应用启动时按白名单读取
+SPRING_DATASOURCE_PASSWORD_FILE=/run/secrets/db_password
+```
+
+`_FILE` 文件需为 UTF-8 普通文件，内容非空且不超过 64 KiB；仅移除末尾 CR/LF，其他空白保留；拒绝示例占位值 `change-me`。错误信息只指出变量名，不打印 secret 内容。当前仅数据库密码纳入白名单，`SMTP_PASSWORD_FILE` 等其余 secret 待对应模块实现；`.env` 不会自动加载，需要由 shell 或 Compose 显式注入。

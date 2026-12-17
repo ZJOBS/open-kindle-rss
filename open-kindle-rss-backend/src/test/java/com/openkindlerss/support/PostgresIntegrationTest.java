@@ -14,6 +14,10 @@ public abstract class PostgresIntegrationTest {
     private static final EmbeddedPostgres POSTGRES = startPostgres();
     private static final String JDBC_URL = POSTGRES.getJdbcUrl("postgres", "postgres");
 
+    protected static String jdbcUrl() {
+        return JDBC_URL;
+    }
+
     @DynamicPropertySource
     static void registerPostgresProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> JDBC_URL);

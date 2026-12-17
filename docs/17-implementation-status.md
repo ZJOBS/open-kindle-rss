@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 0 进行中。前后端可构建骨架与 PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线已落地；Compose、认证和业务功能尚未实现。
+**状态：** 阶段 0 进行中。前后端可构建骨架、PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线和数据库密码 `_FILE` 读取已落地；Compose、认证和业务功能尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -10,7 +10,7 @@
 
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
-| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | 环境样例、secret `_FILE` 注入、Compose/真实容器验证待做；原版行为仍 TBD |
+| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | Compose/真实容器验证、模块依赖约束等待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
 | 1 骨架与身份 | 未开始 | TBD | 阶段 0 收尾后进入；当前仅有 identity 持久化映射 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
@@ -38,6 +38,35 @@
 | 2026-12-17 | 后端接入 Lombok：Java 25 显式注解处理、optional 编译期依赖、重打包排除 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、identity 实体样板代码 |
 
 ## 变更记录
+
+### 2026-12-17 — 环境样例与数据库密码 `_FILE` 读取
+
+**完成内容：**
+
+- 新增根目录 `.env.example`：包含数据源 URL/用户名、`SPRING_DATASOURCE_PASSWORD` 与 `SPRING_DATASOURCE_PASSWORD_FILE` 二选一注释、连接池和端口示例；说明 `.env` 不会被应用自动加载，需由 shell/Compose 注入；占位 secret 为 `change-me`。
+- `.gitignore` 增加 `.env`、`.env.*`、`!.env.example` 和 `secrets/` 规则，避免本地配置与 secret 文件进入版本控制。
+- 新增 `SecretFileEnvironmentPostProcessor` 并通过 `META-INF/spring.factories` 注册为 Spring Boot `EnvironmentPostProcessor`，在数据源绑定前读取白名单中的 `_FILE` secret（当前仅 `SPRING_DATASOURCE_PASSWORD_FILE`）。遵循 `docs/12`：与直接 `SPRING_DATASOURCE_PASSWORD` 互斥；文件需为 UTF-8 普通文件、非空且不超过 64 KiB；仅移除末尾 CR/LF 并保留其他字符；拒绝示例占位值 `change-me`；异常只指出变量名，不输出值，也不修改 `SPRING_DATASOURCE_PASSWORD` 以外的 secret。
+- 新增 `SecretFileEnvironmentPostProcessorTest`（10 个测试）：文件加载与换行处理、未配置文件时保持不变、合法直接变量不被覆盖、直接变量/文件占位值拒绝且不泄漏、直接变量与文件冲突、缺失文件、空文件、超限文件、忽略未纳入白名单的 `SMTP_PASSWORD_FILE`。
+- 新增 `SecretFileStartupIntegrationTest`：通过真实 `SpringApplication` 启动，使用命令行传入 `SPRING_DATASOURCE_PASSWORD_FILE`，确认 Spring 环境与 `HikariDataSource` 均获得文件中的密码，并在嵌入式 PostgreSQL 17 上完成上下文启动；同时保留单元测试中不依赖 Spring 内置工厂实例化的做法（首次注册断言会触发 Boot 内置处理器加载问题，已改为实际启动验证）。
+- 同步更新 `DEVELOPMENT.md`、`docs/12-configuration-security.md`、`docs/11-deployment-nas.md` 和 `docs/14-testing.md` 的配置、secret 与测试说明。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 27, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`；日志确认嵌入式 PostgreSQL 17.12.0 启动、Spring 应用上下文启动并在 Hikari 中使用 secret 文件密码。
+- `git check-ignore -v .env .env.local .env.example secrets/db_password` → `.env`、`.env.local`、`secrets/db_password` 命中忽略规则；`.env.example` 命中否定规则并在 `git status` 中显示为未跟踪文件。
+- 全仓库检索旧项目名（大小写不敏感，排除 `.git`、`node_modules`、`target`、`dist`）→ 无匹配。
+
+**未验证或阻塞：**
+
+- 本机无 Docker；Compose、容器启动、真实容器网络和外部独立 PostgreSQL 实例启动仍未验证。
+- 启动集成测试使用嵌入式 PostgreSQL 17.12.0；未验证密码认证受保护的独立数据库，嵌入式实例上的连接认证行为不代表生产数据库的认证配置。
+- 只实现了数据库密码的 `_FILE` 读取；`SMTP_PASSWORD_FILE` 等其他 secret 尚未实现，会在对应模块阶段加入白名单并补充测试。
+- 本次只验证精确的示例占位值 `change-me`（忽略大小写及首尾空白）被拒绝，尚未实现通用密码强度/泄露检测。
+- 本次未修改前端，未重跑前端检查；远程 CI 仍未执行；原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 未新增 ADR；按 `docs/12-configuration-security.md` 落地配置与 secret 约束；V-01 至 V-10 无变化。
+
+**下一步入口条件：** 用户检查并提交本任务后，再进入阶段 0 剩余事项（模块依赖规则/ArchUnit、Compose；Compose 验证需要 Docker 或用户认可的环境）或按用户指定进入阶段 1。
 
 ### 2026-12-17 — 后端接入 Lombok
 
@@ -92,7 +121,7 @@
 
 - 本机无 Docker，且未安装独立 `psql`/PostgreSQL 服务；Docker Compose、容器启动、真实容器网络和独立 PostgreSQL 实例启动未执行。数据层仅在嵌入式真实 PostgreSQL 17.12.0 上验证，未使用 H2 或 mock 替代。
 - 嵌入式 PostgreSQL 测试二进制仅在 macOS arm64 实际运行；Linux/macOS x86_64 profile 已配置但本环境未执行，GitHub Actions 工作流尚未在远程实际运行。
-- `_FILE` secret 文件加载、`SPRING_DATASOURCE_PASSWORD_FILE`、`.env.example` 与 Compose 文件尚未实现；当前数据库密码通过 `SPRING_DATASOURCE_PASSWORD` 环境变量读取。
+- `_FILE` secret 文件加载、`SPRING_DATASOURCE_PASSWORD_FILE`、`.env.example` 与 Compose 文件尚未实现；当前数据库密码通过 `SPRING_DATASOURCE_PASSWORD` 环境变量读取（`_FILE` 与 `.env.example` 已在同日后继任务完成，Compose 仍待做）。
 - 其他 12 张业务表尚无 JPA 实体/仓库和服务层；无 API、登录、业务页面或邮件投递实现。
 - 原版行为 V-01 至 V-10 仍未验证，保持 TBD；未默认开启匿名注册或真实 Kindle 邮件发送。
 
