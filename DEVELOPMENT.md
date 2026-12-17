@@ -81,9 +81,11 @@ npm run build
 
 ```text
 open-kindle-rss-backend/src/main/java/com/openkindlerss/
-  <module>/             # identity、catalog、subscription 等按业务模块分包
-  identity/domain/      # 领域实体与枚举（当前含 AppUser、LoginToken、UserSession）
-  identity/repository/  # Spring Data JPA 仓库
+  <module>/domain/      # 纯领域对象与枚举；不得依赖 Spring/ORM/抓取库
+  <module>/application/ # 应用服务与跨模块协作接口
+  <module>/adapter/     # web、persistence、job 等适配器
+  identity/adapter/persistence/ # 当前 JPA 实体 AppUser/LoginToken/UserSession 与 Spring Data 仓库
+  config/               # 跨模块基础配置（如 secret 文件注入）
 open-kindle-rss-backend/src/main/resources/
   application.yml       # 数据源、JPA、Flyway、Actuator 运行配置
   db/migration/         # 纯 SQL Flyway 版本迁移
@@ -93,7 +95,7 @@ open-kindle-rss-frontend/src/
   pages/                # 路由页面
 ```
 
-后端保持一个 Maven 模块，模块之间只通过应用服务接口协作；后续用 ArchUnit 固化依赖方向。跨模块不做 JPA 关联遍历；并发敏感的租约/`SKIP LOCKED`/批量更新使用 `JdbcTemplate` 显式 SQL。前端不直接访问数据库或第三方 feed，所有授权由后端执行。
+后端保持一个 Maven 模块，模块之间只通过 `application` 应用服务接口协作；模块仅使用 `domain`、`application`、`adapter` 分层包，依赖方向为 `adapter → application → domain`。`ModuleArchitectureTest`（ArchUnit）已固化这些规则并随 `./mvnw test` 运行：禁止跨模块循环、禁止跨模块访问 `domain`/`adapter`、禁止 `domain` 依赖框架或 ORM、`config`/`common` 不得反向依赖业务模块，顶层业务包只允许文档定义的模块。跨模块不做 JPA 关联遍历；并发敏感的租约/`SKIP LOCKED`/批量更新使用 `JdbcTemplate` 显式 SQL。前端不直接访问数据库或第三方 feed，所有授权由后端执行。
 
 ## 配置与 secret
 

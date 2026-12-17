@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 0 进行中。前后端可构建骨架、PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线和数据库密码 `_FILE` 读取已落地；Compose、认证和业务功能尚未实现。
+**状态：** 阶段 0 进行中。前后端可构建骨架、PostgreSQL 17 / Flyway / Spring Data JPA 数据层基线、数据库密码 `_FILE` 读取和模块依赖约束已落地；Compose、认证和业务功能尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -10,7 +10,7 @@
 
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
-| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | Compose/真实容器验证、模块依赖约束等待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
+| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
 | 1 骨架与身份 | 未开始 | TBD | 阶段 0 收尾后进入；当前仅有 identity 持久化映射 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
@@ -38,6 +38,34 @@
 | 2026-12-17 | 后端接入 Lombok：Java 25 显式注解处理、optional 编译期依赖、重打包排除 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、identity 实体样板代码 |
 
 ## 变更记录
+
+### 2026-12-17 — 模块依赖规则与 ArchUnit 架构测试
+
+**完成内容：**
+
+- 在后端测试依赖加入 ArchUnit `1.5.1`，新增 `ModuleArchitectureTest`，只导入生产类并按 docs/03 固化规则：
+  - 生产代码必须位于已定义业务模块的 `domain`/`application`/`adapter` 分层，或 `config`/`common`；根包只允许 Spring Boot 启动类。
+  - 业务模块之间不得有循环依赖；跨模块依赖只能访问对方 `application` 包，禁止直接访问 `domain` 或 `adapter`。
+  - `domain` 只依赖 JDK、自身 `domain` 与受限 `common`；`application` 不依赖本模块 `adapter`；`config`/`common` 不反向依赖业务模块。
+- 按上述分层迁移 identity 持久化代码：`AppUser`、`LoginToken`、`UserSession` 与三个 Spring Data JPA 仓库从 `identity.domain`/`identity.repository` 移至 `com.openkindlerss.identity.adapter.persistence`；`UserStatus`、`LoginTokenDeliveryStatus` 保留在 `com.openkindlerss.identity.domain`。现有表结构、映射、仓库接口和运行时行为不变，相关集成测试导入同步更新。
+- 更新 `docs/03-architecture.md`、`docs/14-testing.md` 与 `DEVELOPMENT.md` 的包布局、依赖方向和架构测试说明。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=ModuleArchitectureTest` → `Tests run: 7, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- 临时加入一个 `catalog.application` 类直接依赖 `identity.adapter.persistence.AppUser` 后运行同一架构测试 → 在 `crossModuleDependenciesTargetApplicationPackagesOnly` 产生 1 个失败并报告违规依赖；临时类移除后规则重新通过，证明跨模块限制实际生效。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 34, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`；包含 `ModuleArchitectureTest` 7 项及既有迁移、identity 持久化、secret 和健康端点测试。
+- 既有 identity 持久化集成测试在迁移包后通过，确认 JPA 实体与仓库扫描、唯一约束行为未改变。
+
+**未验证或阻塞：**
+
+- 当前只有 identity 一个业务模块有生产类；其余模块的规则在对应模块首次出现代码时才会实际匹配类并开始约束。
+- 本次未修改数据库迁移、配置、前端或运行时业务接口；未重跑前端检查，未重新执行 Docker/Compose 验证；远程 CI 仍未执行。
+- 原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 未新增 ADR；落实 ADR-0001/ADR-0004 的包级模块化要求，并细化 docs/03 的当前约定。V-01 至 V-10 无变化。
+
+**下一步入口条件：** 用户检查并提交本任务后，进入阶段 0 剩余事项（Compose/真实容器验证，需要 Docker 或用户认可的环境）或按用户指定进入阶段 1。
 
 ### 2026-12-17 — 环境样例与数据库密码 `_FILE` 读取
 

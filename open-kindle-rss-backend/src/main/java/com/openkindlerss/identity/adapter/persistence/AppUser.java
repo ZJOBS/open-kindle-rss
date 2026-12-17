@@ -1,5 +1,6 @@
-package com.openkindlerss.identity.domain;
+package com.openkindlerss.identity.adapter.persistence;
 
+import com.openkindlerss.identity.domain.UserStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

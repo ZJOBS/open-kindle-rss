@@ -25,6 +25,13 @@
 
 目录建议：各功能模块按 domain/application/adapter 分包；共享的基础类型只放在有限的 common 包中，不建立无边界的 shared/util 大包。模块依赖方向为 Web/Job/Adapter → Application → Domain；领域对象不依赖 Spring、Rome、Jsoup 或数据库 ORM。
 
+当前由 `ModuleArchitectureTest`（ArchUnit）固化的包级规则：
+
+- 业务模块包固定为 `identity`、`catalog`、`subscription`、`ingestion`、`content`、`library`、`delivery`、`epub`、`mail`、`operations`；每个模块的生产代码只能位于 `<module>.domain`、`<module>.application`、`<module>.adapter` 之下。
+- 依赖方向为 `adapter → application → domain`。`domain` 只依赖 JDK 与受限的 `common`；`application` 不依赖本模块 `adapter`；跨模块只能依赖对方的 `application` 包，不能直接访问对方 `domain` 或 `adapter`；模块之间不得出现循环依赖。
+- `config` 与 `common` 不得反向依赖业务模块；根包 `com.openkindlerss` 只放 Spring Boot 启动类。当前 `config` 用于跨模块基础配置（如 secret 文件注入），`common` 尚未建立。
+- 持久化适配器放在 `<module>.adapter.persistence`：当前 `identity` 的 JPA 实体 `AppUser`、`LoginToken`、`UserSession` 与 Spring Data 仓库位于 `com.openkindlerss.identity.adapter.persistence`；纯领域枚举位于 `identity.domain`。领域包不得引入 Spring、Jakarta Persistence、Hibernate、Jackson、Rome、Jsoup 等框架或基础设施依赖。
+
 ## 3. 运行时组件
 
 ~~~text

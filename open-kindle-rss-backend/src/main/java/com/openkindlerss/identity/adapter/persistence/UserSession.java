@@ -1,4 +1,4 @@
-package com.openkindlerss.identity.domain;
+package com.openkindlerss.identity.adapter.persistence;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
