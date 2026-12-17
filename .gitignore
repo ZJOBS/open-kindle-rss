@@ -38,3 +38,9 @@ open-kindle-rss-frontend/*.local
 *.log
 logs/
 tmp/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+secrets/
