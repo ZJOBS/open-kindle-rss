@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Assigns every request a server-generated correlation ID, exposes it as {@code X-Request-Id}, and puts it in MDC.
+ * 为每个请求分配由服务端生成的关联 ID，通过 {@code X-Request-Id} 响应头返回，并写入 MDC。
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)

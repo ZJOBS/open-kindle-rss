@@ -10,7 +10,7 @@
 
 ## 2. 表结构建议
 
-阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；JPA 实体映射随各模块实现逐步补充，当前仅覆盖 `app_user`、`login_token`、`user_session`。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略。
+阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前仅覆盖 `app_user`、`login_token`、`user_session`，对应实体类与字段均有中文 JavaDoc 备注。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
 
 ### app_user
 

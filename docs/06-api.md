@@ -21,6 +21,8 @@
 
 魔法链接 token 不应通过 Referer 泄漏；验证页面要从 URL 中尽快清除 token。邮件发送和请求频率受限。注册/allowlist 策略详见 docs/12。
 
+已实现（阶段 1.2）：`POST /api/v1/auth/magic-link` 请求体 `{ "email": "..." }`，成功或未允许/无效/禁用邮箱统一返回 202 `{ "message": "If the address is allowed, a sign-in link has been sent." }`；空白/超长邮箱返回 400 错误包络。允许列表来自 `APP_ALLOWED_LOGIN_EMAILS`；允许邮箱首次请求创建 `ACTIVE` 用户；token 只存 SHA-256 哈希，默认 15 分钟过期；邮件链接固定为 `APP_PUBLIC_BASE_URL` + `/auth/verify?token=...`，不使用请求 Host 头。`/auth/verify`、会话 Cookie、CSRF、频率限制和前端页面尚未实现，`/auth/me`、`/auth/logout` 也尚未实现。
+
 ## 3. 来源目录与订阅
 
 | 方法 | 路径 | 用途 |

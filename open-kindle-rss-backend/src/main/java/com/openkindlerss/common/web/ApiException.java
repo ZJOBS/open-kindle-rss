@@ -3,7 +3,7 @@ package com.openkindlerss.common.web;
 import org.springframework.http.HttpStatus;
 
 /**
- * Expected API failure with a display-safe message. Internal details must be logged separately and never passed here.
+ * 可预期的 API 失败，携带可安全展示的错误信息。内部细节必须单独记录日志，绝不传入此处。
  */
 public class ApiException extends RuntimeException {
 

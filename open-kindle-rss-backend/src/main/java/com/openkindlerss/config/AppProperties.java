@@ -1,0 +1,47 @@
+package com.openkindlerss.config;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.boot.context.properties.ConfigurationProperties;
+
+@ConfigurationProperties(prefix = "app")
+public class AppProperties {
+
+    private String publicBaseUrl = "http://127.0.0.1:5173";
+    private List<String> allowedLoginEmails = new ArrayList<>();
+    private Duration loginTokenTtl = Duration.ofMinutes(15);
+    private String mailFromAddress = "no-reply@example.invalid";
+
+    public String getPublicBaseUrl() {
+        return publicBaseUrl;
+    }
+
+    public void setPublicBaseUrl(String publicBaseUrl) {
+        this.publicBaseUrl = publicBaseUrl;
+    }
+
+    public List<String> getAllowedLoginEmails() {
+        return allowedLoginEmails;
+    }
+
+    public void setAllowedLoginEmails(List<String> allowedLoginEmails) {
+        this.allowedLoginEmails = allowedLoginEmails == null ? new ArrayList<>() : allowedLoginEmails;
+    }
+
+    public Duration getLoginTokenTtl() {
+        return loginTokenTtl;
+    }
+
+    public void setLoginTokenTtl(Duration loginTokenTtl) {
+        this.loginTokenTtl = loginTokenTtl;
+    }
+
+    public String getMailFromAddress() {
+        return mailFromAddress;
+    }
+
+    public void setMailFromAddress(String mailFromAddress) {
+        this.mailFromAddress = mailFromAddress;
+    }
+}

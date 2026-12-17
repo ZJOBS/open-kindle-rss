@@ -1,7 +1,7 @@
 package com.openkindlerss.common.web;
 
 /**
- * Public, display-safe API error payload. Never put secrets, stack traces, or upstream details in these fields.
+ * 可公开展示且安全的 API 错误响应体。字段中绝不放入 secret、堆栈信息或上游细节。
  */
 public record ApiError(String code, String message, String requestId, boolean retryable) {
 }

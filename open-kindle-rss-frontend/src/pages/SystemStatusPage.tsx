@@ -29,8 +29,8 @@ export function SystemStatusPage() {
   }, [])
 
   useEffect(() => {
-    // The effect only updates state after the async request settles. The lint rule's
-    // synchronous-update heuristic cannot see through the awaited call.
+    // 该 effect 仅在异步请求结束后更新状态。lint 规则的
+    // 同步更新启发式检查无法识别 await 调用之后的状态更新。
     // oxlint-disable-next-line react/set-state-in-effect
     void fetchStatus()
   }, [fetchStatus])

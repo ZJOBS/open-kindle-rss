@@ -13,7 +13,7 @@
   - **前端：** Vite 8 + React 19 + TypeScript 7 + Ant Design 6，npm 管理并提交 `package-lock.json`；构建产物由 Spring Boot 静态资源或反向代理同源提供。前端版本在主任务落地时以 lockfile 固定。
   - **HTTP client：** Apache HttpClient 5（连接池、连接/读取超时、手工重定向、可注入 DNS 解析器）。不采用 JDK `HttpClient` 作为抓取主客户端，因为其 DNS 解析/连接目标不可在同一层固定，难以满足 docs/07 的 DNS rebinding 与逐跳重定向校验要求。
   - **EPUB：** 自行生成 EPUB 3，使用 JDK `java.util.zip` + StAX 写 XML，不引入第三方 EPUB 写入库；EPUBCheck 只作为测试/验收工具，不作为运行时依赖。
-  - **测试：** JUnit 5、AssertJ、Spring MockMvc、Testcontainers（PostgreSQL 17）、ArchUnit；前端 Vitest + Testing Library。Testcontainers 依赖 Docker，缺失时相关测试明确跳过并记录，不得假装通过。无 Docker 的本地开发由固定版本 Zonky `embedded-postgres`（PostgreSQL 17 二进制）提供等价实例；两种方式都必须在真实 PostgreSQL 17 上执行迁移和仓库集成测试，不能以 H2 替代。
+  - **测试：** JUnit 5、AssertJ、Spring MockMvc、Testcontainers（PostgreSQL 17）、ArchUnit；前端 Vitest + Testing Library。SMTP 测试使用本地 GreenMail 2.1.18 sink（动态端口），不向真实邮箱发送。Testcontainers 依赖 Docker，缺失时相关测试明确跳过并记录，不得假装通过。无 Docker 的本地开发由固定版本 Zonky `embedded-postgres`（PostgreSQL 17 二进制）提供等价实例；两种方式都必须在真实 PostgreSQL 17 上执行迁移和仓库集成测试，不能以 H2 替代。
   - **配置：** 允许的环境变量名以 docs/12 为准；secret 只从环境变量或 `_FILE` 挂载读取，仓库只提交 `.env.example`。
 - **影响：**
   - 阶段 0 的“新机器可复现构建”由 Maven Wrapper、Node lockfile 和固定基础镜像共同保证；当前子任务只完成 Maven 部分。

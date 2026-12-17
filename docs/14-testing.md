@@ -22,8 +22,8 @@
 
 ### 配置与 secret
 
-- `_FILE` 注入只接受白名单变量；读取内容去掉末尾 CR/LF，保留其他字符；变量与文件冲突、缺失/空/超限文件、示例占位值均拒绝，错误与日志不包含 secret 内容。
-- 启动集成测试验证文件中的数据库密码实际传给 Hikari 数据源；不向日志打印密码。
+- `_FILE` 注入只接受白名单变量（当前 `SPRING_DATASOURCE_PASSWORD_FILE`、`SMTP_PASSWORD_FILE`）；读取内容去掉末尾 CR/LF，保留其他字符；变量与文件冲突、缺失/空/超限文件、示例占位值均拒绝，错误与日志不包含 secret 内容。
+- 启动集成测试验证文件中的数据库密码实际传给 Hikari 数据源；不向日志打印密码。SMTP 文件读取和冲突目前有 `SecretFileEnvironmentPostProcessorTest` 单测覆盖。
 
 ### 模块架构
 
@@ -36,9 +36,13 @@
 
 ### 身份与授权
 
-- 有效、过期、重复使用、被撤销的登录链接。
-- 邮件地址枚举、频率限制、cookie 属性、CSRF。
-- 两个用户互相请求 subscription、entry favorite、batch 和 artifact ID，均不能读写越权对象。
+- 当前阶段 1.2 覆盖：邮箱规范化边界、允许列表外/禁用用户不生成 token、token 只存 SHA-256 哈希、默认 TTL、固定基础 URL 链接、本地 GreenMail SMTP sink 收到登录邮件、统一 202 防枚举、空白邮箱 400 验证错误。
+- 待覆盖：有效/过期/重复使用/被撤销的登录链接、token 消费与会话轮换、频率限制（SEC-05）、Cookie 属性与 CSRF、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离。
+
+### 数据库迁移与备注
+
+- `DatabaseMigrationIntegrationTest` 断言 `V1__baseline.sql`、`V2__baseline_comments.sql` 均成功应用；`app` schema 除 `flyway_schema_history` 外的所有业务表与列均存在非空 PostgreSQL 注释。
+- 已应用迁移不得改写；新增或修改表/列时通过新版本迁移同步数据库 `COMMENT`，并同步映射实体的类/字段备注。
 
 ### Feed 与正文
 
@@ -70,7 +74,7 @@
 ## 4. Fixture 和测试环境
 
 - 使用仓库内固定 RSS、Atom、HTML、图片 fixture，不请求真实站点作为常规自动测试依赖。
-- 邮件测试使用本地 SMTP sink；测试不得发送给真实 Kindle 邮箱。
+- 邮件测试使用本地 SMTP sink（当前测试依赖 GreenMail 2.1.18，动态端口启动）；测试不得发送给真实 Kindle 邮箱或外部 SMTP。
 - 时间使用注入 Clock 和固定 IANA zone；不使用 `sleep` 等待计划任务。
 - Testcontainers 镜像版本固定到 PostgreSQL 17 兼容版本；生产迁移要用同类版本验证。无 Docker 的本地开发可使用仓库已配置的 Zonky `embedded-postgres` 固定 PostgreSQL 17 二进制启动临时实例；不得用 H2 替代 PostgreSQL 执行迁移或仓库测试。
 - 安全测试的公网访问需隔离测试域名，避免探测真实内网。

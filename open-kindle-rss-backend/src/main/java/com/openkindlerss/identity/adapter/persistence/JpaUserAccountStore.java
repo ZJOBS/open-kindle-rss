@@ -1,0 +1,44 @@
+package com.openkindlerss.identity.adapter.persistence;
+
+import com.openkindlerss.identity.application.UserAccountStore;
+import com.openkindlerss.identity.domain.UserAccount;
+import com.openkindlerss.identity.domain.UserStatus;
+import java.time.Instant;
+import java.util.Optional;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Component;
+
+@Component
+public class JpaUserAccountStore implements UserAccountStore {
+
+    private final AppUserRepository repository;
+
+    public JpaUserAccountStore(AppUserRepository repository) {
+        this.repository = repository;
+    }
+
+    @Override
+    public Optional<UserAccount> findByNormalizedEmail(String emailNormalized) {
+        return repository.findByEmailNormalized(emailNormalized).map(JpaUserAccountStore::toDomain);
+    }
+
+    @Override
+    public UserAccount createActive(String emailNormalized, Instant now) {
+        AppUser user = new AppUser();
+        user.setEmailNormalized(emailNormalized);
+        user.setStatus(UserStatus.ACTIVE);
+        user.setCreatedAt(now);
+        user.setUpdatedAt(now);
+        try {
+            return toDomain(repository.saveAndFlush(user));
+        } catch (DataIntegrityViolationException exception) {
+            return repository.findByEmailNormalized(emailNormalized)
+                    .map(JpaUserAccountStore::toDomain)
+                    .orElseThrow(() -> exception);
+        }
+    }
+
+    private static UserAccount toDomain(AppUser user) {
+        return new UserAccount(user.getId(), user.getEmailNormalized(), user.getStatus());
+    }
+}

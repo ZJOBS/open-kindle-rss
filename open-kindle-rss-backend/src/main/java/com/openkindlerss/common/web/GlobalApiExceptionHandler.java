@@ -86,7 +86,7 @@ public class GlobalApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     ResponseEntity<ApiErrorResponse> handleUnexpected(Exception exception, HttpServletRequest request) {
         String requestId = RequestIdFilter.requestId(request);
-        // Log only correlation and exception type: exception messages may contain SQL, input, or secret material.
+        // 只记录关联 ID 和异常类型：异常消息可能包含 SQL、用户输入或 secret 内容。
         log.error(
                 "Unhandled exception requestId={} type={}",
                 requestId,

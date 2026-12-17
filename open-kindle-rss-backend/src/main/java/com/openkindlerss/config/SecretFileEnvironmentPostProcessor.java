@@ -15,15 +15,15 @@ import org.springframework.core.env.ConfigurableEnvironment;
 import org.springframework.core.env.MapPropertySource;
 
 /**
- * Loads allowlisted secrets from {@code <NAME>_FILE} environment variables before the application context starts.
- * Only the variable names are included in error messages; secret contents are never logged.
+ * 在应用上下文启动前，从白名单环境变量 {@code <NAME>_FILE} 读取 secret 文件。
+ * 错误信息只包含变量名；secret 内容绝不写入日志。
  */
 public class SecretFileEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
     static final String PROPERTY_SOURCE_NAME = "openKindleRssSecretFiles";
     static final long MAX_SECRET_BYTES = 64 * 1024L;
 
-    private static final List<String> SECRET_PROPERTY_NAMES = List.of("SPRING_DATASOURCE_PASSWORD");
+    private static final List<String> SECRET_PROPERTY_NAMES = List.of("SPRING_DATASOURCE_PASSWORD", "SMTP_PASSWORD");
     private static final String PLACEHOLDER_SECRET = "change-me";
 
     @Override

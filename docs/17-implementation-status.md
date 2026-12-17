@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID 已完成；认证、业务页面和业务功能尚未实现。
+**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID 和阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink 已完成；基线 schema 的数据库表/列备注、identity JPA 实体字段备注以及代码与配置注释已统一为中文；认证校验、会话、限流和业务页面尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -10,8 +10,8 @@
 
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
-| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[GlobalApiExceptionHandlerTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/common/web/GlobalApiExceptionHandlerTest.java) | 认证、会话、前端页面待做；本地 Compose 待 Docker 环境验证 |
+| 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
+| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java) | magic link 校验、会话、CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -37,8 +37,85 @@
 | 2026-12-17 | 构建/运行基线同步为 Java 25；无 Docker 的本地测试采用固定版本嵌入式 PostgreSQL 17 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、`.java-version`、CI、开发文档与测试栈 |
 | 2026-12-17 | 后端接入 Lombok：Java 25 显式注解处理、optional 编译期依赖、重打包排除 | decisions/ADR-0004-engineering-baseline.md（已更新） | POM、identity 实体样板代码 |
 | 2026-12-17 | 统一 API 错误包络、服务端生成 `X-Request-Id`、内部异常脱敏 | docs/06-api.md（无新增 ADR） | `common.web`、HTTP 错误处理 |
+| 2026-12-17 | 允许列表邮箱首次请求 magic link 时创建 ACTIVE 用户；token 只存 SHA-256 哈希；默认 15 分钟 TTL；SMTP 密码支持 `_FILE` | docs/02-functional-rules.md、docs/12-configuration-security.md（无新增 ADR） | `identity`、`mail` 模块、`.env.example`、secret 白名单 |
+| 2026-12-17 | 基线 schema 通过 `V2__baseline_comments.sql` 添加中文表/列 `COMMENT`；identity JPA 实体类与字段添加中文 JavaDoc；不修改已提交的 V1 迁移 | docs/05-database.md（无新增 ADR） | `V2` 迁移、`DatabaseMigrationIntegrationTest`、identity 实体 |
 
 ## 变更记录
+
+### 2026-12-17 — 代码与配置注释统一为中文
+
+**完成内容：**
+
+- 将后端 Java 源码与测试中既有英文注释改为中文：`EmailAddress`、`SecretFileEnvironmentPostProcessor`、`ApiException`、`RequestIdFilter`、`ApiError`、`GlobalApiExceptionHandler`、`PostgresIntegrationTest`；新增实体、`EmailAddress` 与 SQL 注释本已为中文。
+- 将前端与配置注释改为中文：`SystemStatusPage.tsx`（保留 `oxlint-disable-next-line` 指令原文）、`vite.config.ts`、`tsconfig.app.json`、`tsconfig.node.json`、`.env.example`、根目录与前端 `.gitignore`。
+- 保持 `V1__baseline.sql` 未修改以保护既有 Flyway checksum（其英文头注释保留）；中文数据库备注由 `V2__baseline_comments.sql` 提供；第三方 Maven Wrapper 脚本未改动。
+- 同步更新 `docs/17-implementation-status.md`。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 59, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-frontend && npm run lint && npm run build` → lint 无报错，`tsc -b && vite build` 构建成功。
+
+**未验证或阻塞：**
+
+- 本次仅修改注释文本，未新增或修改业务行为；未在独立 PostgreSQL、Docker/Compose 或真实设备验证；原版行为 V-01 至 V-10 仍保持 TBD。
+
+**TBD/ADR 变化：** 无。
+
+**下一步入口条件：** 用户检查并提交后，继续阶段 1 的 magic link 校验/一次性消费与会话 Cookie，或先补登录请求限流。
+
+### 2026-12-17 — 基线 SQL 表/列备注与 identity JPA 实体备注
+
+**完成内容：**
+
+- 保持已提交的 `V1__baseline.sql` 不变（避免改变既有 Flyway checksum），新增 `V2__baseline_comments.sql`：为 `app` schema、15 张业务表及其全部列添加中文 PostgreSQL `COMMENT ON SCHEMA/TABLE/COLUMN`，内容说明字段用途、状态枚举、哈希脱敏边界与时间语义。
+- 为 identity 现有 JPA 实体 `AppUser`、`LoginToken`、`UserSession` 添加类级与字段级中文 JavaDoc 备注，与数据库注释保持一致；类字段映射和校验规则未改变。
+- `DatabaseMigrationIntegrationTest` 更新为断言 V1、V2 均已成功应用，并检查 `app` schema 除 `flyway_schema_history` 外的所有表与列均存在非空数据库注释。
+- 同步更新 `docs/05-database.md`、`docs/14-testing.md`、`docs/17-implementation-status.md`。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=DatabaseMigrationIntegrationTest` → `Tests run: 4, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 59, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+
+**未验证或阻塞：**
+
+- 本次只补充备注，未新增业务行为；其余 12 张表的 JPA 实体尚未实现，后续实现时须同步类/字段备注；数据库注释仅在嵌入式 PostgreSQL 17.12.0 集成测试中验证，未在独立 PostgreSQL 或 Docker/Compose 实例检查。
+- 未修改前端，未重跑前端检查；原版行为 V-01 至 V-10 仍保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；数据库迁移约定补充为通过新版本迁移添加 `COMMENT`，不改写已应用的 V1。
+
+**下一步入口条件：** 用户检查并提交本次改动后，继续阶段 1 的 magic link 校验/一次性消费与会话 Cookie，或先补登录请求限流。
+
+### 2026-12-17 — 阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink
+
+**完成内容：**
+
+- 新增 `POST /api/v1/auth/magic-link`（`identity.adapter.web.AuthController` → `identity.application.MagicLinkService`）：请求体 `{ "email": "..." }`；允许列表外、格式无效或禁用用户均返回相同的 202 统一确认文案且不创建用户/不发送邮件；空白或超长字段由验证层返回 400 错误包络。未开放匿名注册。
+- 邮箱规范化 `identity.domain.EmailAddress` 仅 trim 与域名小写，保留本地部分的点与 `+` 标签；拒绝无效格式、超长地址和未转义空白。当前为候选实现，不宣称与原版一致（V-01 仍 TBD）。
+- 允许列表邮箱首次请求时创建 `ACTIVE` 用户；后续请求复用用户。配置中的允许邮箱同样规范化；不允许列表为空时默认无人可登录。禁用用户不生成 token、不发送邮件。
+- 生成 32 字节安全随机 token（Base64URL 无填充），数据库只保存 SHA-256 哈希；默认 TTL 15 分钟（`APP_LOGIN_TOKEN_TTL`），`request_ip_hash` 保存远程地址 SHA-256；邮件链接固定基于 `APP_PUBLIC_BASE_URL` 拼接 `/auth/verify?token=...`，不使用请求 Host 头。
+- token 投递状态按 `PENDING → SENDING → ACCEPTED/FAILED` 更新；SMTP 异常时保持统一 202 响应，日志只记录 token ID 与异常类型，不记录原始 token、邮箱或 secret。
+- 新增 `mail` 模块端口/适配器：`mail.application.MailSender`、`SmtpMailSender` 使用 Spring Boot `spring-boot-starter-mail`；新增 SMTP 配置项（`SMTP_HOST/PORT/USERNAME/PASSWORD/FROM_ADDRESS/AUTH/STARTTLS/timeouts`），SMTP 未配置时应用仍可启动，发送失败标记 token 为 `FAILED`。
+- `SMTP_PASSWORD` 纳入 `SecretFileEnvironmentPostProcessor` 白名单，支持 `SMTP_PASSWORD_FILE`（与 `SMTP_PASSWORD` 互斥、同样校验空/超限/占位值）；同步 `.env.example`、`docs/02`、`docs/06`、`docs/11`、`docs/12`、`docs/14`、`ADR-0004`、`DEVELOPMENT.md` 和 `docs/17`。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=EmailAddressTest,MagicLinkServiceTest,SecretFileEnvironmentPostProcessorTest,MagicLinkRequestIntegrationTest` → `Tests run: 26, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- 集成测试使用嵌入式 PostgreSQL 17.12.0 与本地 GreenMail SMTP sink（动态端口）：允许邮箱 `Alice@Example.COM` 收到来自 `no-reply@example.invalid` 的邮件，链接以 `https://reader.example.test/auth/verify?token=` 开头且不使用恶意 Host；数据库仅保存 token 哈希，TTL 约 15 分钟，`delivery_status=ACCEPTED`，`consumed_at` 为空；未允许/畸形邮箱得到相同 202、无邮件/无用户；禁用用户无 token/无邮件；空白邮箱返回 `VALIDATION_ERROR`。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 58, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`；包含既有迁移、identity 持久化、错误格式、架构规则及新增测试。
+
+**未验证或阻塞：**
+
+- 本次尚未实现 `/auth/verify`、token 消费/过期/重放校验、会话 Cookie、CSRF、`/auth/me`、`/auth/logout` 或前端登录页面；token 目前只能生成和发送，不能完成登录。
+- 登录请求限流（按 IP/邮箱/全局）尚未实现，SEC-05 仍待完成。
+- 仅验证 GreenMail 本地测试 sink；未验证真实外部 SMTP、TLS、认证、`SMTP_PASSWORD_FILE` 对外部 SMTP 的端到端启动或 SMTP 超时不确定分类；当前登录邮件发送失败统一标记 `FAILED`，尚未区分超时后的 `UNCERTAIN`。
+- 未执行 Docker/Compose、真实容器验证或远程 CI；未修改前端，未重跑前端检查。
+- 原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；在 ADR-0004 测试基线补充 GreenMail 2.1.18 本地 SMTP sink。允许列表首次创建用户、邮箱规范化、15 分钟默认 TTL、哈希存储与错误处理均在 docs/02、docs/06、docs/12 标为本项目候选实现，V-01 仍 TBD。
+
+**下一步入口条件：** 用户检查并提交本任务后，按阶段 1 继续下一小任务（建议：magic link 校验/一次性消费与会话 Cookie，或先补登录请求限流）。
 
 ### 2026-12-17 — 阶段 1.1 统一 API 错误格式与请求关联 ID
 

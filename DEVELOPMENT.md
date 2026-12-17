@@ -6,10 +6,10 @@
 
 阶段 0.2 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线：
 
-- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID。
-- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL。
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；已实现 `POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL）及 SMTP 适配器/GreenMail 测试 sink。
+- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink。
 - 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
-- 尚未实现：Docker Compose、SMTP 等其他 secret 的 `_FILE` 读取、认证、API、业务页面和后续领域模块的 JPA 映射（数据库密码已支持 `SPRING_DATASOURCE_PASSWORD_FILE`）。
+- 尚未实现：Docker Compose、magic link 校验/会话/CSRF、登录请求限流、前端登录页、API 业务功能、其他领域模块的 JPA 映射。
 
 ## 环境要求
 
@@ -84,9 +84,14 @@ open-kindle-rss-backend/src/main/java/com/openkindlerss/
   <module>/domain/      # 纯领域对象与枚举；不得依赖 Spring/ORM/抓取库
   <module>/application/ # 应用服务与跨模块协作接口
   <module>/adapter/     # web、persistence、job 等适配器
+  identity/domain/      # EmailAddress、UserAccount、UserStatus、LoginTokenDeliveryStatus
+  identity/application/ # MagicLinkService、端口 LoginTokenStore/UserAccountStore
   identity/adapter/persistence/ # 当前 JPA 实体 AppUser/LoginToken/UserSession 与 Spring Data 仓库
+  identity/adapter/web/ # AuthController：/api/v1/auth/magic-link
+  mail/application/     # MailSender 端口与 MailMessage
+  mail/adapter/smtp/    # SmtpMailSender（Spring Mail）
   common/web/           # 统一 API 错误响应、请求关联 ID 过滤器
-  config/               # 跨模块基础配置（如 secret 文件注入）
+  config/               # 跨模块基础配置（AppProperties、Clock、secret 文件注入）
 open-kindle-rss-backend/src/main/resources/
   application.yml       # 数据源、JPA、Flyway、Actuator 运行配置
   db/migration/         # 纯 SQL Flyway 版本迁移
@@ -112,4 +117,19 @@ SPRING_DATASOURCE_PASSWORD='...'
 SPRING_DATASOURCE_PASSWORD_FILE=/run/secrets/db_password
 ```
 
-`_FILE` 文件需为 UTF-8 普通文件，内容非空且不超过 64 KiB；仅移除末尾 CR/LF，其他空白保留；拒绝示例占位值 `change-me`。错误信息只指出变量名，不打印 secret 内容。当前仅数据库密码纳入白名单，`SMTP_PASSWORD_FILE` 等其余 secret 待对应模块实现；`.env` 不会自动加载，需要由 shell 或 Compose 显式注入。
+`_FILE` 文件需为 UTF-8 普通文件，内容非空且不超过 64 KiB；仅移除末尾 CR/LF，其他空白保留；拒绝示例占位值 `change-me`。错误信息只指出变量名，不打印 secret 内容。当前 `_FILE` 白名单为数据库密码和 `SMTP_PASSWORD_FILE`；`.env` 不会自动加载，需要由 shell 或 Compose 显式注入。
+
+登录与 SMTP 配置示例（详见 `.env.example`）：
+
+```bash
+APP_PUBLIC_BASE_URL=http://127.0.0.1:5173
+APP_ALLOWED_LOGIN_EMAILS=admin@example.com
+APP_LOGIN_TOKEN_TTL=15m
+SMTP_HOST=127.0.0.1
+SMTP_PORT=1025
+SMTP_FROM_ADDRESS=no-reply@example.invalid
+SMTP_AUTH=false
+SMTP_STARTTLS=false
+```
+
+`APP_ALLOWED_LOGIN_EMAILS` 为空时不允许任何邮箱请求登录；允许邮箱首次请求会创建 `ACTIVE` 用户。`SMTP_PASSWORD_FILE` 与 `SMTP_PASSWORD` 二选一，不得同时配置。SMTP 未配置时应用仍可启动，登录请求保持统一响应但 token 投递标记为 `FAILED`。

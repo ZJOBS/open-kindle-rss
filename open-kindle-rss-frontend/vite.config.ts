@@ -13,8 +13,8 @@ export default defineConfig({
     },
   },
   build: {
-    // Ant Design is part of the initial bundle for the internal SPA. Route-level
-    // splitting will be introduced together with the first feature pages.
+    // Ant Design 属于内部 SPA 的初始打包内容。路由级拆分
+    // 将在实现首批功能页面时引入。
     chunkSizeWarningLimit: 800,
   },
 })

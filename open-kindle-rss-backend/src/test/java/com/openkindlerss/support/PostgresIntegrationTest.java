@@ -6,8 +6,8 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
 /**
- * Starts one embedded PostgreSQL 17 process per test JVM and points Spring at it.
- * This keeps integration tests runnable without Docker while still exercising real PostgreSQL.
+ * 每个测试 JVM 启动一个嵌入式 PostgreSQL 17 进程，并让 Spring 连接到该实例。
+ * 这样无需 Docker 即可运行集成测试，同时仍然验证真实的 PostgreSQL 行为。
  */
 public abstract class PostgresIntegrationTest {
 

@@ -132,12 +132,40 @@ class SecretFileEnvironmentPostProcessorTest {
     @Test
     void ignoresFileVariablesOutsideTheAllowedSecretNames() {
         MockEnvironment environment = new MockEnvironment();
-        environment.setProperty("SMTP_PASSWORD_FILE", tempDir.resolve("not-read-yet").toString());
+        environment.setProperty("APP_UNSUPPORTED_SECRET_FILE", tempDir.resolve("not-read").toString());
 
         processor.postProcessEnvironment(environment, null);
 
-        assertThat(environment.getProperty("SMTP_PASSWORD")).isNull();
+        assertThat(environment.getProperty("APP_UNSUPPORTED_SECRET")).isNull();
         assertThat(environment.getPropertySources().contains(SecretFileEnvironmentPostProcessor.PROPERTY_SOURCE_NAME))
                 .isFalse();
+    }
+
+    @Test
+    void loadsSmtpPasswordFromFile() throws IOException {
+        Path secretFile = tempDir.resolve("smtp_password");
+        Files.writeString(secretFile, "smtp-file-secret\n");
+        MockEnvironment environment = new MockEnvironment();
+        environment.setProperty("SMTP_PASSWORD_FILE", secretFile.toString());
+
+        processor.postProcessEnvironment(environment, null);
+
+        assertThat(environment.getProperty("SMTP_PASSWORD")).isEqualTo("smtp-file-secret");
+    }
+
+    @Test
+    void rejectsSmtpDirectVariableAndFileTogetherWithoutLeakingValues() throws IOException {
+        Path secretFile = tempDir.resolve("smtp_password");
+        Files.writeString(secretFile, "file-secret-value\n");
+        MockEnvironment environment = new MockEnvironment();
+        environment.setProperty("SMTP_PASSWORD", "direct-secret-value");
+        environment.setProperty("SMTP_PASSWORD_FILE", secretFile.toString());
+
+        assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SMTP_PASSWORD")
+                .hasMessageContaining("SMTP_PASSWORD_FILE")
+                .hasMessageNotContaining("direct-secret-value")
+                .hasMessageNotContaining("file-secret-value");
     }
 }
