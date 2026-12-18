@@ -25,7 +25,13 @@
 | FEED_FETCH_USER_AGENT | Feed 请求 User-Agent，默认 `open-kindle-rss/0.1`，非空且不超过 200 字符 | 否 |
 | CATALOG_PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX | 来源目录默认分页 20、最大 100 | 否 |
 | CATALOG_BULK_MAX | 批量订阅单次最大操作数默认 50（范围 1–500） | 否 |
-| FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发与频率（后续轮询阶段实现） | 否 |
+| POLLING_ENABLED | 是否启用 Quartz 自动轮询；默认 `true`，关闭后手动刷新仍可用 | 否 |
+| POLLING_SCHEDULE_INTERVAL | 自动轮询间隔，默认 5m，范围 10s–24h | 否 |
+| POLLING_INITIAL_DELAY | 启动后首次自动轮询延迟，默认 30s，范围 0–1h | 否 |
+| POLLING_BATCH_SIZE | 单次自动任务最多领取源数，默认 10，范围 1–500 | 否 |
+| POLLING_LEASE_DURATION | 单源轮询租约有效期，默认 2m，范围 10s–1h | 否 |
+| POLLING_RETRY_BASE / RETRY_MAX / JITTER_RATIO | 失败指数退避基础默认 5m、上限默认 6h（≥ base）、抖动比例默认 0.2（0–0.5） | 否 |
+| FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发与每主机频率限制（尚未实现，当前通过 `POLLING_BATCH_SIZE`/间隔做粗粒度上限） | 否 |
 | CONTENT_MAX_BYTES / CONTENT_RETRY_LIMIT | 正文上限和重试 | 否 |
 | DELIVERY_MAX_EPUB_BYTES / MAX_ITEMS | 投递上限 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
@@ -51,6 +57,8 @@
 ## 3. SSRF 与抓取边界
 
 对 feed URL、条目链接、重定向和图片 URL 执行 docs/07 的 DNS/IP 校验、协议限制、超时、大小及并发限制；校验发生在每次连接/重定向。拒绝私网、回环、链路本地、云元数据、IPv6 本地和绕过编码地址。容器可增加出站网络规则作为第二道防线。
+
+当前实现（阶段 3，轮询）：`SafeFeedFetcher` 新增 ETag/Last-Modified 条件请求并保留 SSRF/重定向/超时/大小限制；轮询沿用同一 `FeedFetcher` 端口与 `FeedUrlPolicy`/`PublicAddressPolicy`，条目链接经 `FeedUrlPolicy.validateInput` 规范化后入库，后续正文抓取阶段仍须在抓取前执行完整公网校验。Quartz 使用独立 `quartz` schema 的 JDBC JobStore，默认不启用集群；`polling.*` 参数在启动时做范围校验，默认值为本项目候选配置。`poll_run` 与日志仅记录错误码/异常类型/HTTP 状态，不记录远端响应体或堆栈；JSON 错误响应不包含远端内容。
 
 当前实现（阶段 2，手动 Feed 发现）：`FeedUrlPolicy` 做 URL 语法/规范化与初始 DNS 公网校验；`SafeFeedFetcher` 使用 Apache HttpClient 5，禁用自动重定向/重试/Cookie，手动跟随重定向并逐个重新校验目标、禁止 HTTPS→HTTP 降级；`ValidatingDnsResolver` 在实际建立连接时再次执行 `PublicAddressPolicy` 公网校验，以缓解预校验与连接之间的 DNS rebinding。`PublicAddressPolicy` 默认拒绝 loopback、私网、CGNAT、链路本地/metadata、组播、保留/文档网段、IPv6 ULA/link-local/multicast/Teredo/6to4/NAT64 和 IPv4-mapped IPv6。默认限制为响应体 2 MiB、重定向 3 次、连接 5s、读取 10s、HTML 候选 5 个（`FEED_FETCH_*`，本项目候选配置）；TLS 校验保持开启。当前未抓取真实公网 Feed 做集成验证；阶段 4 正文抓取将复用同一策略并补充内容类型/DOM 限制。
 

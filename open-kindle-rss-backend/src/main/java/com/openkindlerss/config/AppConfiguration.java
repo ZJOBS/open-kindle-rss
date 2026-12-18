@@ -14,7 +14,8 @@ import org.springframework.context.annotation.Configuration;
     AppProperties.class,
     RateLimitProperties.class,
     FeedFetchProperties.class,
-    CatalogProperties.class
+    CatalogProperties.class,
+    PollingProperties.class
 })
 public class AppConfiguration {
 

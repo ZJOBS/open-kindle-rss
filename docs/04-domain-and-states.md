@@ -44,6 +44,16 @@ FeedSource.poll_status: IDLE → POLLING → IDLE
 
 来源可用状态与轮询状态分字段，防止一次暂时性错误把订阅关系删除；对应 feed_source 表的 status 和 poll_status 字段见 docs/05。
 
+阶段 3 已实现语义（本项目候选）：领取轮询租约时 `poll_status` 置为 `POLLING` 并写入 `lease_owner`/`lease_until`；成功或 304 后回到 `IDLE` 并清空失败计数与错误码；可重试抓取失败进入 `RETRY_WAIT`，清除租约并按 `next_poll_at` 指数退避加抖动；不可重试错误（当前为非重试 `FEED_HTTP_ERROR`、`FEED_PARSE_FAILED`、`FEED_TOO_LARGE`、`FEED_URL_BLOCKED`、`FEED_REDIRECT_INVALID`、`FEED_REDIRECT_LIMIT`）将源 `status` 置为 `INVALID`、`poll_status` 回到 `IDLE`，保留既有订阅关系供后续处理。进程崩溃后 `POLLING` 且租约过期的源可被下一次自动任务重新领取；手动刷新忽略 `next_poll_at`，但仍受租约与 `ACTIVE` 状态约束。自动禁用 401/403/404/410 等 4xx 源是当前候选行为，原版 410 处理仍为 TBD。
+
+### PollRun.status
+
+~~~text
+FAILED（start 占位或最终失败）/ SUCCESS / NOT_MODIFIED
+~~~
+
+`PollRun` 在抓取前先以 `FAILED` 占位写入，完成时回写最终状态、HTTP 状态（仅 200/304 或解析失败时的实际响应状态，抓取异常为 null）、`entries_seen`、`entries_inserted`、`duration_ms`、`error_code`、响应 validators 与 `finished_at`。进程中断时占位记录保持 `FAILED`，便于运维观察未完成轮询。无 GUID/URL/标题的无效条目计入 `entries_seen` 但不写入 `feed_entry`。
+
 ### ArticleContent.status
 
 ~~~text

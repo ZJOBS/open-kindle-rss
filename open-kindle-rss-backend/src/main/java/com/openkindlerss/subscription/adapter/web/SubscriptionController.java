@@ -1,6 +1,8 @@
 package com.openkindlerss.subscription.adapter.web;
 
 import com.openkindlerss.identity.application.AuthenticatedSession;
+import com.openkindlerss.ingestion.application.FeedPollService;
+import com.openkindlerss.ingestion.application.PollOutcome;
 import com.openkindlerss.subscription.application.SubscriptionBulkService;
 import com.openkindlerss.subscription.application.SubscriptionService;
 import com.openkindlerss.subscription.application.SubscriptionStatusView;
@@ -38,11 +40,15 @@ public class SubscriptionController {
 
     private final SubscriptionService subscriptionService;
     private final SubscriptionBulkService bulkService;
+    private final FeedPollService feedPollService;
 
     public SubscriptionController(
-        SubscriptionService subscriptionService, SubscriptionBulkService bulkService) {
+        SubscriptionService subscriptionService,
+        SubscriptionBulkService bulkService,
+        FeedPollService feedPollService) {
         this.subscriptionService = subscriptionService;
         this.bulkService = bulkService;
+        this.feedPollService = feedPollService;
     }
 
     @GetMapping
@@ -94,6 +100,16 @@ public class SubscriptionController {
         return new StatusResponse(status.subscription(), status.entryCount());
     }
 
+    /**
+     * 手动刷新当前用户的订阅源：同步执行一次受限轮询并返回结果摘要。
+     */
+    @PostMapping("/{id}/refresh")
+    RefreshResponse refresh(AuthenticatedSession session, @PathVariable UUID id) {
+        UUID sourceId = subscriptionService.sourceIdForOwned(session.userId(), id);
+        PollOutcome outcome = feedPollService.pollSourceNow(sourceId);
+        return new RefreshResponse(outcome);
+    }
+
     public record CreateRequest(@NotNull UUID feedSourceId, @Size(max = 200) String displayName) {
     }
 
@@ -125,5 +141,8 @@ public class SubscriptionController {
     }
 
     public record BulkResponse(List<SubscriptionBulkService.BulkResult> results) {
+    }
+
+    public record RefreshResponse(PollOutcome poll) {
     }
 }

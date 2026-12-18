@@ -38,11 +38,54 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2') "
+                + "WHERE success = true AND version IN ('1', '2', '3') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2");
+        assertThat(applied).containsExactly("1", "2", "3");
+    }
+
+    @Test
+    void quartzTablesExistAndHaveComments() {
+        List<String> tables = jdbcTemplate.queryForList(
+            "SELECT table_name FROM information_schema.tables "
+                + "WHERE table_schema = 'quartz' ORDER BY table_name",
+            String.class);
+
+        assertThat(tables).containsExactlyInAnyOrder(
+            "qrtz_blob_triggers",
+            "qrtz_calendars",
+            "qrtz_cron_triggers",
+            "qrtz_fired_triggers",
+            "qrtz_job_details",
+            "qrtz_locks",
+            "qrtz_paused_trigger_grps",
+            "qrtz_scheduler_state",
+            "qrtz_simple_triggers",
+            "qrtz_simprop_triggers",
+            "qrtz_triggers");
+
+        List<String> tablesWithoutComments = jdbcTemplate.queryForList(
+            "SELECT c.relname FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE n.nspname = 'quartz' AND c.relkind = 'r' "
+                + "AND (pg_catalog.obj_description(c.oid, 'pg_class') IS NULL "
+                + "OR btrim(pg_catalog.obj_description(c.oid, 'pg_class')) = '') "
+                + "ORDER BY c.relname",
+            String.class);
+        assertThat(tablesWithoutComments).isEmpty();
+
+        List<String> columnsWithoutComments = jdbcTemplate.queryForList(
+            "SELECT c.relname || '.' || a.attname FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "WHERE n.nspname = 'quartz' AND c.relkind = 'r' "
+                + "AND (pg_catalog.col_description(c.oid, a.attnum) IS NULL "
+                + "OR btrim(pg_catalog.col_description(c.oid, a.attnum)) = '') "
+                + "ORDER BY c.relname, a.attnum",
+            String.class);
+        assertThat(columnsWithoutComments).isEmpty();
     }
 
     @Test

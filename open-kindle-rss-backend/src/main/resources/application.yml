@@ -20,6 +20,20 @@ spring:
         jdbc:
           time_zone: UTC
         default_schema: app
+  # Quartz 使用独立 quartz schema 的 JDBC JobStore；表结构由 Flyway V3 管理，不由 Quartz 自动建表。
+  quartz:
+    job-store-type: jdbc
+    jdbc:
+      initialize-schema: never
+    properties:
+      org.quartz.scheduler.instanceName: open-kindle-rss
+      org.quartz.scheduler.instanceId: AUTO
+      org.quartz.jobStore.driverDelegateClass: org.quartz.impl.jdbcjobstore.PostgreSQLDelegate
+      org.quartz.jobStore.tablePrefix: quartz.qrtz_
+      org.quartz.jobStore.isClustered: false
+      org.quartz.jobStore.misfireThreshold: 60000
+      org.quartz.threadPool.threadCount: 2
+      org.quartz.threadPool.threadNamePrefix: okr-quartz
   mail:
     host: ${SMTP_HOST:}
     port: ${SMTP_PORT:587}
@@ -88,6 +102,17 @@ catalog:
   page-size-default: ${CATALOG_PAGE_SIZE_DEFAULT:20}
   page-size-max: ${CATALOG_PAGE_SIZE_MAX:100}
   bulk-max: ${CATALOG_BULK_MAX:50}
+
+# Feed 轮询调度、租约与失败退避；默认值为本项目候选配置。
+polling:
+  enabled: ${POLLING_ENABLED:true}
+  schedule-interval: ${POLLING_SCHEDULE_INTERVAL:5m}
+  initial-delay: ${POLLING_INITIAL_DELAY:30s}
+  batch-size: ${POLLING_BATCH_SIZE:10}
+  lease-duration: ${POLLING_LEASE_DURATION:2m}
+  retry-base: ${POLLING_RETRY_BASE:5m}
+  retry-max: ${POLLING_RETRY_MAX:6h}
+  jitter-ratio: ${POLLING_JITTER_RATIO:0.2}
 
 management:
   endpoints:

@@ -60,13 +60,19 @@
 
 ### 数据库迁移与备注
 
-- `DatabaseMigrationIntegrationTest` 断言 `V1__baseline.sql`、`V2__baseline_comments.sql` 均成功应用；`app` schema 除 `flyway_schema_history` 外的所有业务表与列均存在非空 PostgreSQL 注释。
+- `DatabaseMigrationIntegrationTest` 断言 `V1__baseline.sql`、`V2__baseline_comments.sql`、`V3__quartz_schema.sql` 均成功应用；`app` schema 除 `flyway_schema_history` 外的所有业务表与列均存在非空 PostgreSQL 注释；`quartz` schema 的 11 张 Quartz 表及所有列存在非空注释。
 - 已应用迁移不得改写；新增或修改表/列时通过新版本迁移同步数据库 `COMMENT`，并同步映射实体的类/字段备注。
 
 ### Feed 与正文
 
 - 阶段 2 已覆盖：RSS/Atom 解析、Web Feed 元数据、畸形 XML/DOCTYPE、URL 规范化与 SSRF IPv4/IPv6/本机/私网/metadata、重定向重新校验与降级拒绝、重定向上限、响应大小上限、连接时 DNS 地址校验与错误分类。
-- 后续待覆盖（阶段 3+）：多种日期、GUID 缺失、重复条目、内容更新、ETag 304、条件请求、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、失败退避/租约恢复、单来源失败隔离。
+- 当前阶段 3 覆盖（轮询、条目与调度）：
+  - `FeedEntryNormalizerTest`（5 项）：GUID 优先、URL 次级、阻止主机/非法链接回退 `(source, title, published)` 哈希、无身份字段条目跳过、标题空白/大小写归一化与来源隔离；去重键均带 `v1:` 前缀。
+  - `RomeFeedParserTest`（5 项）：在阶段 2 解析基础上新增条目字段/日期映射断言（GUID、链接、标题、作者、摘要、发布时间/更新时间；缺失日期保持 null）。
+  - `PollingIntegrationTest`（6 项，嵌入式 PostgreSQL 17.12.0 + 假抓取器）：首次轮询写入 2 条有效条目并把 1 条无效条目计入 `entries_seen`；重复手动刷新不重复插入且发送上次 ETag；304 `NOT_MODIFIED` 记录 poll_run 且不变更条目；可重试超时进入 `RETRY_WAIT`、设置退避 `next_poll_at` 且不阻塞同批其他源；永久 404 标记 `INVALID`、保留上次结果并拒绝后续刷新；租约有效时自动/手动均不重复抓取，租约过期后可恢复；refresh 端点未认证 401、缺失 CSRF 403、他人订阅 404、成功返回轮询摘要并更新 status `entryCount`。
+  - `QuartzSchedulingIntegrationTest`（1 项）：启用自动轮询的 Spring 上下文中，持久化作业与触发器存在并写入 `quartz.qrtz_job_details`/`quartz.qrtz_triggers`。
+  - `PollingIntegrationTest` 未覆盖真实网络条件请求/ETag 与真实 Quartz misfire/进程中断；`QuartzSchedulingIntegrationTest` 未执行多实例集群模式。
+- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流。
 - 正文含脚本、事件属性、恶意 URL、表格、图片、中文和长文章；清理后不可执行。
 
 ### 过滤、搜索和收藏

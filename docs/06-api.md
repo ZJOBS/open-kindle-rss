@@ -59,7 +59,8 @@
 - `DELETE /api/v1/subscriptions/{id}`：仅删除当前用户的订阅并返回 204；不存在或属于其他用户返回 404 `SUBSCRIPTION_NOT_FOUND`；不删除共享 `FeedSource`。
 - `POST /api/v1/subscriptions/bulk`：请求体 `{ "operations": [ { "type": "SUBSCRIBE" | "UNSUBSCRIBE" | "UPDATE", "feedSourceId"?, "subscriptionId"?, "enabled"?, "displayName"? } ] }`。空数组由验证层返回 400 `VALIDATION_ERROR`；超过 `CATALOG_BULK_MAX`（默认 50）返回 400 `BULK_LIMIT_EXCEEDED`。每项在独立事务中执行并返回 200 `{ "results": [ { "index": 0, "status": "OK" | "ERROR", "subscriptionId", "created", "errorCode", "message", "retryable" } ] }`，顺序与输入一致，允许部分成功；单项错误包括 `INVALID_OPERATION`、`SUBSCRIPTION_NOT_FOUND`、`FEED_SOURCE_NOT_FOUND`、`FEED_SOURCE_UNAVAILABLE` 等，未知用户资源只产生该项 `SUBSCRIPTION_NOT_FOUND`，不影响其他项。
 - `GET /api/v1/subscriptions/{id}/status`：返回 200 `{ "subscription": { ... }, "entryCount": 0 }`；`entryCount` 为共享源在 `app.feed_entry` 的条目总数，`pollStatus` 等来自 `feed_source`；不存在或属于其他用户返回 404 `SUBSCRIPTION_NOT_FOUND`。
-- 阶段 2 暂不实现 `POST /api/v1/subscriptions/{id}/refresh`，也不实现分组 CRUD、类别筛选或目录种子数据；这些分别留待阶段 3 与后续产品决策。前端页面与 E2E 尚未接入本阶段 API。
+- 阶段 3 已实现 `POST /api/v1/subscriptions/{id}/refresh`：需要有效会话与 `X-CSRF-Token`，按当前用户校验订阅归属（不存在或他人订阅 404 `SUBSCRIPTION_NOT_FOUND`），随即对共享源执行一次同步、受限的手动轮询（忽略 `next_poll_at`，仍受 `ACTIVE` 状态与轮询租约约束）。成功返回 200 `{ "poll": { "pollRunId", "feedSourceId", "status", "httpStatus", "entriesSeen", "entriesInserted", "errorCode", "polledAt", "etag", "lastModified" } }`，其中 `status` 为 `SUCCESS`/`NOT_MODIFIED`/`FAILED`；远端抓取/解析失败记录 `poll_run` 与 `feed_source` 状态后在 `poll` 中返回 `FAILED` 与错误码（HTTP 仍为 200，因为刷新请求本身已受理并完成诊断）。源正在被其他 worker/请求轮询时返回 409 `FEED_POLL_IN_PROGRESS`（`retryable=true`）；源不存在或非 `ACTIVE`/`INVALID`/`DISABLED` 时返回 409 `FEED_SOURCE_UNAVAILABLE`（`retryable=false`）。基线“请求后台轮询并返回 poll_run_id”的实现差异：当前采用同步受限刷新，响应包含 `pollRunId` 与结果摘要；异步排队/202 语义待后续确认，不静默改变契约。
+- 阶段 3 暂不实现分组 CRUD、类别筛选、目录种子数据或条目查询 API；前端页面与 E2E 尚未接入本阶段 API。
 
 ## 4. 条目、搜索与收藏
 

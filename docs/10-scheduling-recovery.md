@@ -61,3 +61,11 @@ PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用
 ## 8. 故障注入验收
 
 需覆盖进程在抓取中、EPUB 构建中、状态转 SENDING 前后退出；DB 短暂不可用；SMTP 明确拒绝和结果不确定；Quartz misfire；时区/DST 边界。验收标准见 docs/16。恢复完成前不得将“SMTP 不确定”自动标成已发送或失败。
+
+## 9. 阶段 3 已实现范围（Feed 源轮询）
+
+- **Quartz 配置**：`spring.quartz.job-store-type=jdbc`、`initialize-schema=never`、`driverDelegateClass=PostgreSQLDelegate`、`tablePrefix=quartz.qrtz_`、单实例 `isClustered=false`；表由 Flyway `V3__quartz_schema.sql` 管理。`PollingScheduleConfiguration` 注册持久化作业 `ingestion/source-poll-job` 与固定间隔触发器 `ingestion/source-poll-trigger`（相对启动延迟 `polling.initial-delay`，间隔 `polling.schedule-interval`，misfire 使用 `NEXT_WITH_REMAINING_COUNT`）。`@DisallowConcurrentExecution` 限制同一作业并发；`polling.enabled=false` 时不登记作业与触发器，手动刷新仍可用。
+- **轮询应用服务**：`FeedPollService` 每次自动运行按 `next_poll_at` 领取最多 `polling.batch-size`（默认 10）个到期 `ACTIVE` 源，逐源处理并隔离失败；手动刷新 `POST /api/v1/subscriptions/{id}/refresh` 同步触发单个共享源，忽略 `next_poll_at` 但遵守租约与状态。网络抓取在数据库事务之外，成功/失败结果与 `poll_run` 回写在短事务内完成。
+- **租约与恢复**：`JdbcFeedSourcePollStore` 以条件 `UPDATE` 写入 `poll_status=POLLING`、`lease_owner`、`lease_until`；租约过期（包括进程崩溃遗留的 `POLLING`）可被下一次自动运行重新领取。完成时清除租约，成功/304 重置失败计数并设置 `next_poll_at=now+schedule-interval`；可重试失败设置 `poll_status=RETRY_WAIT` 与指数退避（`polling.retry-base` 默认 5m、`polling.retry-max` 默认 6h、`polling.jitter-ratio` 默认 0.2）；永久失败标记源 `INVALID`。当前未实现独立 `RecoveryJob`，过期租约由轮询查询直接回收；崩溃中断的 `poll_run` 占位记录保持 `FAILED`。
+- **配置边界**：`PollingProperties` 启动时校验：`schedule-interval` 10s–24h、`initial-delay` 0–1h、`batch-size` 1–500、`lease-duration` 10s–1h、`retry-base` ≥1s、`retry-max` ≥ `retry-base`、`jitter-ratio` 0–0.5。默认值均为本项目候选配置。
+- **验证现状**：`QuartzSchedulingIntegrationTest` 验证启用自动轮询时作业/触发器写入并可从 `quartz.qrtz_*` 读取；`PollingIntegrationTest` 验证租约并发阻断、过期租约恢复与重复轮询幂等。尚未执行真实进程在抓取中退出的故障注入、Quartz misfire 实测、集群模式或多副本验证；多实例部署前必须单独验证集群锁语义（当前默认单实例）。

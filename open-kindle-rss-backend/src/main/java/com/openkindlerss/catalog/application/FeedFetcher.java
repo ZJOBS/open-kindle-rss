@@ -14,4 +14,14 @@ public interface FeedFetcher {
      * @throws com.openkindlerss.common.web.ApiException 当目标被 SSRF 策略拒绝、超时、响应过大或 HTTP 失败时
      */
     FetchedDocument fetch(URI uri);
+
+    /**
+     * 携带条件请求头抓取指定地址；默认实现忽略 validators，供测试替身兼容旧接口。
+     *
+     * @param etag         上次响应的 ETag，可空
+     * @param lastModified 上次响应的 Last-Modified，可空
+     */
+    default FetchedDocument fetch(URI uri, String etag, String lastModified) {
+        return fetch(uri);
+    }
 }

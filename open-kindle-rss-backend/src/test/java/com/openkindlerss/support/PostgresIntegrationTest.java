@@ -25,6 +25,8 @@ public abstract class PostgresIntegrationTest {
         registry.add("spring.datasource.url", () -> JDBC_URL);
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
+        // 测试默认关闭自动轮询，避免后台 Quartz 触发影响断言；路由/手动刷新仍可测试。
+        registry.add("polling.enabled", () -> "false");
     }
 
     private static EmbeddedPostgres startPostgres() {

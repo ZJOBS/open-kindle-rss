@@ -4,14 +4,15 @@
 
 ## 当前范围
 
-阶段 0.2 与阶段 1 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层、无密码登录和受保护 SPA 骨架；阶段 2 后端已完成 Feed 目录、手动 URL 安全发现与订阅管理（前端暂未接入）：
+阶段 0.2 与阶段 1 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层、无密码登录和受保护 SPA 骨架；阶段 2 后端已完成 Feed 目录、手动 URL 安全发现与订阅管理，阶段 3 后端已完成 Quartz 调度轮询、条件请求、条目标准化入库与手动刷新（前端暂未接入）：
 
 - 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session`、`feed_source`、`subscription` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；`POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL、IP/邮箱/全局限流）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie；`/api/v1/**` 默认受 `AuthInterceptor` 保护，写请求对携带会话 Cookie 的请求校验 `X-CSRF-Token`（CSRF 令牌由会话令牌派生，只在 `/auth/verify` 与 `/auth/me` 响应体中返回），响应附加基础安全头；以及 SMTP 适配器/GreenMail 测试 sink。
-- 阶段 2 后端 API：`GET /api/v1/catalog/feeds`（游标分页、搜索、按当前用户返回已订阅标记）；`POST /api/v1/catalog/discover`（手动 URL 的 SSRF 校验、受限重定向/超时/大小抓取、Rome RSS/RDF/Atom 解析、HTML 替代 feed 探测，仅 upsert 共享 `FeedSource`，不自动创建订阅）；`GET/POST /api/v1/subscriptions`、`PATCH/DELETE /api/v1/subscriptions/{id}`、`POST /api/v1/subscriptions/bulk`（逐项独立事务、部分成功回执）、`GET /api/v1/subscriptions/{id}/status`（轮询信息与共享源条目数）。所有订阅读写按会话用户隔离，他人资源返回 404。`/subscriptions/{id}/refresh` 与轮询留待阶段 3。
-- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；阶段 2 集成测试使用假抓取器/DNS 解析器避免外网依赖；前端使用 Vitest + Testing Library + jsdom。
-- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2 按用户要求暂未修改前端，目录/发现/订阅页面仍待后续接入。
+- 阶段 2 后端 API：`GET /api/v1/catalog/feeds`（游标分页、搜索、按当前用户返回已订阅标记）；`POST /api/v1/catalog/discover`（手动 URL 的 SSRF 校验、受限重定向/超时/大小抓取、Rome RSS/RDF/Atom 解析、HTML 替代 feed 探测，仅 upsert 共享 `FeedSource`，不自动创建订阅）；`GET/POST /api/v1/subscriptions`、`PATCH/DELETE /api/v1/subscriptions/{id}`、`POST /api/v1/subscriptions/bulk`（逐项独立事务、部分成功回执）、`GET /api/v1/subscriptions/{id}/status`（轮询信息与共享源条目数）。所有订阅读写按会话用户隔离，他人资源返回 404。
+- 阶段 3 后端：新增 `V3__quartz_schema.sql`（独立 `quartz` schema 的 Quartz JDBC 表与中文注释）与 Spring Quartz JDBC 配置（`initialize-schema=never`、`tablePrefix=quartz.qrtz_`、单实例非集群）；`SourcePollJob` 固定间隔调用 `FeedPollService.pollDueSources()`，按条件更新租约领取到期 `ACTIVE` 源、在事务外执行受限条件请求、写入 `feed_entry` 与 `poll_run`、单源失败隔离并指数退避加抖动、永久错误标记源 `INVALID`、回收过期租约。`RomeFeedParser` 解析条目字段，`FeedEntryNormalizer` 生成带 `v1:` 前缀的去重键并以 `(feed_source_id, dedupe_key)` 幂等入库。实现 `POST /api/v1/subscriptions/{id}/refresh`：按当前用户校验订阅归属后同步执行一次受限轮询并返回结果摘要；源非 `ACTIVE` 409 `FEED_SOURCE_UNAVAILABLE`，租约占用 409 `FEED_POLL_IN_PROGRESS`。`polling.enabled=false` 可关闭自动任务而保留手动刷新。
+- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；阶段 2/3 集成测试使用假抓取器/DNS 解析器避免外网依赖；`QuartzSchedulingIntegrationTest` 使用独立嵌入式 PostgreSQL 实例验证启用自动轮询时的 Quartz 表持久化；前端使用 Vitest + Testing Library + jsdom。
+- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2/3 按用户要求暂未修改前端，目录/发现/订阅页面仍待后续接入。
 - Compose 基线：仓库根目录 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `nginx.conf` 已提供 `web + app + db` 三容器结构和非 root 运行配置；本机无 Docker，尚未实际构建或启动验证。
-- 尚未实现：阶段 3–8 的轮询与条目、正文/搜索/规则/收藏、EPUB、SMTP Kindle 投递、自动调度、其他领域模块的 JPA 映射与真实 NAS 部署验证。
+- 尚未实现：阶段 4–8 的正文提取/搜索/规则/收藏、条目查询 API、EPUB、SMTP Kindle 投递、自动投递计划、其他领域模块的 JPA 映射与真实 NAS 部署验证；阶段 3 的真实公网条件请求、真实进程重启/Quartz misfire 故障注入也尚未执行。
 
 ## 环境要求
 
@@ -171,7 +172,22 @@ CATALOG_PAGE_SIZE_MAX=100
 CATALOG_BULK_MAX=50
 ```
 
-发现端点会解析 DNS 并在连接时再次校验公网地址，拒绝本机/私网/metadata 与 HTTPS→HTTP 重定向降级；错误响应不返回远端响应体。所有目录/订阅端点要求有效会话，写请求需要 `X-CSRF-Token`；阶段 2 未实现分组、目录类别/种子数据与 `POST /subscriptions/{id}/refresh`（阶段 3）。
+发现端点会解析 DNS 并在连接时再次校验公网地址，拒绝本机/私网/metadata 与 HTTPS→HTTP 重定向降级；错误响应不返回远端响应体。所有目录/订阅/刷新端点要求有效会话，写请求需要 `X-CSRF-Token`；阶段 2/3 未实现分组、目录类别/种子数据。
+
+阶段 3 轮询与调度配置（默认值为本项目候选配置，启动时校验范围）：
+
+```bash
+POLLING_ENABLED=true
+POLLING_SCHEDULE_INTERVAL=5m
+POLLING_INITIAL_DELAY=30s
+POLLING_BATCH_SIZE=10
+POLLING_LEASE_DURATION=2m
+POLLING_RETRY_BASE=5m
+POLLING_RETRY_MAX=6h
+POLLING_JITTER_RATIO=0.2
+```
+
+`POLLING_SCHEDULE_INTERVAL` 范围 10s–24h，`POLLING_INITIAL_DELAY` 0–1h，`POLLING_BATCH_SIZE` 1–500，`POLLING_LEASE_DURATION` 10s–1h，`POLLING_RETRY_MAX` 不小于 `POLLING_RETRY_BASE`，`POLLING_JITTER_RATIO` 0–0.5。Quartz 使用 JDBC JobStore 并依赖 `V3` 迁移后的 `quartz` schema；`POLLING_ENABLED=false` 时不登记自动任务，手动刷新端点仍可用。手动刷新当前为同步受限执行并返回 `{ "poll": ... }` 摘要，不是后台 202 排队。
 
 ## Compose 基线（未在本机验证）
 

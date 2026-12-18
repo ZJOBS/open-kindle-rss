@@ -115,6 +115,15 @@ public class SubscriptionService {
     }
 
     /**
+     * 返回当前用户订阅对应的共享源 ID；他人订阅统一返回 404。
+     */
+    public UUID sourceIdForOwned(UUID userId, UUID subscriptionId) {
+        return subscriptions.findOwned(subscriptionId, userId)
+            .map(Subscription::feedSourceId)
+            .orElseThrow(SubscriptionService::subscriptionNotFound);
+    }
+
+    /**
      * 返回订阅最近状态和共享源条目数。
      */
     public SubscriptionStatusView status(UUID userId, UUID subscriptionId) {

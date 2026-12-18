@@ -26,7 +26,7 @@ id UUID PK；user_id FK；session_hash BYTEA UNIQUE；created_at；expires_at；
 
 ### feed_source
 
-id UUID PK；feed_url TEXT UNIQUE NOT NULL；site_url TEXT；title TEXT；description TEXT；language TEXT；status ACTIVE/DISABLED/INVALID；poll_status IDLE/POLLING/RETRY_WAIT；etag TEXT；last_modified TEXT；last_polled_at；next_poll_at；failure_count INT；last_error_code TEXT；lease_owner/lease_until（轮询租约）；created_at；updated_at。阶段 2 已映射 `FeedSourceEntity`/`FeedSourceRepository`，手动发现只 upsert 元数据和 `ACTIVE`/`IDLE` 初始状态，不触碰轮询租约与 validators；租约/轮询更新留待阶段 3。当前表结构没有类别或来源出处（curated/community/user-added）列，相关语义仍 TBD。
+id UUID PK；feed_url TEXT UNIQUE NOT NULL；site_url TEXT；title TEXT；description TEXT；language TEXT；status ACTIVE/DISABLED/INVALID；poll_status IDLE/POLLING/RETRY_WAIT；etag TEXT；last_modified TEXT；last_polled_at；next_poll_at；failure_count INT；last_error_code TEXT；lease_owner/lease_until（轮询租约）；created_at；updated_at。阶段 2 已映射 `FeedSourceEntity`/`FeedSourceRepository`，手动发现只 upsert 元数据和 `ACTIVE`/`IDLE` 初始状态，不触碰轮询租约与 validators。阶段 3 通过 `JdbcFeedSourcePollStore` 使用条件 `UPDATE` 原子领取/释放租约、回写条件请求 validators、失败计数、`next_poll_at` 与 `RETRY_WAIT`/`INVALID` 状态；成功响应若无新 validator 会清空旧值，304 保留旧值。当前表结构没有类别或来源出处（curated/community/user-added）列，相关语义仍 TBD。
 
 ### subscription
 
@@ -34,7 +34,7 @@ id UUID PK；user_id FK；feed_source_id FK；enabled BOOLEAN；display_name nul
 
 ### feed_entry
 
-id UUID PK；feed_source_id FK；dedupe_key TEXT NOT NULL；external_id TEXT；canonical_url TEXT；title TEXT NOT NULL；author TEXT；summary TEXT；published_at timestamptz；updated_at_source timestamptz；first_seen_at timestamptz NOT NULL；last_seen_at timestamptz NOT NULL；content_hash BYTEA；raw_metadata JSONB（限制字段及大小）；UNIQUE(feed_source_id, dedupe_key)。索引(feed_source_id, published_at DESC)、first_seen_at DESC；canonical_url 可建非唯一索引。
+id UUID PK；feed_source_id FK；dedupe_key TEXT NOT NULL；external_id TEXT；canonical_url TEXT；title TEXT NOT NULL；author TEXT；summary TEXT；published_at timestamptz；updated_at_source timestamptz；first_seen_at timestamptz NOT NULL；last_seen_at timestamptz NOT NULL；content_hash BYTEA；raw_metadata JSONB（限制字段及大小）；UNIQUE(feed_source_id, dedupe_key)。索引(feed_source_id, published_at DESC)、first_seen_at DESC；canonical_url 可建非唯一索引。阶段 3 通过 `JdbcFeedEntryStore` 批量 `INSERT ... ON CONFLICT (feed_source_id, dedupe_key) DO NOTHING` 并按去重键更新最近可见时间与可变元数据；`content_hash` 与 `raw_metadata` 保持 null，留待正文/扩展处理阶段。
 
 ### article_content
 
@@ -64,9 +64,13 @@ batch_id FK；feed_entry_id FK；ordinal INT；title_snapshot TEXT；author_snap
 
 id UUID PK；batch_id FK；attempt_no INT；status CREATED/SENDING/ACCEPTED/REJECTED/UNKNOWN；started_at；finished_at；smtp_message_id TEXT；recipient_hash BYTEA；error_code TEXT；sanitized_detail TEXT；UNIQUE(batch_id, attempt_no)。绝不存 SMTP 密码或完整敏感对话。
 
-### poll_run
+### poll_run（阶段 3 已写入）
 
 id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_MODIFIED/FAILED；http_status INT；entries_seen INT；entries_inserted INT；duration_ms BIGINT；error_code TEXT；response validators。用于排错，避免存储完整远端响应。
+
+### Quartz JDBC 表（阶段 3 迁移 `V3__quartz_schema.sql`）
+
+`V3__quartz_schema.sql` 在独立 `quartz` schema 创建 Quartz 2.5 官方 PostgreSQL 11 张表（`qrtz_job_details`、`qrtz_triggers`、`qrtz_simple_triggers`、`qrtz_cron_triggers`、`qrtz_simprop_triggers`、`qrtz_blob_triggers`、`qrtz_calendars`、`qrtz_paused_trigger_grps`、`qrtz_fired_triggers`、`qrtz_scheduler_state`、`qrtz_locks`）及官方索引，去掉 DROP 语句以保护持久化调度状态；所有表/列均带中文 `COMMENT`。表结构与 Quartz 官方 DDL 保持一致以便升级；应用配置 `spring.quartz.job-store-type=jdbc`、`initialize-schema=never`、`tablePrefix=quartz.qrtz_`、`PostgreSQLDelegate`，Flyway 是唯一迁移来源。
 
 ## 3. 索引和检索
 

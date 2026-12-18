@@ -70,10 +70,20 @@ URL 规范化只移除明确可安全忽略的片段；跟踪参数清理列表�
 - `SafeFeedFetcher`：禁用自动重定向、自动重试与 Cookie；手动跟随重定向时逐个重新校验 URL/公网地址，禁止 HTTPS→HTTP 降级；默认最多 3 次重定向（`FEED_FETCH_MAX_REDIRECTS`）、连接超时 5 秒、读取超时 10 秒（`FEED_FETCH_CONNECT_TIMEOUT`/`READ_TIMEOUT`）、响应体最大 2 MiB（`FEED_FETCH_MAX_RESPONSE_BYTES`，声明长度与实际流式读取都检查）、连接池总连接 20/每路由 5。TLS 证书校验保持开启；错误映射为 `FEED_TIMEOUT`/`FEED_DNS_FAILED`/`FEED_TLS_FAILED`/`FEED_FETCH_FAILED`/`FEED_HTTP_ERROR`/`FEED_REDIRECT_INVALID`/`FEED_REDIRECT_LIMIT`/`FEED_TOO_LARGE`/`FEED_URL_BLOCKED`，不返回远端正文。
 - `RomeFeedParser` 解析 RSS 2.x、RDF/RSS 1.0、Atom，解析前禁用 DOCTYPE/实体扩展以降低 XXE 风险；解析失败返回空并把展示字段截断（标题 500、描述 4000、语言 32 字符），站点 URL 仅保留无凭据的 HTTP/HTTPS 地址。
 - `JsoupAlternateFeedDiscoverer` 只解析响应体，不执行脚本/加载资源，检查 `link[rel~=alternate][href]` 且 `type` 为 RSS/Atom/RDF/XML，候选相对页面最终 URL 绝对化、去重并受 `FEED_FETCH_MAX_ALTERNATE_FEEDS`（默认 5）限制。
-- 手动发现成功只 upsert `FeedSource`，不创建订阅；当前尚未实现阶段 3 的定时轮询、ETag/Last-Modified 条件请求、条目持久化、重试退避与自动禁用。
+- 手动发现成功只 upsert `FeedSource`，不创建订阅。
 - 测试覆盖：`FeedUrlPolicyTest`（IPv4/IPv6/本机/私网/metadata/保留网段）、`SafeFeedFetcherTest`（重定向、降级拒绝、次数限制、HTTP 错误分类、大小限制）、`ValidatingDnsResolverTest`（连接时 DNS 二次校验）、`RomeFeedParserTest`（RSS/Atom/畸形/DOCTYPE）、`JsoupAlternateFeedDiscovererTest`、`FeedDiscoveryServiceTest`、集成测试使用假抓取器避免外网依赖。真实公网站点、真实 DNS rebinding/重定向服务器和容器出站策略验证仍未执行。
 
-## 10. 待验证
+## 10. 阶段 3 已实现范围（轮询与条目入库）
+
+- **条件请求与 304**：`SafeFeedFetcher` 支持 `If-None-Match`（ETag）与 `If-Modified-Since`（Last-Modified）；响应 304 不读取响应体，`FetchedDocument` 标记 `notModified=true` 并保留旧 validators。成功 200 时保存新 validators（缺失则清空旧值，避免发送过期条件）；304 记录 `poll_run.status=NOT_MODIFIED`、不改变 `feed_entry`，源回到 `IDLE`。重定向仍逐跳执行原有 SSRF/降级/次数/超时/大小限制。
+- **条目解析**：`RomeFeedParser` 为每个条目提取 GUID/Atom ID、链接、标题、作者、摘要、发布时间与源更新时间；缺失日期保持 null，不用当前时间伪装发布日期；标题缺失时可退回链接/GUID 作为展示标题。Rome 在 RSS 缺少 GUID 时可能回退 link 作为 uri，去重键仍按 GUID → URL → fallback 顺序统一计算。
+- **去重与幂等入库**：`FeedEntryNormalizer` 使用带版本前缀 `v1:` 的去重键：规范化 GUID/Atom ID → 规范化条目 URL → `(feed_source_id, 规范化标题, published_at)` 的 SHA-256 哈希。URL 采用 `FeedUrlPolicy` 语法规范化（相对链接基于响应最终 URL 解析；非法或显式被阻止主机名如 localhost/内部后缀的链接不入库为 canonical URL，可退回其他身份字段；IP 字面量/域名的公网地址校验按设计在抓取阶段执行，正文抓取前仍须经过完整 SSRF 校验）。无 GUID/URL/标题的条目计入 `poll_run.entries_seen` 但不写入 `feed_entry`。`JdbcFeedEntryStore` 以 `(feed_source_id, dedupe_key)` 唯一约束 + `ON CONFLICT DO NOTHING` + 批量更新保证重复/并发轮询不产生重复条目。
+- **轮询租约与幂等**：`JdbcFeedSourcePollStore` 用条件 `UPDATE` 原子领取 `ACTIVE` 源（`poll_status`、`lease_owner`、`lease_until`），租约过期可恢复；外部网络调用在数据库事务外执行。单源成功/失败与 `poll_run` 回写在同一短事务内；单源失败被隔离记录，不影响同批其他源。手动刷新端点同步执行并受同一租约保护。
+- **错误分类与退避（本项目候选）**：可重试错误（超时、DNS/TLS、一般网络失败、5xx/429 `FEED_HTTP_ERROR`）写入 `RETRY_WAIT` 并按 `polling.retry-base` 为起点指数退避、受 `polling.retry-max` 封顶并加 `polling.jitter-ratio` 抖动；当前没有最大重试次数自动停用，命中 `retry-max` 后保持该间隔继续重试。不可重试错误（4xx 等非重试 `FEED_HTTP_ERROR`、`FEED_PARSE_FAILED`、`FEED_TOO_LARGE`、`FEED_URL_BLOCKED`、`FEED_REDIRECT_INVALID`、`FEED_REDIRECT_LIMIT`）将源标记 `INVALID` 并保留订阅关系；原版对 401/403/404/410 及“410 是否自动禁用”的精确语义仍为 TBD，本项目暂按上述候选策略实现。
+- **调度恢复**：Quartz JDBC JobStore 使用独立 `quartz` schema（`V3` 迁移），`SourcePollJob` 按固定间隔调用 `FeedPollService.pollDueSources()`，单次最多领取 `polling.batch-size` 个到期源；`polling.enabled=false` 可关闭自动任务但保留手动刷新。Quartz 禁止同一作业并发执行，数据库租约作为跨进程/重复触发与崩溃恢复的第二道保护；`polling.schedule-interval` 范围 10s–24h，`lease-duration` 范围 10s–1h。
+- **测试覆盖**：`PollingIntegrationTest`（6 项，嵌入式 PostgreSQL 17.12.0 + 假抓取器）覆盖首次轮询入库与重复轮询幂等、条件请求/304、暂时失败退避与单源隔离、永久失败标记 `INVALID` 并拒绝后续刷新、租约并发阻断与过期恢复、refresh 端点认证/CSRF/越权隔离/成功结果；`FeedEntryNormalizerTest`（5 项）覆盖去重优先级、URL 规范化/阻止主机回落、无效条目跳过、标题哈希归一化；`RomeFeedParserTest` 覆盖条目字段与日期映射；`QuartzSchedulingIntegrationTest` 验证启用自动轮询时作业与触发器持久化到 `quartz` schema；`DatabaseMigrationIntegrationTest` 验证 V3 与 Quartz 表/列注释。真实公网 Feed 条件请求、真实 Quartz misfire/重启进程故障注入仍未执行。
+
+## 11. 待验证
 
 - Rome 对目标 feed 扩展字段的覆盖；目标语言与正文长度分布。
 - 原版正文提取、图片、发布时间筛选和失败展示行为。

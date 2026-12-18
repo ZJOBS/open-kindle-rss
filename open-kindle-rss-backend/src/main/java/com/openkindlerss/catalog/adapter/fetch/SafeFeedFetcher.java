@@ -70,7 +70,17 @@ public class SafeFeedFetcher implements FeedFetcher {
             .disableCookieManagement()
             .setDefaultRequestConfig(requestConfig(properties))
             .build();
-        this.responseExecutor = this::executeWithClient;
+        this.responseExecutor = new ResponseExecutor() {
+            @Override
+            public RawResponse execute(URI uri) throws IOException {
+                return executeWithClient(uri, null, null);
+            }
+
+            @Override
+            public RawResponse execute(URI uri, String etag, String lastModified) throws IOException {
+                return executeWithClient(uri, etag, lastModified);
+            }
+        };
     }
 
     /**
@@ -98,13 +108,30 @@ public class SafeFeedFetcher implements FeedFetcher {
 
     @Override
     public FetchedDocument fetch(URI uri) {
+        return fetch(uri, null, null);
+    }
+
+    @Override
+    public FetchedDocument fetch(URI uri, String etag, String lastModified) {
         URI current = urlPolicy.validateForFetch(uri);
+        String requestEtag = blankToNull(etag);
+        String requestLastModified = blankToNull(lastModified);
         for (int redirectCount = 0; redirectCount <= properties.getMaxRedirects(); redirectCount++) {
             RawResponse response;
             try {
-                response = responseExecutor.execute(current);
+                response = responseExecutor.execute(current, requestEtag, requestLastModified);
             } catch (IOException exception) {
                 throw mapIOException(exception);
+            }
+            if (response.statusCode() == 304) {
+                return new FetchedDocument(
+                    current,
+                    response.contentType(),
+                    new byte[0],
+                    response.statusCode(),
+                    response.etag() == null ? requestEtag : response.etag(),
+                    response.lastModified() == null ? requestLastModified : response.lastModified(),
+                    true);
             }
             if (isRedirect(response.statusCode())) {
                 if (redirectCount == properties.getMaxRedirects()) {
@@ -137,13 +164,19 @@ public class SafeFeedFetcher implements FeedFetcher {
                     retryable);
             }
             return new FetchedDocument(
-                current, response.contentType(), response.body(), response.statusCode());
+                current,
+                response.contentType(),
+                response.body(),
+                response.statusCode(),
+                response.etag(),
+                response.lastModified(),
+                false);
         }
         // 循环条件保证不会到达此处。
         throw new IllegalStateException("Redirect loop terminated unexpectedly");
     }
 
-    private RawResponse executeWithClient(URI uri) throws IOException {
+    private RawResponse executeWithClient(URI uri, String etag, String lastModified) throws IOException {
         HttpGet request = new HttpGet(uri);
         request.setHeader(HttpHeaders.USER_AGENT, properties.getUserAgent());
         request.setHeader(
@@ -151,11 +184,19 @@ public class SafeFeedFetcher implements FeedFetcher {
             "application/rss+xml, application/atom+xml, application/rdf+xml, "
                 + "application/xml, text/xml, text/html;q=0.8, */*;q=0.1");
         request.setHeader(HttpHeaders.ACCEPT_ENCODING, "gzip, deflate");
+        if (etag != null) {
+            request.setHeader(HttpHeaders.IF_NONE_MATCH, etag);
+        }
+        if (lastModified != null) {
+            request.setHeader(HttpHeaders.IF_MODIFIED_SINCE, lastModified);
+        }
         return httpClient.execute(request, response -> {
             int status = response.getCode();
             String location = response.getFirstHeader(HttpHeaders.LOCATION) == null
                 ? null
                 : response.getFirstHeader(HttpHeaders.LOCATION).getValue();
+            String responseEtag = headerValue(response, HttpHeaders.ETAG);
+            String responseLastModified = headerValue(response, HttpHeaders.LAST_MODIFIED);
             String contentType = null;
             HttpEntity entity = response.getEntity();
             if (entity != null && entity.getContentType() != null) {
@@ -165,8 +206,22 @@ public class SafeFeedFetcher implements FeedFetcher {
             if (status >= 200 && status < 300) {
                 body = readLimited(entity);
             }
-            return new RawResponse(status, location, contentType, body);
+            return new RawResponse(
+                status, location, contentType, body, responseEtag, responseLastModified);
         });
+    }
+
+    private static String headerValue(org.apache.hc.core5.http.HttpResponse response, String name) {
+        org.apache.hc.core5.http.Header header = response.getFirstHeader(name);
+        return header == null ? null : blankToNull(header.getValue());
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.strip();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     private ApiException mapIOException(IOException exception) {
@@ -318,11 +373,31 @@ public class SafeFeedFetcher implements FeedFetcher {
     @FunctionalInterface
     interface ResponseExecutor {
         RawResponse execute(URI uri) throws IOException;
+
+        /**
+         * 默认忽略条件请求头，兼容只验证重定向/SSRF 的旧测试替身。
+         */
+        default RawResponse execute(URI uri, String etag, String lastModified) throws IOException {
+            return execute(uri);
+        }
     }
 
     /**
      * 单次 HTTP 响应的最小字段集合。
      */
-    record RawResponse(int statusCode, String location, String contentType, byte[] body) {
+    record RawResponse(
+        int statusCode,
+        String location,
+        String contentType,
+        byte[] body,
+        String etag,
+        String lastModified) {
+
+        /**
+         * 兼容不关心 validators 的旧测试替身。
+         */
+        RawResponse(int statusCode, String location, String contentType, byte[] body) {
+            this(statusCode, location, contentType, body, null, null);
+        }
     }
 }

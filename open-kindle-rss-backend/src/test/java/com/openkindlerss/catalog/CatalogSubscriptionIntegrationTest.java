@@ -102,6 +102,7 @@ class CatalogSubscriptionIntegrationTest extends PostgresIntegrationTest {
     @BeforeEach
     void cleanCatalogTables() {
         jdbcTemplate.update("DELETE FROM app.subscription");
+        jdbcTemplate.update("DELETE FROM app.poll_run");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.feed_source");
     }
