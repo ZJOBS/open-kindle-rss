@@ -4,10 +4,12 @@ import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.subscription.application.SubscriptionDraft;
 import com.openkindlerss.subscription.application.SubscriptionStore;
 import com.openkindlerss.subscription.domain.Subscription;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,6 +20,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>订阅读写通过 JPA 实体完成；条目计数直接查询 {@code app.feed_entry}，
  * 仅用于状态页统计，不修改 ingestion 数据。
+ *
+ * @author zhangjie
  */
 @Component
 public class JpaSubscriptionStore implements SubscriptionStore {
@@ -33,8 +37,8 @@ public class JpaSubscriptionStore implements SubscriptionStore {
     @Override
     public List<Subscription> listForUser(UUID userId) {
         return repository.findAllByUserIdOrderByCreatedAtDesc(userId).stream()
-                .map(JpaSubscriptionStore::toDomain)
-                .toList();
+            .map(JpaSubscriptionStore::toDomain)
+            .toList();
     }
 
     @Override
@@ -45,7 +49,7 @@ public class JpaSubscriptionStore implements SubscriptionStore {
     @Override
     public Optional<Subscription> findByUserAndSource(UUID userId, UUID feedSourceId) {
         return repository.findByUserIdAndFeedSourceId(userId, feedSourceId)
-                .map(JpaSubscriptionStore::toDomain);
+            .map(JpaSubscriptionStore::toDomain);
     }
 
     @Override
@@ -63,10 +67,10 @@ public class JpaSubscriptionStore implements SubscriptionStore {
             // 并发创建同一订阅时由唯一约束兜底；回读确认确实已存在后再返回冲突。
             if (repository.findByUserIdAndFeedSourceId(draft.userId(), draft.feedSourceId()).isPresent()) {
                 throw new ApiException(
-                        HttpStatus.CONFLICT,
-                        "ALREADY_SUBSCRIBED",
-                        "The feed source is already subscribed.",
-                        false);
+                    HttpStatus.CONFLICT,
+                    "ALREADY_SUBSCRIBED",
+                    "The feed source is already subscribed.",
+                    false);
             }
             throw exception;
         }
@@ -74,13 +78,13 @@ public class JpaSubscriptionStore implements SubscriptionStore {
 
     @Override
     public Subscription update(
-            UUID id, UUID userId, boolean enabled, String displayName, Instant now) {
+        UUID id, UUID userId, boolean enabled, String displayName, Instant now) {
         SubscriptionEntity entity = repository.findByIdAndUserId(id, userId)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.NOT_FOUND,
-                        "SUBSCRIPTION_NOT_FOUND",
-                        "Subscription was not found.",
-                        false));
+            .orElseThrow(() -> new ApiException(
+                HttpStatus.NOT_FOUND,
+                "SUBSCRIPTION_NOT_FOUND",
+                "Subscription was not found.",
+                false));
         entity.setEnabled(enabled);
         entity.setDisplayName(displayName);
         entity.setUpdatedAt(now);
@@ -95,21 +99,21 @@ public class JpaSubscriptionStore implements SubscriptionStore {
     @Override
     public long countEntries(UUID feedSourceId) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM app.feed_entry WHERE feed_source_id = ?",
-                Long.class,
-                feedSourceId);
+            "SELECT count(*) FROM app.feed_entry WHERE feed_source_id = ?",
+            Long.class,
+            feedSourceId);
         return count == null ? 0 : count;
     }
 
     private static Subscription toDomain(SubscriptionEntity entity) {
         return new Subscription(
-                entity.getId(),
-                entity.getUserId(),
-                entity.getFeedSourceId(),
-                entity.isEnabled(),
-                entity.getDisplayName(),
-                entity.getGroupId(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt());
+            entity.getId(),
+            entity.getUserId(),
+            entity.getFeedSourceId(),
+            entity.isEnabled(),
+            entity.getDisplayName(),
+            entity.getGroupId(),
+            entity.getCreatedAt(),
+            entity.getUpdatedAt());
     }
 }

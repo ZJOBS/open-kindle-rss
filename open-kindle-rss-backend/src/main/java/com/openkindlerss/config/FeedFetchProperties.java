@@ -1,6 +1,7 @@
 package com.openkindlerss.config;
 
 import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -8,29 +9,45 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *
  * <p>所有默认值为本项目候选配置，部署方可根据 NAS 网络和站点要求调整。
  * 这些限制是 SSRF 与资源耗尽防护的一部分，生产环境不得关闭。
+ *
+ * @author zhangjie
  */
 @ConfigurationProperties(prefix = "feed-fetch")
 public class FeedFetchProperties {
 
-    /** 允许的原始 URL 最大长度（字符）。 */
+    /**
+     * 允许的原始 URL 最大长度（字符）。
+     */
     private int maxUrlLength = 2048;
 
-    /** 单次响应体解压后的最大字节数。 */
+    /**
+     * 单次响应体解压后的最大字节数。
+     */
     private int maxResponseBytes = 2 * 1024 * 1024;
 
-    /** 允许跟随的最大重定向次数；每次重定向都重新校验目标地址。 */
+    /**
+     * 允许跟随的最大重定向次数；每次重定向都重新校验目标地址。
+     */
     private int maxRedirects = 3;
 
-    /** 建立 TCP 连接的超时时间。 */
+    /**
+     * 建立 TCP 连接的超时时间。
+     */
     private Duration connectTimeout = Duration.ofSeconds(5);
 
-    /** 等待响应和读取响应体的超时时间。 */
+    /**
+     * 等待响应和读取响应体的超时时间。
+     */
     private Duration readTimeout = Duration.ofSeconds(10);
 
-    /** HTML 页面中最多尝试的替代 feed 候选数量。 */
+    /**
+     * HTML 页面中最多尝试的替代 feed 候选数量。
+     */
     private int maxAlternateFeeds = 5;
 
-    /** 抓取 Feed 时发送的 User-Agent。 */
+    /**
+     * 抓取 Feed 时发送的 User-Agent。
+     */
     private String userAgent = "open-kindle-rss/0.1";
 
     public int getMaxUrlLength() {

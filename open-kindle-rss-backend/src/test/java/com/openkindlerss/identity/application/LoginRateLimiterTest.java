@@ -4,11 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openkindlerss.config.RateLimitProperties;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+
 import org.junit.jupiter.api.Test;
 
 class LoginRateLimiterTest {
@@ -28,7 +30,7 @@ class LoginRateLimiterTest {
         assertThat(limiter.check("203.0.113.1", "alice@example.com").allowed()).isTrue();
         assertThat(limiter.check("203.0.113.2", "alice@example.com").allowed()).isTrue();
         LoginRateLimiter.Decision rejected =
-                limiter.check("203.0.113.3", "alice@example.com");
+            limiter.check("203.0.113.3", "alice@example.com");
         assertThat(rejected.allowed()).isFalse();
         assertThat(rejected.retryAfterSeconds()).isEqualTo(600);
 
@@ -62,7 +64,7 @@ class LoginRateLimiterTest {
         assertThat(limiter.check("203.0.113.20", "alice@example.com").allowed()).isTrue();
         assertThat(limiter.check("203.0.113.21", "bob@example.com").allowed()).isTrue();
         LoginRateLimiter.Decision rejected =
-                limiter.check("203.0.113.22", "carol@example.com");
+            limiter.check("203.0.113.22", "carol@example.com");
         assertThat(rejected.allowed()).isFalse();
         assertThat(rejected.retryAfterSeconds()).isPositive();
     }
@@ -81,7 +83,7 @@ class LoginRateLimiterTest {
         clock.advance(Duration.ofMillis(1500));
 
         LoginRateLimiter.Decision rejected =
-                limiter.check("203.0.113.31", "alice@example.com");
+            limiter.check("203.0.113.31", "alice@example.com");
         assertThat(rejected.allowed()).isFalse();
         assertThat(rejected.retryAfterSeconds()).isEqualTo(9);
     }
@@ -103,33 +105,33 @@ class LoginRateLimiterTest {
         assertInvalid(properties -> properties.getLogin().setGlobal(0), "RATE_LIMIT_LOGIN_GLOBAL");
         assertInvalid(properties -> properties.getLogin().setWindow(null), "RATE_LIMIT_LOGIN_WINDOW");
         assertInvalid(
-                properties -> properties.getLogin().setWindow(Duration.ZERO),
-                "RATE_LIMIT_LOGIN_WINDOW");
+            properties -> properties.getLogin().setWindow(Duration.ZERO),
+            "RATE_LIMIT_LOGIN_WINDOW");
         assertInvalid(
-                properties -> properties.getLogin().setWindow(Duration.ofMillis(500)),
-                "RATE_LIMIT_LOGIN_WINDOW");
+            properties -> properties.getLogin().setWindow(Duration.ofMillis(500)),
+            "RATE_LIMIT_LOGIN_WINDOW");
         assertInvalid(
-                properties -> properties.getLogin().setWindow(Duration.ofHours(25)),
-                "RATE_LIMIT_LOGIN_WINDOW");
+            properties -> properties.getLogin().setWindow(Duration.ofHours(25)),
+            "RATE_LIMIT_LOGIN_WINDOW");
     }
 
     @Test
     void defaultConfigurationIsValid() {
         LoginRateLimiter limiter =
-                new LoginRateLimiter(new RateLimitProperties(), new MutableClock(START));
+            new LoginRateLimiter(new RateLimitProperties(), new MutableClock(START));
 
         assertThat(limiter.check("203.0.113.40", "alice@example.com").allowed()).isTrue();
     }
 
     private static void assertInvalid(
-            java.util.function.Consumer<RateLimitProperties> mutation, String variableName) {
+        java.util.function.Consumer<RateLimitProperties> mutation, String variableName) {
         RateLimitProperties properties = properties();
         mutation.accept(properties);
 
         assertThatThrownBy(() -> new LoginRateLimiter(properties, new MutableClock(START)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining(variableName)
-                .hasMessageNotContaining("203.0.113");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining(variableName)
+            .hasMessageNotContaining("203.0.113");
     }
 
     private static RateLimitProperties properties() {

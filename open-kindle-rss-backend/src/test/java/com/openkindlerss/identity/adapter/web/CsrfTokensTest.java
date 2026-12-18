@@ -14,10 +14,10 @@ class CsrfTokensTest {
         String other = CsrfTokens.derive("session-token-b");
 
         assertThat(first)
-                .isNotBlank()
-                .isEqualTo(repeated)
-                .isNotEqualTo(other)
-                .doesNotContain("session-token-a");
+            .isNotBlank()
+            .isEqualTo(repeated)
+            .isNotEqualTo(other)
+            .doesNotContain("session-token-a");
         assertThat(CsrfTokens.matches(first, first)).isTrue();
         assertThat(CsrfTokens.matches(first, other)).isFalse();
     }
@@ -34,8 +34,8 @@ class CsrfTokensTest {
     @Test
     void blankSessionTokenIsRejected() {
         assertThatThrownBy(() -> CsrfTokens.derive(null))
-                .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> CsrfTokens.derive(" "))
-                .isInstanceOf(IllegalArgumentException.class);
+            .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -3,9 +3,11 @@ package com.openkindlerss.database;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.openkindlerss.support.PostgresIntegrationTest;
+
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -29,7 +31,7 @@ class DeliveryBatchConstraintIntegrationTest extends PostgresIntegrationTest {
         insertBatch(userId, "SCHEDULED", null, WINDOW_START, WINDOW_END, 1);
 
         assertThatThrownBy(() -> insertBatch(userId, "SCHEDULED", null, WINDOW_START, WINDOW_END, 1))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -39,7 +41,7 @@ class DeliveryBatchConstraintIntegrationTest extends PostgresIntegrationTest {
         insertBatch(userId, "MANUAL", requestId, WINDOW_START, WINDOW_END, 1);
 
         assertThatThrownBy(() -> insertBatch(userId, "MANUAL", requestId, WINDOW_START, WINDOW_END, 1))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -47,7 +49,7 @@ class DeliveryBatchConstraintIntegrationTest extends PostgresIntegrationTest {
         UUID userId = insertUser("missing-request@example.invalid");
 
         assertThatThrownBy(() -> insertBatch(userId, "MANUAL", null, WINDOW_START, WINDOW_END, 1))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -55,41 +57,41 @@ class DeliveryBatchConstraintIntegrationTest extends PostgresIntegrationTest {
         UUID userId = insertUser("bad-window@example.invalid");
 
         assertThatThrownBy(() -> insertBatch(userId, "SCHEDULED", null, WINDOW_START, WINDOW_START, 1))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private UUID insertUser(String email) {
         UUID userId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO app.app_user "
-                        + "(id, email_normalized, status, created_at, updated_at) "
-                        + "VALUES (?, ?, 'ACTIVE', ?, ?)",
-                userId,
-                email,
-                Timestamp.from(WINDOW_START),
-                Timestamp.from(WINDOW_START));
+            "INSERT INTO app.app_user "
+                + "(id, email_normalized, status, created_at, updated_at) "
+                + "VALUES (?, ?, 'ACTIVE', ?, ?)",
+            userId,
+            email,
+            Timestamp.from(WINDOW_START),
+            Timestamp.from(WINDOW_START));
         return userId;
     }
 
     private void insertBatch(
-            UUID userId,
-            String triggerType,
-            UUID triggerRequestId,
-            Instant windowStart,
-            Instant windowEnd,
-            int planVersion) {
+        UUID userId,
+        String triggerType,
+        UUID triggerRequestId,
+        Instant windowStart,
+        Instant windowEnd,
+        int planVersion) {
         jdbcTemplate.update(
-                "INSERT INTO app.delivery_batch "
-                        + "(id, user_id, trigger_type, trigger_request_id, window_start, window_end, "
-                        + "timezone, plan_version, status, created_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, 'UTC', ?, 'PLANNED', ?)",
-                UUID.randomUUID(),
-                userId,
-                triggerType,
-                triggerRequestId,
-                Timestamp.from(windowStart),
-                Timestamp.from(windowEnd),
-                planVersion,
-                Timestamp.from(windowStart));
+            "INSERT INTO app.delivery_batch "
+                + "(id, user_id, trigger_type, trigger_request_id, window_start, window_end, "
+                + "timezone, plan_version, status, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, 'UTC', ?, 'PLANNED', ?)",
+            UUID.randomUUID(),
+            userId,
+            triggerType,
+            triggerRequestId,
+            Timestamp.from(windowStart),
+            Timestamp.from(windowEnd),
+            planVersion,
+            Timestamp.from(windowStart));
     }
 }

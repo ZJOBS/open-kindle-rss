@@ -3,8 +3,12 @@ package com.openkindlerss.config;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+/**
+ * @author zhangjie
+ */
 @ConfigurationProperties(prefix = "app")
 public class AppProperties {
 
@@ -54,9 +58,11 @@ public class AppProperties {
         this.sessionTtl = sessionTtl;
     }
 
-    /** 公开访问地址是否为 HTTPS；会话 Cookie 的 Secure 属性据此推导。 */
+    /**
+     * 公开访问地址是否为 HTTPS；会话 Cookie 的 Secure 属性据此推导。
+     */
     public boolean usesHttpsPublicBaseUrl() {
         return publicBaseUrl != null
-                && publicBaseUrl.strip().regionMatches(true, 0, "https://", 0, "https://".length());
+            && publicBaseUrl.strip().regionMatches(true, 0, "https://", 0, "https://".length());
     }
 }

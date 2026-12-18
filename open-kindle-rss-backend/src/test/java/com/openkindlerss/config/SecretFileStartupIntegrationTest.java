@@ -5,9 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.openkindlerss.OpenKindleRssApplication;
 import com.openkindlerss.support.PostgresIntegrationTest;
 import com.zaxxer.hikari.HikariDataSource;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.WebApplicationType;
@@ -26,13 +28,13 @@ class SecretFileStartupIntegrationTest extends PostgresIntegrationTest {
         Files.writeString(secretFile, secretValue + "\n");
 
         try (ConfigurableApplicationContext context = new SpringApplicationBuilder(OpenKindleRssApplication.class)
-                .web(WebApplicationType.NONE)
-                .run(
-                        "--spring.datasource.url=" + jdbcUrl(),
-                        "--spring.datasource.username=postgres",
-                        "--SPRING_DATASOURCE_PASSWORD_FILE=" + secretFile)) {
+            .web(WebApplicationType.NONE)
+            .run(
+                "--spring.datasource.url=" + jdbcUrl(),
+                "--spring.datasource.username=postgres",
+                "--SPRING_DATASOURCE_PASSWORD_FILE=" + secretFile)) {
             assertThat(context.getEnvironment().getProperty("SPRING_DATASOURCE_PASSWORD"))
-                    .isEqualTo(secretValue);
+                .isEqualTo(secretValue);
             assertThat(context.getBean(HikariDataSource.class).getPassword()).isEqualTo(secretValue);
         }
     }

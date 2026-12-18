@@ -1,5 +1,8 @@
 package com.openkindlerss.mail.application;
 
+/**
+ * @author zhangjie
+ */
 public class MailDeliveryException extends RuntimeException {
 
     private final String code;

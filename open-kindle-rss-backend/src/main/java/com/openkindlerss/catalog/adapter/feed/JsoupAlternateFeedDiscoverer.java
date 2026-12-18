@@ -2,6 +2,7 @@ package com.openkindlerss.catalog.adapter.feed;
 
 import com.openkindlerss.catalog.application.AlternateFeedDiscoverer;
 import com.openkindlerss.config.FeedFetchProperties;
+
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.ArrayList;
@@ -9,6 +10,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -19,16 +21,18 @@ import org.springframework.stereotype.Component;
  *
  * <p>只解析已由抓取器限制大小的响应体，不执行脚本、不加载外部资源；候选地址只做绝对化，
  * 是否公网可达仍由调用方通过 URL 策略和抓取器校验。
+ *
+ * @author zhangjie
  */
 @Component
 public class JsoupAlternateFeedDiscoverer implements AlternateFeedDiscoverer {
 
     private static final Set<String> FEED_LINK_TYPES = Set.of(
-            "application/rss+xml",
-            "application/atom+xml",
-            "application/rdf+xml",
-            "application/xml",
-            "text/xml");
+        "application/rss+xml",
+        "application/atom+xml",
+        "application/rdf+xml",
+        "application/xml",
+        "text/xml");
 
     private final FeedFetchProperties properties;
 
@@ -68,8 +72,8 @@ public class JsoupAlternateFeedDiscoverer implements AlternateFeedDiscoverer {
             try {
                 URI resolved = pageUri.resolve(href);
                 String scheme = resolved.getScheme() == null
-                        ? ""
-                        : resolved.getScheme().toLowerCase(Locale.ROOT);
+                    ? ""
+                    : resolved.getScheme().toLowerCase(Locale.ROOT);
                 if (!("http".equals(scheme) || "https".equals(scheme))) {
                     continue;
                 }

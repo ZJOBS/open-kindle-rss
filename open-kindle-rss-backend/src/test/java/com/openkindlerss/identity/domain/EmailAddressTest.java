@@ -16,7 +16,7 @@ class EmailAddressTest {
     @Test
     void preservesLocalPartDotsAndPlusTags() {
         assertThat(EmailAddress.parse("a.b+c@example.com")).get().extracting(EmailAddress::value)
-                .isEqualTo("a.b+c@example.com");
+            .isEqualTo("a.b+c@example.com");
     }
 
     @Test

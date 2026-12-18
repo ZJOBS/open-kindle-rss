@@ -1,12 +1,15 @@
 package com.openkindlerss.config;
 
 import java.time.Duration;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 登录请求限流配置，对应 {@code application.yml} 中的 {@code rate-limit.login.*}。
  *
  * <p>默认值为本项目候选配置，可按部署环境调整；所有阈值必须为正数。
+ *
+ * @author zhangjie
  */
 @ConfigurationProperties(prefix = "rate-limit")
 public class RateLimitProperties {
@@ -26,16 +29,24 @@ public class RateLimitProperties {
      */
     public static class Login {
 
-        /** 单个来源 IP 在窗口内允许的登录邮件请求数。 */
+        /**
+         * 单个来源 IP 在窗口内允许的登录邮件请求数。
+         */
         private int perIp = 10;
 
-        /** 单个邮箱（规范化并哈希后）在窗口内允许的登录邮件请求数。 */
+        /**
+         * 单个邮箱（规范化并哈希后）在窗口内允许的登录邮件请求数。
+         */
         private int perEmail = 3;
 
-        /** 所有来源在窗口内允许的登录邮件请求总数。 */
+        /**
+         * 所有来源在窗口内允许的登录邮件请求总数。
+         */
         private int global = 100;
 
-        /** 固定时间窗口长度；默认 15 分钟，允许范围 1 秒到 24 小时。 */
+        /**
+         * 固定时间窗口长度；默认 15 分钟，允许范围 1 秒到 24 小时。
+         */
         private Duration window = Duration.ofMinutes(15);
 
         public int getPerIp() {

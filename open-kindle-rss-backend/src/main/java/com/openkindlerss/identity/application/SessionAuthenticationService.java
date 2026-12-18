@@ -1,9 +1,11 @@
 package com.openkindlerss.identity.application;
 
 import com.openkindlerss.identity.domain.UserAccount;
+
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -11,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
  * 按会话 Cookie 中的原始令牌校验当前会话，并支持撤销当前会话。
  *
  * <p>只接受未撤销、未过期且所属用户未禁用的会话；校验成功时更新 {@code last_seen_at}。
+ *
+ * @author zhangjie
  */
 @Service
 public class SessionAuthenticationService {
@@ -36,7 +40,7 @@ public class SessionAuthenticationService {
 
         Instant now = clock.instant();
         Optional<SessionSnapshot> maybeSession =
-                sessions.findBySessionHash(OpaqueTokens.sha256(rawSessionToken));
+            sessions.findBySessionHash(OpaqueTokens.sha256(rawSessionToken));
         if (maybeSession.isEmpty()) {
             return Optional.empty();
         }
@@ -66,7 +70,7 @@ public class SessionAuthenticationService {
 
         Instant now = clock.instant();
         Optional<SessionSnapshot> maybeSession =
-                sessions.findBySessionHash(OpaqueTokens.sha256(rawSessionToken));
+            sessions.findBySessionHash(OpaqueTokens.sha256(rawSessionToken));
         if (maybeSession.isEmpty()) {
             return false;
         }

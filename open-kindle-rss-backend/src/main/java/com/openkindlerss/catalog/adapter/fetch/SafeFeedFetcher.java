@@ -6,6 +6,7 @@ import com.openkindlerss.catalog.application.FetchedDocument;
 import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.FeedFetchProperties;
 import jakarta.annotation.PreDestroy;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -15,6 +16,7 @@ import java.net.URISyntaxException;
 import java.net.UnknownHostException;
 import java.util.Locale;
 import javax.net.ssl.SSLException;
+
 import org.apache.hc.client5.http.ConnectTimeoutException;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.config.ConnectionConfig;
@@ -36,6 +38,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>Apache HttpClient 在建立连接时会调用 {@link ValidatingDnsResolver}，使实际连接的地址
  * 再次通过公网地址策略，降低 DNS rebinding 风险。
+ *
+ * @author zhangjie
  */
 @Component
 public class SafeFeedFetcher implements FeedFetcher {
@@ -45,31 +49,35 @@ public class SafeFeedFetcher implements FeedFetcher {
     private final CloseableHttpClient httpClient;
     private final ResponseExecutor responseExecutor;
 
-    /** 生产构造器：创建启用连接时 DNS 校验的受限 HTTP 客户端。 */
+    /**
+     * 生产构造器：创建启用连接时 DNS 校验的受限 HTTP 客户端。
+     */
     @Autowired
     public SafeFeedFetcher(
-            FeedFetchProperties properties, FeedUrlPolicy urlPolicy, SystemHostResolver hostResolver) {
+        FeedFetchProperties properties, FeedUrlPolicy urlPolicy, SystemHostResolver hostResolver) {
         this.properties = properties;
         this.urlPolicy = urlPolicy;
         PoolingHttpClientConnectionManager connectionManager = PoolingHttpClientConnectionManagerBuilder.create()
-                .setDnsResolver(new ValidatingDnsResolver(hostResolver))
-                .setDefaultConnectionConfig(connectionConfig(properties))
-                .setMaxConnTotal(20)
-                .setMaxConnPerRoute(5)
-                .build();
+            .setDnsResolver(new ValidatingDnsResolver(hostResolver))
+            .setDefaultConnectionConfig(connectionConfig(properties))
+            .setMaxConnTotal(20)
+            .setMaxConnPerRoute(5)
+            .build();
         this.httpClient = HttpClients.custom()
-                .setConnectionManager(connectionManager)
-                .disableRedirectHandling()
-                .disableAutomaticRetries()
-                .disableCookieManagement()
-                .setDefaultRequestConfig(requestConfig(properties))
-                .build();
+            .setConnectionManager(connectionManager)
+            .disableRedirectHandling()
+            .disableAutomaticRetries()
+            .disableCookieManagement()
+            .setDefaultRequestConfig(requestConfig(properties))
+            .build();
         this.responseExecutor = this::executeWithClient;
     }
 
-    /** 测试构造器：注入响应执行器，便于在不访问网络的情况下验证重定向与校验逻辑。 */
+    /**
+     * 测试构造器：注入响应执行器，便于在不访问网络的情况下验证重定向与校验逻辑。
+     */
     SafeFeedFetcher(
-            FeedFetchProperties properties, FeedUrlPolicy urlPolicy, ResponseExecutor responseExecutor) {
+        FeedFetchProperties properties, FeedUrlPolicy urlPolicy, ResponseExecutor responseExecutor) {
         this.properties = properties;
         this.urlPolicy = urlPolicy;
         this.httpClient = null;
@@ -101,35 +109,35 @@ public class SafeFeedFetcher implements FeedFetcher {
             if (isRedirect(response.statusCode())) {
                 if (redirectCount == properties.getMaxRedirects()) {
                     throw new ApiException(
-                            HttpStatus.BAD_GATEWAY,
-                            "FEED_REDIRECT_LIMIT",
-                            "Feed URL redirected too many times.",
-                            false);
+                        HttpStatus.BAD_GATEWAY,
+                        "FEED_REDIRECT_LIMIT",
+                        "Feed URL redirected too many times.",
+                        false);
                 }
                 URI target = resolveRedirect(current, response.location());
                 URI validated = urlPolicy.validateForFetch(target);
                 if ("https".equalsIgnoreCase(current.getScheme())
-                        && "http".equalsIgnoreCase(validated.getScheme())) {
+                    && "http".equalsIgnoreCase(validated.getScheme())) {
                     throw new ApiException(
-                            HttpStatus.BAD_REQUEST,
-                            "FEED_URL_BLOCKED",
-                            "Feed redirect downgraded HTTPS to HTTP.",
-                            false);
+                        HttpStatus.BAD_REQUEST,
+                        "FEED_URL_BLOCKED",
+                        "Feed redirect downgraded HTTPS to HTTP.",
+                        false);
                 }
                 current = validated;
                 continue;
             }
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
                 boolean retryable =
-                        response.statusCode() >= 500 || response.statusCode() == 429;
+                    response.statusCode() >= 500 || response.statusCode() == 429;
                 throw new ApiException(
-                        HttpStatus.BAD_GATEWAY,
-                        "FEED_HTTP_ERROR",
-                        "Feed server returned HTTP " + response.statusCode() + ".",
-                        retryable);
+                    HttpStatus.BAD_GATEWAY,
+                    "FEED_HTTP_ERROR",
+                    "Feed server returned HTTP " + response.statusCode() + ".",
+                    retryable);
             }
             return new FetchedDocument(
-                    current, response.contentType(), response.body(), response.statusCode());
+                current, response.contentType(), response.body(), response.statusCode());
         }
         // 循环条件保证不会到达此处。
         throw new IllegalStateException("Redirect loop terminated unexpectedly");
@@ -139,15 +147,15 @@ public class SafeFeedFetcher implements FeedFetcher {
         HttpGet request = new HttpGet(uri);
         request.setHeader(HttpHeaders.USER_AGENT, properties.getUserAgent());
         request.setHeader(
-                HttpHeaders.ACCEPT,
-                "application/rss+xml, application/atom+xml, application/rdf+xml, "
-                        + "application/xml, text/xml, text/html;q=0.8, */*;q=0.1");
+            HttpHeaders.ACCEPT,
+            "application/rss+xml, application/atom+xml, application/rdf+xml, "
+                + "application/xml, text/xml, text/html;q=0.8, */*;q=0.1");
         request.setHeader(HttpHeaders.ACCEPT_ENCODING, "gzip, deflate");
         return httpClient.execute(request, response -> {
             int status = response.getCode();
             String location = response.getFirstHeader(HttpHeaders.LOCATION) == null
-                    ? null
-                    : response.getFirstHeader(HttpHeaders.LOCATION).getValue();
+                ? null
+                : response.getFirstHeader(HttpHeaders.LOCATION).getValue();
             String contentType = null;
             HttpEntity entity = response.getEntity();
             if (entity != null && entity.getContentType() != null) {
@@ -167,40 +175,40 @@ public class SafeFeedFetcher implements FeedFetcher {
                 return blockedAddress();
             }
             return new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_DNS_FAILED",
-                    "Feed host could not be resolved.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_DNS_FAILED",
+                "Feed host could not be resolved.",
+                false);
         }
         if (exception instanceof ConnectTimeoutException || exception instanceof SocketTimeoutException) {
             return timeout();
         }
         if (exception instanceof SSLException) {
             return new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_TLS_FAILED",
-                    "Feed server TLS handshake failed.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_TLS_FAILED",
+                "Feed server TLS handshake failed.",
+                false);
         }
         if (hasCause(exception, BlockedAddressException.class)) {
             return blockedAddress();
         }
         if (hasCause(exception, SocketTimeoutException.class)
-                || hasCause(exception, ConnectTimeoutException.class)) {
+            || hasCause(exception, ConnectTimeoutException.class)) {
             return timeout();
         }
         if (hasCause(exception, SSLException.class)) {
             return new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_TLS_FAILED",
-                    "Feed server TLS handshake failed.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_TLS_FAILED",
+                "Feed server TLS handshake failed.",
+                false);
         }
         return new ApiException(
-                HttpStatus.BAD_GATEWAY,
-                "FEED_FETCH_FAILED",
-                "Feed server could not be reached.",
-                true);
+            HttpStatus.BAD_GATEWAY,
+            "FEED_FETCH_FAILED",
+            "Feed server could not be reached.",
+            true);
     }
 
     byte[] readLimited(HttpEntity entity) throws IOException {
@@ -230,19 +238,19 @@ public class SafeFeedFetcher implements FeedFetcher {
     private static URI resolveRedirect(URI current, String location) {
         if (location == null || location.isBlank()) {
             throw new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_REDIRECT_INVALID",
-                    "Feed server returned an invalid redirect.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_REDIRECT_INVALID",
+                "Feed server returned an invalid redirect.",
+                false);
         }
         try {
             return current.resolve(new URI(location.strip()));
         } catch (URISyntaxException | IllegalArgumentException exception) {
             throw new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_REDIRECT_INVALID",
-                    "Feed server returned an invalid redirect.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_REDIRECT_INVALID",
+                "Feed server returned an invalid redirect.",
+                false);
         }
     }
 
@@ -263,54 +271,58 @@ public class SafeFeedFetcher implements FeedFetcher {
 
     private static ApiException blockedAddress() {
         return new ApiException(
-                HttpStatus.BAD_REQUEST,
-                "FEED_URL_BLOCKED",
-                "Feed URL points to a non-public network address.",
-                false);
+            HttpStatus.BAD_REQUEST,
+            "FEED_URL_BLOCKED",
+            "Feed URL points to a non-public network address.",
+            false);
     }
 
     private static ApiException timeout() {
         return new ApiException(
-                HttpStatus.GATEWAY_TIMEOUT,
-                "FEED_TIMEOUT",
-                "Feed request timed out.",
-                true);
+            HttpStatus.GATEWAY_TIMEOUT,
+            "FEED_TIMEOUT",
+            "Feed request timed out.",
+            true);
     }
 
     private static ApiException tooLarge() {
         return new ApiException(
-                HttpStatus.UNPROCESSABLE_ENTITY,
-                "FEED_TOO_LARGE",
-                "Feed response exceeds the maximum allowed size.",
-                false);
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            "FEED_TOO_LARGE",
+            "Feed response exceeds the maximum allowed size.",
+            false);
     }
 
     private static RequestConfig requestConfig(FeedFetchProperties properties) {
         Timeout connect = Timeout.ofMilliseconds(properties.getConnectTimeout().toMillis());
         Timeout read = Timeout.ofMilliseconds(properties.getReadTimeout().toMillis());
         return RequestConfig.custom()
-                .setConnectionRequestTimeout(connect)
-                .setConnectTimeout(connect)
-                .setResponseTimeout(read)
-                .build();
+            .setConnectionRequestTimeout(connect)
+            .setConnectTimeout(connect)
+            .setResponseTimeout(read)
+            .build();
     }
 
     private static ConnectionConfig connectionConfig(FeedFetchProperties properties) {
         Timeout connect = Timeout.ofMilliseconds(properties.getConnectTimeout().toMillis());
         Timeout read = Timeout.ofMilliseconds(properties.getReadTimeout().toMillis());
         return ConnectionConfig.custom()
-                .setConnectTimeout(connect)
-                .setSocketTimeout(read)
-                .build();
+            .setConnectTimeout(connect)
+            .setSocketTimeout(read)
+            .build();
     }
 
-    /** 响应执行器抽象，便于测试重定向与 SSRF 校验，不影响生产 HTTP 客户端行为。 */
+    /**
+     * 响应执行器抽象，便于测试重定向与 SSRF 校验，不影响生产 HTTP 客户端行为。
+     */
     @FunctionalInterface
     interface ResponseExecutor {
         RawResponse execute(URI uri) throws IOException;
     }
 
-    /** 单次 HTTP 响应的最小字段集合。 */
+    /**
+     * 单次 HTTP 响应的最小字段集合。
+     */
     record RawResponse(int statusCode, String location, String contentType, byte[] body) {
     }
 }

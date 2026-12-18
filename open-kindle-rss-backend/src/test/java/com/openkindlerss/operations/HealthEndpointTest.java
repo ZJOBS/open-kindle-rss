@@ -21,22 +21,22 @@ class HealthEndpointTest extends PostgresIntegrationTest {
     @Test
     void livenessIsPublicAndHasNoDetails() throws Exception {
         mockMvc.perform(get("/actuator/health/liveness"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.details").doesNotExist());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("UP"))
+            .andExpect(jsonPath("$.details").doesNotExist());
     }
 
     @Test
     void readinessIsPublicAndHasNoDetails() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.details").doesNotExist());
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("UP"))
+            .andExpect(jsonPath("$.details").doesNotExist());
     }
 
     @Test
     void otherActuatorEndpointsAreNotExposed() throws Exception {
         mockMvc.perform(get("/actuator/env"))
-                .andExpect(status().isNotFound());
+            .andExpect(status().isNotFound());
     }
 }

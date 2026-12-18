@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 /**
  * 保守规范化后的邮箱地址：去除首尾空白，仅将域名转为小写。
  * 保留本地部分的点和 {@code +} 标签。
+ *
+ * @author zhangjie
  */
 public record EmailAddress(String value) {
 
@@ -15,7 +17,7 @@ public record EmailAddress(String value) {
     private static final int MAX_DOMAIN_LENGTH = 255;
     private static final Pattern LOCAL_PART = Pattern.compile("[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+");
     private static final Pattern DOMAIN = Pattern.compile(
-            "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+");
+        "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+");
 
     public static Optional<EmailAddress> parse(String raw) {
         if (raw == null) {
@@ -34,9 +36,9 @@ public record EmailAddress(String value) {
         String localPart = trimmed.substring(0, at);
         String domain = trimmed.substring(at + 1).toLowerCase(Locale.ROOT);
         if (localPart.length() > MAX_LOCAL_LENGTH
-                || domain.length() > MAX_DOMAIN_LENGTH
-                || !LOCAL_PART.matcher(localPart).matches()
-                || !DOMAIN.matcher(domain).matches()) {
+            || domain.length() > MAX_DOMAIN_LENGTH
+            || !LOCAL_PART.matcher(localPart).matches()
+            || !DOMAIN.matcher(domain).matches()) {
             return Optional.empty();
         }
         return Optional.of(new EmailAddress(localPart + "@" + domain));

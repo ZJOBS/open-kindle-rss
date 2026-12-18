@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.config.AppProperties;
 import jakarta.servlet.http.Cookie;
+
 import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseCookie;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -17,21 +19,21 @@ class SessionCookiesTest {
 
         String setCookie = cookies.create("raw-token").toString();
         assertThat(setCookie)
-                .contains(SessionCookies.COOKIE_NAME + "=raw-token")
-                .contains("HttpOnly")
-                .contains("Secure")
-                .contains("SameSite=Lax")
-                .contains("Path=/")
-                .contains("Max-Age=2592000");
+            .contains(SessionCookies.COOKIE_NAME + "=raw-token")
+            .contains("HttpOnly")
+            .contains("Secure")
+            .contains("SameSite=Lax")
+            .contains("Path=/")
+            .contains("Max-Age=2592000");
 
         String clearCookie = cookies.clear().toString();
         assertThat(clearCookie)
-                .contains(SessionCookies.COOKIE_NAME + "=")
-                .contains("HttpOnly")
-                .contains("Secure")
-                .contains("SameSite=Lax")
-                .contains("Path=/")
-                .contains("Max-Age=0");
+            .contains(SessionCookies.COOKIE_NAME + "=")
+            .contains("HttpOnly")
+            .contains("Secure")
+            .contains("SameSite=Lax")
+            .contains("Path=/")
+            .contains("Max-Age=0");
     }
 
     @Test
@@ -59,8 +61,8 @@ class SessionCookiesTest {
 
         MockHttpServletRequest validRequest = new MockHttpServletRequest();
         validRequest.setCookies(
-                new Cookie("other", "value"),
-                new Cookie(SessionCookies.COOKIE_NAME, "raw-token"));
+            new Cookie("other", "value"),
+            new Cookie(SessionCookies.COOKIE_NAME, "raw-token"));
         assertThat(cookies.read(validRequest)).contains("raw-token");
     }
 

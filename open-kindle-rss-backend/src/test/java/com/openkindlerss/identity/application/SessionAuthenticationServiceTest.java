@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.identity.domain.UserStatus;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 
 class SessionAuthenticationServiceTest {
@@ -30,7 +32,7 @@ class SessionAuthenticationServiceTest {
     @Test
     void validSessionReturnsUserAndTouchesLastSeen() {
         sessions.put(RAW_TOKEN, new SessionSnapshot(
-                SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(30)), NOW.minus(Duration.ofHours(1)), null));
+            SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(30)), NOW.minus(Duration.ofHours(1)), null));
         users.put(new UserAccount(USER_ID, "owner@example.invalid", UserStatus.ACTIVE));
 
         AuthenticatedSession result = service().authenticate(RAW_TOKEN).orElseThrow();
@@ -45,11 +47,11 @@ class SessionAuthenticationServiceTest {
     @Test
     void missingBlankUnknownRevokedExpiredAndDisabledSessionsAreRejected() {
         sessions.put("revoked", new SessionSnapshot(
-                SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, NOW.minusSeconds(1)));
+            SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, NOW.minusSeconds(1)));
         sessions.put("expired", new SessionSnapshot(
-                UUID.randomUUID(), USER_ID, NOW, NOW, null));
+            UUID.randomUUID(), USER_ID, NOW, NOW, null));
         sessions.put("disabled", new SessionSnapshot(
-                UUID.randomUUID(), USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
+            UUID.randomUUID(), USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
         users.put(new UserAccount(USER_ID, "owner@example.invalid", UserStatus.DISABLED));
 
         SessionAuthenticationService service = service();
@@ -66,7 +68,7 @@ class SessionAuthenticationServiceTest {
     @Test
     void activeUserSessionIsAcceptedWhenUserIsInvited() {
         sessions.put(RAW_TOKEN, new SessionSnapshot(
-                SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
+            SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
         users.put(new UserAccount(USER_ID, "invited@example.invalid", UserStatus.INVITED));
 
         assertThat(service().authenticate(RAW_TOKEN)).isPresent();
@@ -75,7 +77,7 @@ class SessionAuthenticationServiceTest {
     @Test
     void logoutRevokesActiveSessionOnce() {
         sessions.put(RAW_TOKEN, new SessionSnapshot(
-                SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
+            SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, null));
         SessionAuthenticationService service = service();
 
         assertThat(service.logout(RAW_TOKEN)).isTrue();
@@ -87,9 +89,9 @@ class SessionAuthenticationServiceTest {
     @Test
     void logoutIgnoresBlankUnknownRevokedAndExpiredTokens() {
         sessions.put("revoked", new SessionSnapshot(
-                SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, NOW.minusSeconds(1)));
+            SESSION_ID, USER_ID, NOW.plus(Duration.ofDays(1)), NOW, NOW.minusSeconds(1)));
         sessions.put("expired", new SessionSnapshot(
-                UUID.randomUUID(), USER_ID, NOW, NOW, null));
+            UUID.randomUUID(), USER_ID, NOW, NOW, null));
         SessionAuthenticationService service = service();
 
         assertThat(service.logout(null)).isFalse();
@@ -135,9 +137,9 @@ class SessionAuthenticationServiceTest {
         public boolean revoke(UUID sessionId, Instant now) {
             SessionSnapshot snapshot = byId.get(sessionId);
             if (snapshot == null
-                    || snapshot.revokedAt() != null
-                    || !snapshot.expiresAt().isAfter(now)
-                    || revoked.contains(sessionId)) {
+                || snapshot.revokedAt() != null
+                || !snapshot.expiresAt().isAfter(now)
+                || revoked.contains(sessionId)) {
                 return false;
             }
             revoked.add(sessionId);
@@ -160,8 +162,8 @@ class SessionAuthenticationServiceTest {
         @Override
         public Optional<UserAccount> findByNormalizedEmail(String emailNormalized) {
             return byId.values().stream()
-                    .filter(account -> account.emailNormalized().equals(emailNormalized))
-                    .findFirst();
+                .filter(account -> account.emailNormalized().equals(emailNormalized))
+                .findFirst();
         }
 
         @Override

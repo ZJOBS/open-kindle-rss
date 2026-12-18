@@ -3,7 +3,9 @@ package com.openkindlerss.database;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.support.PostgresIntegrationTest;
+
 import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -13,21 +15,21 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
 
     private static final List<String> BUSINESS_TABLES = List.of(
-            "app_user",
-            "article_content",
-            "delivery_attempt",
-            "delivery_batch",
-            "delivery_batch_item",
-            "delivery_plan",
-            "favorite",
-            "feed_entry",
-            "feed_source",
-            "filter_rule",
-            "login_token",
-            "poll_run",
-            "subscription",
-            "user_feed_group",
-            "user_session");
+        "app_user",
+        "article_content",
+        "delivery_attempt",
+        "delivery_batch",
+        "delivery_batch_item",
+        "delivery_plan",
+        "favorite",
+        "feed_entry",
+        "feed_source",
+        "filter_rule",
+        "login_token",
+        "poll_run",
+        "subscription",
+        "user_feed_group",
+        "user_session");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -35,10 +37,10 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
-                "SELECT version FROM app.flyway_schema_history "
-                        + "WHERE success = true AND version IN ('1', '2') "
-                        + "ORDER BY installed_rank",
-                String.class);
+            "SELECT version FROM app.flyway_schema_history "
+                + "WHERE success = true AND version IN ('1', '2') "
+                + "ORDER BY installed_rank",
+            String.class);
 
         assertThat(applied).containsExactly("1", "2");
     }
@@ -46,8 +48,8 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void allBusinessTablesExistInAppSchema() {
         List<String> tables = jdbcTemplate.queryForList(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema = 'app'",
-                String.class);
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'app'",
+            String.class);
 
         assertThat(tables).containsAll(BUSINESS_TABLES);
     }
@@ -55,40 +57,40 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void allBusinessTablesAndColumnsHaveComments() {
         List<String> tablesWithoutComments = jdbcTemplate.queryForList(
-                "SELECT c.relname FROM pg_catalog.pg_class c "
-                        + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-                        + "WHERE n.nspname = 'app' AND c.relkind = 'r' "
-                        + "AND c.relname <> 'flyway_schema_history' "
-                        + "AND (pg_catalog.obj_description(c.oid, 'pg_class') IS NULL "
-                        + "OR btrim(pg_catalog.obj_description(c.oid, 'pg_class')) = '') "
-                        + "ORDER BY c.relname",
-                String.class);
+            "SELECT c.relname FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE n.nspname = 'app' AND c.relkind = 'r' "
+                + "AND c.relname <> 'flyway_schema_history' "
+                + "AND (pg_catalog.obj_description(c.oid, 'pg_class') IS NULL "
+                + "OR btrim(pg_catalog.obj_description(c.oid, 'pg_class')) = '') "
+                + "ORDER BY c.relname",
+            String.class);
         assertThat(tablesWithoutComments).isEmpty();
 
         List<String> columnsWithoutComments = jdbcTemplate.queryForList(
-                "SELECT c.relname || '.' || a.attname FROM pg_catalog.pg_class c "
-                        + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
-                        + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
-                        + "AND a.attnum > 0 AND NOT a.attisdropped "
-                        + "WHERE n.nspname = 'app' AND c.relkind = 'r' "
-                        + "AND c.relname <> 'flyway_schema_history' "
-                        + "AND (pg_catalog.col_description(c.oid, a.attnum) IS NULL "
-                        + "OR btrim(pg_catalog.col_description(c.oid, a.attnum)) = '') "
-                        + "ORDER BY c.relname, a.attnum",
-                String.class);
+            "SELECT c.relname || '.' || a.attname FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "WHERE n.nspname = 'app' AND c.relkind = 'r' "
+                + "AND c.relname <> 'flyway_schema_history' "
+                + "AND (pg_catalog.col_description(c.oid, a.attnum) IS NULL "
+                + "OR btrim(pg_catalog.col_description(c.oid, a.attnum)) = '') "
+                + "ORDER BY c.relname, a.attnum",
+            String.class);
         assertThat(columnsWithoutComments).isEmpty();
     }
 
     @Test
     void businessTimestampsUseUtcTimestamptz() {
         List<String> timestampTypes = jdbcTemplate.queryForList(
-                "SELECT data_type FROM information_schema.columns "
-                        + "WHERE table_schema = 'app' AND table_name = 'delivery_batch' "
-                        + "AND column_name IN ('window_start', 'window_end', 'created_at') "
-                        + "ORDER BY column_name",
-                String.class);
+            "SELECT data_type FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_batch' "
+                + "AND column_name IN ('window_start', 'window_end', 'created_at') "
+                + "ORDER BY column_name",
+            String.class);
 
         assertThat(timestampTypes).containsExactly("timestamp with time zone", "timestamp with time zone",
-                "timestamp with time zone");
+            "timestamp with time zone");
     }
 }

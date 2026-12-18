@@ -10,7 +10,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openkindlerss.common.web.RequestIdFilter;
 import com.openkindlerss.support.PostgresIntegrationTest;
+
 import java.util.StringJoiner;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -59,13 +61,13 @@ class LoginRateLimitIntegrationTest extends PostgresIntegrationTest {
         magicLink("10.10.0.2", email).andExpect(status().isAccepted());
 
         MvcResult limited = magicLink("10.10.0.3", email)
-                .andExpect(status().isTooManyRequests())
-                .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
-                .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
-                .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
-                .andExpect(jsonPath("$.error.message").value("Too many requests"))
-                .andExpect(jsonPath("$.error.retryable").value(true))
-                .andReturn();
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().exists(HttpHeaders.RETRY_AFTER))
+            .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.message").value("Too many requests"))
+            .andExpect(jsonPath("$.error.retryable").value(true))
+            .andReturn();
 
         assertRetryAfterAndRequestId(limited);
         assertThat(loginTokenCount(email)).isEqualTo(2);
@@ -80,8 +82,8 @@ class LoginRateLimitIntegrationTest extends PostgresIntegrationTest {
         }
 
         magicLink(ip, "ip-5@example.com")
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"));
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"));
 
         magicLink("10.20.0.2", "ip-5@example.com").andExpect(status().isAccepted());
         assertThat(loginTokenCount("ip-5@example.com")).isEqualTo(1);
@@ -96,18 +98,18 @@ class LoginRateLimitIntegrationTest extends PostgresIntegrationTest {
         }
 
         magicLink(ip, "ip-allowed@example.com")
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"));
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"));
     }
 
     private ResultActions magicLink(String remoteAddress, String email) throws Exception {
         return mockMvc.perform(post("/api/v1/auth/magic-link")
-                .with(request -> {
-                    request.setRemoteAddr(remoteAddress);
-                    return request;
-                })
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"email\":\"" + email + "\"}"));
+            .with(request -> {
+                request.setRemoteAddr(remoteAddress);
+                return request;
+            })
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"email\":\"" + email + "\"}"));
     }
 
     private void assertRetryAfterAndRequestId(MvcResult result) throws Exception {
@@ -117,20 +119,20 @@ class LoginRateLimitIntegrationTest extends PostgresIntegrationTest {
 
         JsonNode error = objectMapper.readTree(result.getResponse().getContentAsString()).path("error");
         assertThat(error.path("requestId").asText())
-                .isNotBlank()
-                .isEqualTo(result.getResponse().getHeader(RequestIdFilter.HEADER_NAME));
+            .isNotBlank()
+            .isEqualTo(result.getResponse().getHeader(RequestIdFilter.HEADER_NAME));
     }
 
     private long loginTokenCount(String email) {
         Long count = jdbcTemplate.queryForObject(
-                """
+            """
                 SELECT count(*)
                 FROM app.login_token token
                 JOIN app.app_user app_user ON app_user.id = token.user_id
                 WHERE app_user.email_normalized = ?
                 """,
-                Long.class,
-                email);
+            Long.class,
+            email);
         return count == null ? 0 : count;
     }
 

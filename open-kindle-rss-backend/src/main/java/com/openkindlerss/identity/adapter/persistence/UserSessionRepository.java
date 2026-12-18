@@ -3,11 +3,15 @@ package com.openkindlerss.identity.adapter.persistence;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * @author zhangjie
+ */
 public interface UserSessionRepository extends JpaRepository<UserSession, UUID> {
 
     Optional<UserSession> findBySessionHash(byte[] sessionHash);
@@ -17,11 +21,11 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update UserSession session
-            set session.lastSeenAt = :now
-            where session.id = :sessionId
-              and session.revokedAt is null
-            """)
+        update UserSession session
+        set session.lastSeenAt = :now
+        where session.id = :sessionId
+          and session.revokedAt is null
+        """)
     int touch(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
 
     /**
@@ -29,11 +33,11 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update UserSession session
-            set session.revokedAt = :now
-            where session.id = :sessionId
-              and session.revokedAt is null
-              and session.expiresAt > :now
-            """)
+        update UserSession session
+        set session.revokedAt = :now
+        where session.id = :sessionId
+          and session.revokedAt is null
+          and session.expiresAt > :now
+        """)
     int revoke(@Param("sessionId") UUID sessionId, @Param("now") Instant now);
 }

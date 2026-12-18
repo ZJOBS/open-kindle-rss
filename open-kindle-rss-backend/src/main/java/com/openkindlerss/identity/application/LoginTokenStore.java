@@ -1,10 +1,14 @@
 package com.openkindlerss.identity.application;
 
 import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
+/**
+ * @author zhangjie
+ */
 public interface LoginTokenStore {
 
     UUID create(LoginTokenDraft draft);

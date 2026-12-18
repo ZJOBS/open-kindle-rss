@@ -7,6 +7,7 @@ import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
 import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.mail.application.MailMessage;
 import com.openkindlerss.mail.application.MailSender;
+
 import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,12 +17,16 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
+/**
+ * @author zhangjie
+ */
 @Service
 public class MagicLinkService {
 
@@ -39,12 +44,12 @@ public class MagicLinkService {
     private final Duration tokenTtl;
 
     public MagicLinkService(
-            UserAccountStore userAccounts,
-            LoginTokenStore loginTokens,
-            MailSender mailSender,
-            LoginRateLimiter rateLimiter,
-            AppProperties properties,
-            Clock clock) {
+        UserAccountStore userAccounts,
+        LoginTokenStore loginTokens,
+        MailSender mailSender,
+        LoginRateLimiter rateLimiter,
+        AppProperties properties,
+        Clock clock) {
         this.userAccounts = userAccounts;
         this.loginTokens = loginTokens;
         this.mailSender = mailSender;
@@ -63,11 +68,11 @@ public class MagicLinkService {
         LoginRateLimiter.Decision decision = rateLimiter.check(remoteAddress, emailKey);
         if (!decision.allowed()) {
             throw new ApiException(
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "RATE_LIMITED",
-                    "Too many requests",
-                    true,
-                    decision.retryAfterSeconds());
+                HttpStatus.TOO_MANY_REQUESTS,
+                "RATE_LIMITED",
+                "Too many requests",
+                true,
+                decision.retryAfterSeconds());
         }
 
         if (parsedEmail.isEmpty() || !allowedEmails.contains(parsedEmail.get().value())) {
@@ -76,53 +81,53 @@ public class MagicLinkService {
 
         Instant now = clock.instant();
         UserAccount user = userAccounts
-                .findByNormalizedEmail(parsedEmail.get().value())
-                .orElseGet(() -> userAccounts.createActive(parsedEmail.get().value(), now));
+            .findByNormalizedEmail(parsedEmail.get().value())
+            .orElseGet(() -> userAccounts.createActive(parsedEmail.get().value(), now));
         if (!user.canRequestLogin()) {
             return;
         }
 
         String rawToken = OpaqueTokens.generate();
         UUID tokenId = loginTokens.create(new LoginTokenDraft(
-                user.id(),
-                OpaqueTokens.sha256(rawToken),
-                now.plus(tokenTtl),
-                now,
-                hashRemoteAddress(remoteAddress),
-                LoginTokenDeliveryStatus.PENDING));
+            user.id(),
+            OpaqueTokens.sha256(rawToken),
+            now.plus(tokenTtl),
+            now,
+            hashRemoteAddress(remoteAddress),
+            LoginTokenDeliveryStatus.PENDING));
         loginTokens.updateDeliveryStatus(tokenId, LoginTokenDeliveryStatus.SENDING);
 
         MailMessage message = new MailMessage(
-                mailFromAddress,
-                user.emailNormalized(),
-                MAGIC_LINK_SUBJECT,
-                magicLinkBody(buildMagicLink(rawToken)));
+            mailFromAddress,
+            user.emailNormalized(),
+            MAGIC_LINK_SUBJECT,
+            magicLinkBody(buildMagicLink(rawToken)));
         try {
             mailSender.send(message);
             loginTokens.updateDeliveryStatus(tokenId, LoginTokenDeliveryStatus.ACCEPTED);
         } catch (RuntimeException exception) {
             loginTokens.updateDeliveryStatus(tokenId, LoginTokenDeliveryStatus.FAILED);
             log.warn(
-                    "Magic link delivery failed tokenId={} type={}",
-                    tokenId,
-                    exception.getClass().getName());
+                "Magic link delivery failed tokenId={} type={}",
+                tokenId,
+                exception.getClass().getName());
         }
     }
 
     private String buildMagicLink(String rawToken) {
         return UriComponentsBuilder.fromUriString(publicBaseUrl)
-                .path("/auth/verify")
-                .queryParam("token", rawToken)
-                .build()
-                .encode()
-                .toUriString();
+            .path("/auth/verify")
+            .queryParam("token", rawToken)
+            .build()
+            .encode()
+            .toUriString();
     }
 
     private static String magicLinkBody(String magicLink) {
         return "Sign in to Open Kindle RSS:\n\n"
-                + magicLink
-                + "\n\nThis link expires soon and can be used once. "
-                + "If you did not request it, ignore this email.\n";
+            + magicLink
+            + "\n\nThis link expires soon and can be used once. "
+            + "If you did not request it, ignore this email.\n";
     }
 
     private static byte[] hashRemoteAddress(String remoteAddress) {
@@ -139,8 +144,8 @@ public class MagicLinkService {
                 continue;
             }
             EmailAddress address = EmailAddress.parse(configuredEmail)
-                    .orElseThrow(() -> new IllegalStateException(
-                            "APP_ALLOWED_LOGIN_EMAILS contains an invalid email address"));
+                .orElseThrow(() -> new IllegalStateException(
+                    "APP_ALLOWED_LOGIN_EMAILS contains an invalid email address"));
             allowed.add(address.value());
         }
         return Set.copyOf(allowed);
@@ -158,24 +163,24 @@ public class MagicLinkService {
             URI uri = URI.create(baseUrl);
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if (!("http".equals(scheme) || "https".equals(scheme))
-                    || uri.getHost() == null
-                    || uri.getUserInfo() != null
-                    || uri.getRawQuery() != null
-                    || uri.getRawFragment() != null) {
+                || uri.getHost() == null
+                || uri.getUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getRawFragment() != null) {
                 throw new IllegalArgumentException("unsupported public base URL");
             }
         } catch (IllegalArgumentException exception) {
             throw new IllegalStateException(
-                    "APP_PUBLIC_BASE_URL must be an absolute http(s) URL without credentials, query, or fragment",
-                    exception);
+                "APP_PUBLIC_BASE_URL must be an absolute http(s) URL without credentials, query, or fragment",
+                exception);
         }
         return baseUrl;
     }
 
     private static String parseMailFromAddress(String configuredFromAddress) {
         return EmailAddress.parse(configuredFromAddress)
-                .orElseThrow(() -> new IllegalStateException("SMTP_FROM_ADDRESS must be a valid email address"))
-                .value();
+            .orElseThrow(() -> new IllegalStateException("SMTP_FROM_ADDRESS must be a valid email address"))
+            .value();
     }
 
     private static Duration parseTokenTtl(Duration configuredTtl) {

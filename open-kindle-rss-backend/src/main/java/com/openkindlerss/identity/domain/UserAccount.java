@@ -2,6 +2,9 @@ package com.openkindlerss.identity.domain;
 
 import java.util.UUID;
 
+/**
+ * @author zhangjie
+ */
 public record UserAccount(UUID id, String emailNormalized, UserStatus status) {
 
     public boolean canRequestLogin() {

@@ -3,11 +3,16 @@ package com.openkindlerss.identity.adapter.persistence;
 import com.openkindlerss.identity.application.SessionDraft;
 import com.openkindlerss.identity.application.SessionSnapshot;
 import com.openkindlerss.identity.application.SessionStore;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.stereotype.Component;
 
+/**
+ * @author zhangjie
+ */
 @Component
 public class JpaSessionStore implements SessionStore {
 
@@ -31,12 +36,12 @@ public class JpaSessionStore implements SessionStore {
     @Override
     public Optional<SessionSnapshot> findBySessionHash(byte[] sessionHash) {
         return repository.findBySessionHash(sessionHash)
-                .map(session -> new SessionSnapshot(
-                        session.getId(),
-                        session.getUserId(),
-                        session.getExpiresAt(),
-                        session.getLastSeenAt(),
-                        session.getRevokedAt()));
+            .map(session -> new SessionSnapshot(
+                session.getId(),
+                session.getUserId(),
+                session.getExpiresAt(),
+                session.getLastSeenAt(),
+                session.getRevokedAt()));
     }
 
     @Override

@@ -14,12 +14,14 @@ import com.openkindlerss.identity.adapter.web.AuthController;
 import com.openkindlerss.identity.application.AuthenticatedSession;
 import com.openkindlerss.support.PostgresIntegrationTest;
 import jakarta.servlet.http.Cookie;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -70,36 +72,36 @@ class TwoUserIsolationIntegrationTest extends PostgresIntegrationTest {
     @Test
     void protectedRoutesRequireSessionAndResolveEachUsersOwnIdentity() throws Exception {
         mockMvc.perform(get("/api/v1/test/protected/whoami"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"))
-                .andExpect(jsonPath("$.error.message").value("Authentication is required."))
-                .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
-                .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"))
+            .andExpect(jsonPath("$.error.message").value("Authentication is required."))
+            .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
+            .andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE));
 
         UserSession alice = createUserWithSession("alice");
         UserSession bob = createUserWithSession("bob");
 
         mockMvc.perform(get("/api/v1/test/protected/whoami").cookie(alice.cookie()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(alice.userId().toString()))
-                .andExpect(jsonPath("$.email").value(alice.email()));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(alice.userId().toString()))
+            .andExpect(jsonPath("$.email").value(alice.email()));
 
         mockMvc.perform(get("/api/v1/test/protected/whoami").cookie(bob.cookie()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(bob.userId().toString()))
-                .andExpect(jsonPath("$.email").value(bob.email()));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(bob.userId().toString()))
+            .andExpect(jsonPath("$.email").value(bob.email()));
 
         MvcResult aliceMe = mockMvc.perform(get("/api/v1/auth/me").cookie(alice.cookie()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.id").value(alice.userId().toString()))
-                .andExpect(jsonPath("$.user.email").value(alice.email()))
-                .andReturn();
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.user.id").value(alice.userId().toString()))
+            .andExpect(jsonPath("$.user.email").value(alice.email()))
+            .andReturn();
         assertThat(aliceMe.getResponse().getContentAsString()).doesNotContain(bob.email());
 
         mockMvc.perform(get("/api/v1/auth/me").cookie(bob.cookie()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.id").value(bob.userId().toString()))
-                .andExpect(jsonPath("$.user.email").value(bob.email()));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.user.id").value(bob.userId().toString()))
+            .andExpect(jsonPath("$.user.email").value(bob.email()));
     }
 
     @Test
@@ -110,52 +112,52 @@ class TwoUserIsolationIntegrationTest extends PostgresIntegrationTest {
         String bobCsrf = csrfTokenFor(bob);
 
         mockMvc.perform(post("/api/v1/test/protected/echo")
-                        .cookie(alice.cookie())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":\"hello\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"))
-                .andExpect(jsonPath("$.error.retryable").value(false))
-                .andExpect(header().exists(RequestIdFilter.HEADER_NAME));
+                .cookie(alice.cookie())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"hello\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"))
+            .andExpect(jsonPath("$.error.retryable").value(false))
+            .andExpect(header().exists(RequestIdFilter.HEADER_NAME));
 
         mockMvc.perform(post("/api/v1/test/protected/echo")
-                        .cookie(alice.cookie())
-                        .header(AuthController.CSRF_HEADER_NAME, "wrong-token")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":\"hello\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
+                .cookie(alice.cookie())
+                .header(AuthController.CSRF_HEADER_NAME, "wrong-token")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"hello\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
 
         // 另一用户的 CSRF 令牌不能与当前会话组合使用。
         mockMvc.perform(post("/api/v1/test/protected/echo")
-                        .cookie(alice.cookie())
-                        .header(AuthController.CSRF_HEADER_NAME, bobCsrf)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":\"hello\"}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
+                .cookie(alice.cookie())
+                .header(AuthController.CSRF_HEADER_NAME, bobCsrf)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"hello\"}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
 
         MvcResult aliceResult = mockMvc.perform(post("/api/v1/test/protected/echo")
-                        .cookie(alice.cookie())
-                        .header(AuthController.CSRF_HEADER_NAME, aliceCsrf)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":\"hello\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(alice.userId().toString()))
-                .andExpect(jsonPath("$.value").value("hello"))
-                .andReturn();
+                .cookie(alice.cookie())
+                .header(AuthController.CSRF_HEADER_NAME, aliceCsrf)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"hello\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(alice.userId().toString()))
+            .andExpect(jsonPath("$.value").value("hello"))
+            .andReturn();
         assertThat(aliceResult.getResponse().getContentAsString())
-                .doesNotContain(alice.rawToken())
-                .doesNotContain(aliceCsrf);
+            .doesNotContain(alice.rawToken())
+            .doesNotContain(aliceCsrf);
 
         mockMvc.perform(post("/api/v1/test/protected/echo")
-                        .cookie(bob.cookie())
-                        .header(AuthController.CSRF_HEADER_NAME, bobCsrf)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"value\":\"world\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.userId").value(bob.userId().toString()))
-                .andExpect(jsonPath("$.value").value("world"));
+                .cookie(bob.cookie())
+                .header(AuthController.CSRF_HEADER_NAME, bobCsrf)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"value\":\"world\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.userId").value(bob.userId().toString()))
+            .andExpect(jsonPath("$.value").value("world"));
     }
 
     @Test
@@ -165,40 +167,40 @@ class TwoUserIsolationIntegrationTest extends PostgresIntegrationTest {
         String aliceCsrf = csrfTokenFor(alice);
 
         mockMvc.perform(post("/api/v1/auth/logout").cookie(alice.cookie()))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
 
         mockMvc.perform(get("/api/v1/auth/me").cookie(alice.cookie()))
-                .andExpect(status().isOk());
+            .andExpect(status().isOk());
 
         mockMvc.perform(post("/api/v1/auth/logout")
-                        .cookie(alice.cookie())
-                        .header(AuthController.CSRF_HEADER_NAME, aliceCsrf))
-                .andExpect(status().isNoContent());
+                .cookie(alice.cookie())
+                .header(AuthController.CSRF_HEADER_NAME, aliceCsrf))
+            .andExpect(status().isNoContent());
 
         mockMvc.perform(get("/api/v1/auth/me").cookie(alice.cookie()))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
 
         mockMvc.perform(get("/api/v1/auth/me").cookie(bob.cookie()))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.user.id").value(bob.userId().toString()));
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.user.id").value(bob.userId().toString()));
     }
 
     @Test
     void publicMagicLinkEndpointDoesNotRequireCsrfOrSession() throws Exception {
         mockMvc.perform(post("/api/v1/auth/magic-link")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"unlisted@example.com\"}"))
-                .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.message")
-                        .value("If the address is allowed, a sign-in link has been sent."));
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"unlisted@example.com\"}"))
+            .andExpect(status().isAccepted())
+            .andExpect(jsonPath("$.message")
+                .value("If the address is allowed, a sign-in link has been sent."));
     }
 
     private String csrfTokenFor(UserSession user) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/auth/me").cookie(user.cookie()))
-                .andExpect(status().isOk())
-                .andReturn();
+            .andExpect(status().isOk())
+            .andReturn();
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         String token = body.path("csrfToken").asText();
         assertThat(token).isNotBlank();
@@ -209,21 +211,21 @@ class TwoUserIsolationIntegrationTest extends PostgresIntegrationTest {
         String email = prefix + "-" + UUID.randomUUID() + "@example.com";
         UUID userId = UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO app.app_user (id, email_normalized, status, created_at, updated_at) "
-                        + "VALUES (?, ?, 'ACTIVE', now(), now())",
-                userId,
-                email);
+            "INSERT INTO app.app_user (id, email_normalized, status, created_at, updated_at) "
+                + "VALUES (?, ?, 'ACTIVE', now(), now())",
+            userId,
+            email);
         String rawToken = "session-" + UUID.randomUUID();
         jdbcTemplate.update(
-                "INSERT INTO app.user_session "
-                        + "(id, user_id, session_hash, created_at, expires_at, last_seen_at, revoked_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, NULL)",
-                UUID.randomUUID(),
-                userId,
-                sha256(rawToken),
-                Timestamp.from(Instant.now()),
-                Timestamp.from(Instant.now().plusSeconds(86_400)),
-                Timestamp.from(Instant.now()));
+            "INSERT INTO app.user_session "
+                + "(id, user_id, session_hash, created_at, expires_at, last_seen_at, revoked_at) "
+                + "VALUES (?, ?, ?, ?, ?, ?, NULL)",
+            UUID.randomUUID(),
+            userId,
+            sha256(rawToken),
+            Timestamp.from(Instant.now()),
+            Timestamp.from(Instant.now().plusSeconds(86_400)),
+            Timestamp.from(Instant.now()));
         return new UserSession(userId, email, new Cookie(AuthController.SESSION_COOKIE_NAME, rawToken), rawToken);
     }
 
@@ -248,16 +250,16 @@ class TwoUserIsolationIntegrationTest extends PostgresIntegrationTest {
         @GetMapping("/whoami")
         Map<String, Object> whoami(AuthenticatedSession session) {
             return Map.of(
-                    "userId", session.user().id().toString(),
-                    "email", session.user().emailNormalized());
+                "userId", session.user().id().toString(),
+                "email", session.user().emailNormalized());
         }
 
         @PostMapping("/echo")
         Map<String, Object> echo(
-                @RequestBody Map<String, String> body, AuthenticatedSession session) {
+            @RequestBody Map<String, String> body, AuthenticatedSession session) {
             return Map.of(
-                    "userId", session.user().id().toString(),
-                    "value", body.getOrDefault("value", ""));
+                "userId", session.user().id().toString(),
+                "value", body.getOrDefault("value", ""));
         }
     }
 }

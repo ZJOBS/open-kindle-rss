@@ -2,9 +2,11 @@ package com.openkindlerss.catalog.adapter.fetch;
 
 import com.openkindlerss.catalog.application.HostResolver;
 import com.openkindlerss.catalog.application.PublicAddressPolicy;
+
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
+
 import org.apache.hc.client5.http.DnsResolver;
 
 /**

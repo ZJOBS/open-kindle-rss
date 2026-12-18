@@ -13,8 +13,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+
 import java.time.Instant;
 import java.util.Map;
+
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,14 +50,14 @@ class GlobalApiExceptionHandlerTest {
     @Test
     void validationFailureUsesEnvelopeAndMatchingRequestId() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/test/validate")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
-                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
-                .andExpect(jsonPath("$.error.message").value("Request validation failed"))
-                .andExpect(jsonPath("$.error.retryable").value(false))
-                .andReturn();
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+            .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"))
+            .andExpect(jsonPath("$.error.message").value("Request validation failed"))
+            .andExpect(jsonPath("$.error.retryable").value(false))
+            .andReturn();
 
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         String requestId = body.path("error").path("requestId").asText();
@@ -65,92 +67,92 @@ class GlobalApiExceptionHandlerTest {
     @Test
     void apiExceptionUsesDeclaredStatusAndRetryability() throws Exception {
         mockMvc.perform(get("/api/v1/test/conflict"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("CONFLICT"))
-                .andExpect(jsonPath("$.error.message").value("Resource already exists"))
-                .andExpect(jsonPath("$.error.retryable").value(false));
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.error.code").value("CONFLICT"))
+            .andExpect(jsonPath("$.error.message").value("Resource already exists"))
+            .andExpect(jsonPath("$.error.retryable").value(false));
 
         mockMvc.perform(get("/api/v1/test/rate-limited"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
-                .andExpect(jsonPath("$.error.retryable").value(true));
+            .andExpect(status().isTooManyRequests())
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.retryable").value(true));
     }
 
     @Test
     void rateLimitedApiExceptionCanSetRetryAfterHeader() throws Exception {
         mockMvc.perform(get("/api/v1/test/rate-limited-retry-after"))
-                .andExpect(status().isTooManyRequests())
-                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
-                .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
-                .andExpect(jsonPath("$.error.retryable").value(true));
+            .andExpect(status().isTooManyRequests())
+            .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+            .andExpect(jsonPath("$.error.code").value("RATE_LIMITED"))
+            .andExpect(jsonPath("$.error.retryable").value(true));
     }
 
     @Test
     void malformedJsonDoesNotExposeParserDetails() throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/test/validate")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"))
-                .andExpect(jsonPath("$.error.message").value("Request is malformed"))
-                .andReturn();
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"name\":"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error.code").value("INVALID_REQUEST"))
+            .andExpect(jsonPath("$.error.message").value("Request is malformed"))
+            .andReturn();
 
         assertThat(result.getResponse().getContentAsString())
-                .doesNotContain("JsonParseException", "Unexpected end-of-input", "at [Source");
+            .doesNotContain("JsonParseException", "Unexpected end-of-input", "at [Source");
     }
 
     @Test
     void unexpectedExceptionReturnsGenericServerErrorWithoutInternalDetail() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/test/boom"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"))
-                .andExpect(jsonPath("$.error.message").value("An unexpected error occurred"))
-                .andExpect(jsonPath("$.error.retryable").value(false))
-                .andReturn();
+            .andExpect(status().isInternalServerError())
+            .andExpect(jsonPath("$.error.code").value("INTERNAL_ERROR"))
+            .andExpect(jsonPath("$.error.message").value("An unexpected error occurred"))
+            .andExpect(jsonPath("$.error.retryable").value(false))
+            .andReturn();
 
         assertThat(result.getResponse().getContentAsString())
-                .doesNotContain("secret internal detail", "IllegalStateException", "java.lang");
+            .doesNotContain("secret internal detail", "IllegalStateException", "java.lang");
     }
 
     @Test
     void unknownPathReturnsNotFoundEnvelope() throws Exception {
         mockMvc.perform(get("/api/v1/test/missing"))
-                .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
-                .andExpect(jsonPath("$.error.requestId").isNotEmpty());
+            .andExpect(status().isNotFound())
+            .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+            .andExpect(jsonPath("$.error.requestId").isNotEmpty());
     }
 
     @Test
     void unsupportedContentTypeReturnsEnvelope() throws Exception {
         mockMvc.perform(post("/api/v1/test/validate")
-                        .contentType(MediaType.TEXT_PLAIN)
-                        .content("{\"name\":\"ok\"}"))
-                .andExpect(status().isUnsupportedMediaType())
-                .andExpect(jsonPath("$.error.code").value("UNSUPPORTED_MEDIA_TYPE"));
+                .contentType(MediaType.TEXT_PLAIN)
+                .content("{\"name\":\"ok\"}"))
+            .andExpect(status().isUnsupportedMediaType())
+            .andExpect(jsonPath("$.error.code").value("UNSUPPORTED_MEDIA_TYPE"));
     }
 
     @Test
     void unsupportedMethodReturnsEnvelope() throws Exception {
         mockMvc.perform(delete("/api/v1/test/ok"))
-                .andExpect(status().isMethodNotAllowed())
-                .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
+            .andExpect(status().isMethodNotAllowed())
+            .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
     }
 
     @Test
     void responsesCarrySecurityHeadersAndApiResponsesAreNotCached() throws Exception {
         mockMvc.perform(get("/api/v1/test/ok"))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Referrer-Policy", "no-referrer"))
-                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
-                .andExpect(header().string("X-Frame-Options", "DENY"))
-                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
+            .andExpect(status().isOk())
+            .andExpect(header().string("Referrer-Policy", "no-referrer"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("X-Frame-Options", "DENY"))
+            .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
     }
 
     @Test
     void requestIdIsExposedInHeaderAndMdcThenCleared() throws Exception {
         MvcResult result = mockMvc.perform(get("/api/v1/test/request-id"))
-                .andExpect(status().isOk())
-                .andReturn();
+            .andExpect(status().isOk())
+            .andReturn();
 
         String requestId = result.getResponse().getHeader(RequestIdFilter.HEADER_NAME);
         assertThat(requestId).isNotBlank();
@@ -191,7 +193,7 @@ class GlobalApiExceptionHandlerTest {
         @GetMapping("/api/v1/test/rate-limited-retry-after")
         void rateLimitedWithRetryAfter() {
             throw new ApiException(
-                    HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests", true, 60L);
+                HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED", "Too many requests", true, 60L);
         }
 
         @GetMapping("/api/v1/test/boom")

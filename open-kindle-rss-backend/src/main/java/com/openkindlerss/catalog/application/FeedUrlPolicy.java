@@ -2,6 +2,7 @@ package com.openkindlerss.catalog.application;
 
 import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.FeedFetchProperties;
+
 import java.net.IDN;
 import java.net.InetAddress;
 import java.net.URI;
@@ -10,6 +11,7 @@ import java.net.UnknownHostException;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 
@@ -18,14 +20,15 @@ import org.springframework.stereotype.Component;
  *
  * <p>语法校验不执行网络请求；{@link #validateForFetch(URI)} 会解析主机并拒绝任何非公网地址。
  * 真正的 HTTP 客户端还会在建立连接时再次通过 {@link HostResolver} 校验，降低 DNS rebinding 风险。
+ * @author zhangjie
  */
 @Component
 public class FeedUrlPolicy {
 
     private static final Set<String> BLOCKED_HOSTS = Set.of(
-            "localhost", "metadata.google.internal", "metadata.google.internal.");
+        "localhost", "metadata.google.internal", "metadata.google.internal.");
     private static final Set<String> BLOCKED_SUFFIXES = Set.of(
-            ".localhost", ".local", ".internal", ".home.arpa");
+        ".localhost", ".local", ".internal", ".home.arpa");
 
     private final FeedFetchProperties properties;
     private final HostResolver hostResolver;
@@ -35,7 +38,9 @@ public class FeedUrlPolicy {
         this.hostResolver = hostResolver;
     }
 
-    /** 校验并规范化用户输入的 URL；不执行 DNS 解析。 */
+    /**
+     * 校验并规范化用户输入的 URL；不执行 DNS 解析。
+     */
     public URI validateInput(String rawUrl) {
         if (rawUrl == null || rawUrl.isBlank()) {
             throw invalidUrl("Feed URL is required.");
@@ -43,14 +48,18 @@ public class FeedUrlPolicy {
         return normalize(rawUrl.strip());
     }
 
-    /** 校验并规范化重定向目标；额外解析 DNS 并拒绝非公网地址。 */
+    /**
+     * 校验并规范化重定向目标；额外解析 DNS 并拒绝非公网地址。
+     */
     public URI validateForFetch(URI uri) {
         URI normalized = normalize(uri.toString());
         ensurePublicHost(normalized);
         return normalized;
     }
 
-    /** 解析并校验主机名；任何解析结果落在非公网范围都会拒绝整个 URL。 */
+    /**
+     * 解析并校验主机名；任何解析结果落在非公网范围都会拒绝整个 URL。
+     */
     public void ensurePublicHost(URI uri) {
         String host = dnsHost(uri);
         List<InetAddress> addresses;
@@ -58,25 +67,25 @@ public class FeedUrlPolicy {
             addresses = hostResolver.resolve(host);
         } catch (UnknownHostException exception) {
             throw new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_DNS_FAILED",
-                    "Feed host could not be resolved.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_DNS_FAILED",
+                "Feed host could not be resolved.",
+                false);
         }
         if (addresses == null || addresses.isEmpty()) {
             throw new ApiException(
-                    HttpStatus.BAD_GATEWAY,
-                    "FEED_DNS_FAILED",
-                    "Feed host could not be resolved.",
-                    false);
+                HttpStatus.BAD_GATEWAY,
+                "FEED_DNS_FAILED",
+                "Feed host could not be resolved.",
+                false);
         }
         for (InetAddress address : addresses) {
             if (!PublicAddressPolicy.isPublic(address)) {
                 throw new ApiException(
-                        HttpStatus.BAD_REQUEST,
-                        "FEED_URL_BLOCKED",
-                        "Feed URL points to a non-public network address.",
-                        false);
+                    HttpStatus.BAD_REQUEST,
+                    "FEED_URL_BLOCKED",
+                    "Feed URL points to a non-public network address.",
+                    false);
             }
         }
     }
@@ -102,8 +111,8 @@ public class FeedUrlPolicy {
             throw invalidUrl("Feed URL must be absolute.");
         }
         String scheme = parsed.getScheme() == null
-                ? ""
-                : parsed.getScheme().toLowerCase(Locale.ROOT);
+            ? ""
+            : parsed.getScheme().toLowerCase(Locale.ROOT);
         if (!"http".equals(scheme) && !"https".equals(scheme)) {
             throw invalidUrl("Only HTTP and HTTPS feed URLs are supported.");
         }
@@ -135,12 +144,12 @@ public class FeedUrlPolicy {
         }
         String lowerHost = host.toLowerCase(Locale.ROOT);
         if (BLOCKED_HOSTS.contains(lowerHost)
-                || BLOCKED_SUFFIXES.stream().anyMatch(lowerHost::endsWith)) {
+            || BLOCKED_SUFFIXES.stream().anyMatch(lowerHost::endsWith)) {
             throw new ApiException(
-                    HttpStatus.BAD_REQUEST,
-                    "FEED_URL_BLOCKED",
-                    "Feed URL points to a non-public network address.",
-                    false);
+                HttpStatus.BAD_REQUEST,
+                "FEED_URL_BLOCKED",
+                "Feed URL points to a non-public network address.",
+                false);
         }
 
         int port = authority.port();
@@ -157,11 +166,11 @@ public class FeedUrlPolicy {
         }
         String rawQuery = parsed.getRawQuery();
         String normalized = scheme
-                + "://"
-                + host
-                + (port == -1 ? "" : ":" + port)
-                + rawPath
-                + (rawQuery == null ? "" : "?" + rawQuery);
+            + "://"
+            + host
+            + (port == -1 ? "" : ":" + port)
+            + rawPath
+            + (rawQuery == null ? "" : "?" + rawQuery);
         try {
             URI result = new URI(normalized).normalize();
             if (result.getHost() == null) {

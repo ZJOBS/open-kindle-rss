@@ -4,6 +4,7 @@ import java.net.URI;
 
 /**
  * 受限 HTTP 抓取端口。生产实现必须在连接时校验目标地址并限制重定向、超时和响应体大小。
+ * @author zhangjie
  */
 public interface FeedFetcher {
 

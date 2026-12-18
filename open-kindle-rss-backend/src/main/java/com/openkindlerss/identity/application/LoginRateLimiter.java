@@ -3,12 +3,14 @@ package com.openkindlerss.identity.application;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.openkindlerss.config.RateLimitProperties;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,6 +18,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>缓存键只保存来源 IP/邮箱的 SHA-256 哈希，不保留原始值；计数只存在于当前进程，
  * 重启后清空。适用于单实例个人部署，本项目候选实现。
+ *
+ * @author zhangjie
  */
 @Component
 public class LoginRateLimiter {
@@ -37,16 +41,16 @@ public class LoginRateLimiter {
         this.window = requireValidWindow(login.getWindow());
         this.clock = clock;
         this.counters = CacheBuilder.newBuilder()
-                .expireAfterWrite(window.toMillis(), TimeUnit.MILLISECONDS)
-                .maximumSize(MAX_TRACKED_KEYS)
-                .build();
+            .expireAfterWrite(window.toMillis(), TimeUnit.MILLISECONDS)
+            .maximumSize(MAX_TRACKED_KEYS)
+            .build();
     }
 
     /**
      * 记录一次登录请求并判断是否超过任一限制。
      *
      * @param remoteAddress 请求来源地址；为空时归入同一空来源键
-     * @param email 原始或规范化邮箱；为空时归入同一空邮箱键
+     * @param email         原始或规范化邮箱；为空时归入同一空邮箱键
      * @return 允许结果，或拒绝时建议的 Retry-After 秒数
      */
     public Decision check(String remoteAddress, String email) {
@@ -59,8 +63,8 @@ public class LoginRateLimiter {
         retryAfterSeconds = Math.max(retryAfterSeconds, record(ipKey, perIpLimit, now));
         retryAfterSeconds = Math.max(retryAfterSeconds, record(emailKey, perEmailLimit, now));
         return retryAfterSeconds == 0
-                ? new Decision(true, 0)
-                : new Decision(false, retryAfterSeconds);
+            ? new Decision(true, 0)
+            : new Decision(false, retryAfterSeconds);
     }
 
     private long record(String key, int limit, Instant now) {
@@ -95,8 +99,8 @@ public class LoginRateLimiter {
 
     private static String hash(String value) {
         return Base64.getUrlEncoder()
-                .withoutPadding()
-                .encodeToString(OpaqueTokens.sha256(value));
+            .withoutPadding()
+            .encodeToString(OpaqueTokens.sha256(value));
     }
 
     private static int requirePositive(int value, String name) {
@@ -108,10 +112,10 @@ public class LoginRateLimiter {
 
     private static Duration requireValidWindow(Duration value) {
         if (value == null
-                || value.compareTo(Duration.ofSeconds(1)) < 0
-                || value.compareTo(Duration.ofDays(1)) > 0) {
+            || value.compareTo(Duration.ofSeconds(1)) < 0
+            || value.compareTo(Duration.ofDays(1)) > 0) {
             throw new IllegalStateException(
-                    "RATE_LIMIT_LOGIN_WINDOW must be between 1s and 24h");
+                "RATE_LIMIT_LOGIN_WINDOW must be between 1s and 24h");
         }
         return value;
     }

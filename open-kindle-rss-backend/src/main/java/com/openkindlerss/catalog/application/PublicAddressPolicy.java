@@ -9,20 +9,24 @@ import java.net.InetAddress;
  *
  * <p>策略采用默认拒绝：loopback、私网、链路本地、CGNAT、组播、保留/文档网段和
  * 云元数据地址全部视为不可访问。IPv4-mapped IPv6 会按其内嵌 IPv4 地址重新判断。
+ *
+ * @author zhangjie
  */
 public final class PublicAddressPolicy {
 
     private PublicAddressPolicy() {
     }
 
-    /** 地址是否可被 Feed 抓取访问。 */
+    /**
+     * 地址是否可被 Feed 抓取访问。
+     */
     public static boolean isPublic(InetAddress address) {
         if (address == null
-                || address.isAnyLocalAddress()
-                || address.isLoopbackAddress()
-                || address.isLinkLocalAddress()
-                || address.isSiteLocalAddress()
-                || address.isMulticastAddress()) {
+            || address.isAnyLocalAddress()
+            || address.isLoopbackAddress()
+            || address.isLinkLocalAddress()
+            || address.isSiteLocalAddress()
+            || address.isMulticastAddress()) {
             return false;
         }
         byte[] bytes = address.getAddress();
@@ -81,14 +85,14 @@ public final class PublicAddressPolicy {
 
     private static boolean isPublicIpv6(byte[] bytes) {
         if (isAllZero(bytes, 0, 10)
-                && (bytes[10] & 0xff) == 0xff
-                && (bytes[11] & 0xff) == 0xff) {
+            && (bytes[10] & 0xff) == 0xff
+            && (bytes[11] & 0xff) == 0xff) {
             // IPv4-mapped IPv6：::ffff:a.b.c.d。
-            return isPublicIpv4(new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]});
+            return isPublicIpv4(new byte[]{bytes[12], bytes[13], bytes[14], bytes[15]});
         }
         if (isAllZero(bytes, 0, 12)) {
             // IPv4-compatible IPv6（已废弃）和 ::、::1。
-            return isPublicIpv4(new byte[] {bytes[12], bytes[13], bytes[14], bytes[15]});
+            return isPublicIpv4(new byte[]{bytes[12], bytes[13], bytes[14], bytes[15]});
         }
         int first = bytes[0] & 0xff;
         int second = bytes[1] & 0xff;
@@ -105,12 +109,12 @@ public final class PublicAddressPolicy {
             return false;
         }
         if (first == 0x20 && second == 0x01
-                && (bytes[2] & 0xff) == 0x0d && (bytes[3] & 0xff) == 0xb8) {
+            && (bytes[2] & 0xff) == 0x0d && (bytes[3] & 0xff) == 0xb8) {
             // 2001:db8::/32 文档网段。
             return false;
         }
         if (first == 0x20 && second == 0x01
-                && (bytes[2] & 0xff) == 0x00 && (bytes[3] & 0xff) == 0x00) {
+            && (bytes[2] & 0xff) == 0x00 && (bytes[3] & 0xff) == 0x00) {
             // 2001::/32 Teredo，可能内嵌私有地址。
             return false;
         }
@@ -119,14 +123,14 @@ public final class PublicAddressPolicy {
             return false;
         }
         if (first == 0x00 && second == 0x64
-                && (bytes[2] & 0xff) == 0xff && (bytes[3] & 0xff) == 0x9b) {
+            && (bytes[2] & 0xff) == 0xff && (bytes[3] & 0xff) == 0x9b) {
             // 64:ff9b::/96 NAT64，可能映射到私网。
             return false;
         }
         if (first == 0x3f
-                && second == 0xff
-                && (bytes[2] & 0xff) == 0xff
-                && (bytes[3] & 0xf0) == 0xf0) {
+            && second == 0xff
+            && (bytes[2] & 0xff) == 0xff
+            && (bytes[3] & 0xf0) == 0xf0) {
             // 3fff::/20 文档网段。
             return false;
         }

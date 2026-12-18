@@ -10,6 +10,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 
 /**
  * 把 {@link AuthInterceptor} 认证出的当前会话注入控制器方法参数。
+ *
+ * @author zhangjie
  */
 public class CurrentSessionArgumentResolver implements HandlerMethodArgumentResolver {
 
@@ -20,12 +22,12 @@ public class CurrentSessionArgumentResolver implements HandlerMethodArgumentReso
 
     @Override
     public Object resolveArgument(
-            MethodParameter parameter,
-            ModelAndViewContainer mavContainer,
-            NativeWebRequest webRequest,
-            WebDataBinderFactory binderFactory) {
+        MethodParameter parameter,
+        ModelAndViewContainer mavContainer,
+        NativeWebRequest webRequest,
+        WebDataBinderFactory binderFactory) {
         Object session = webRequest.getAttribute(
-                AuthInterceptor.CURRENT_SESSION_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
+            AuthInterceptor.CURRENT_SESSION_ATTRIBUTE, RequestAttributes.SCOPE_REQUEST);
         if (session instanceof AuthenticatedSession authenticatedSession) {
             return authenticatedSession;
         }

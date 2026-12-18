@@ -8,6 +8,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.env.EnvironmentPostProcessor;
 import org.springframework.core.Ordered;
@@ -17,6 +18,8 @@ import org.springframework.core.env.MapPropertySource;
 /**
  * 在应用上下文启动前，从白名单环境变量 {@code <NAME>_FILE} 读取 secret 文件。
  * 错误信息只包含变量名；secret 内容绝不写入日志。
+ *
+ * @author zhangjie
  */
 public class SecretFileEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
 
@@ -33,7 +36,7 @@ public class SecretFileEnvironmentPostProcessor implements EnvironmentPostProces
             String directValue = environment.getProperty(propertyName);
             if (directValue != null && !directValue.isBlank() && isPlaceholderSecret(directValue)) {
                 throw new IllegalStateException(
-                        propertyName + " must not use the example placeholder value");
+                    propertyName + " must not use the example placeholder value");
             }
 
             String fileVariable = propertyName + "_FILE";
@@ -44,20 +47,20 @@ public class SecretFileEnvironmentPostProcessor implements EnvironmentPostProces
 
             if (directValue != null && !directValue.isBlank()) {
                 throw new IllegalStateException(
-                        "Both " + propertyName + " and " + fileVariable + " are set; configure only one");
+                    "Both " + propertyName + " and " + fileVariable + " are set; configure only one");
             }
 
             String fileSecret = readSecret(fileVariable, filePath);
             if (isPlaceholderSecret(fileSecret)) {
                 throw new IllegalStateException(
-                        "Secret file referenced by " + fileVariable + " contains the example placeholder value");
+                    "Secret file referenced by " + fileVariable + " contains the example placeholder value");
             }
             secrets.put(propertyName, fileSecret);
         }
 
         if (!secrets.isEmpty()) {
             environment.getPropertySources()
-                    .addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, secrets));
+                .addFirst(new MapPropertySource(PROPERTY_SOURCE_NAME, secrets));
         }
     }
 
@@ -75,11 +78,11 @@ public class SecretFileEnvironmentPostProcessor implements EnvironmentPostProces
             Path path = Path.of(filePath);
             if (!Files.isRegularFile(path)) {
                 throw new IllegalStateException(
-                        "Secret file referenced by " + fileVariable + " is not a readable regular file");
+                    "Secret file referenced by " + fileVariable + " is not a readable regular file");
             }
             if (Files.size(path) > MAX_SECRET_BYTES) {
                 throw new IllegalStateException(
-                        "Secret file referenced by " + fileVariable + " exceeds " + MAX_SECRET_BYTES + " bytes");
+                    "Secret file referenced by " + fileVariable + " exceeds " + MAX_SECRET_BYTES + " bytes");
             }
 
             String value = stripTrailingLineBreaks(Files.readString(path, StandardCharsets.UTF_8));

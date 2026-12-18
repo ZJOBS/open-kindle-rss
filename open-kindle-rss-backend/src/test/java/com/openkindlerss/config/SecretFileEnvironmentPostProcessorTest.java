@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.mock.env.MockEnvironment;
@@ -28,7 +29,7 @@ class SecretFileEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty("SPRING_DATASOURCE_PASSWORD")).isEqualTo("  p@ss word  ");
         assertThat(environment.getPropertySources().contains(SecretFileEnvironmentPostProcessor.PROPERTY_SOURCE_NAME))
-                .isTrue();
+            .isTrue();
     }
 
     @Test
@@ -39,7 +40,7 @@ class SecretFileEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty("SPRING_DATASOURCE_PASSWORD")).isNull();
         assertThat(environment.getPropertySources().contains(SecretFileEnvironmentPostProcessor.PROPERTY_SOURCE_NAME))
-                .isFalse();
+            .isFalse();
     }
 
     @Test
@@ -51,7 +52,7 @@ class SecretFileEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty("SPRING_DATASOURCE_PASSWORD")).isEqualTo("direct-secret-value");
         assertThat(environment.getPropertySources().contains(SecretFileEnvironmentPostProcessor.PROPERTY_SOURCE_NAME))
-                .isFalse();
+            .isFalse();
     }
 
     @Test
@@ -60,9 +61,9 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD", " CHANGE-ME ");
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SPRING_DATASOURCE_PASSWORD")
-                .hasMessageNotContaining("CHANGE-ME");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SPRING_DATASOURCE_PASSWORD")
+            .hasMessageNotContaining("CHANGE-ME");
     }
 
     @Test
@@ -73,9 +74,9 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD_FILE", secretFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE")
-                .hasMessageNotContaining("change-me");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE")
+            .hasMessageNotContaining("change-me");
     }
 
     @Test
@@ -87,11 +88,11 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD_FILE", secretFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SPRING_DATASOURCE_PASSWORD")
-                .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE")
-                .hasMessageNotContaining("direct-secret-value")
-                .hasMessageNotContaining("file-secret-value");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SPRING_DATASOURCE_PASSWORD")
+            .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE")
+            .hasMessageNotContaining("direct-secret-value")
+            .hasMessageNotContaining("file-secret-value");
     }
 
     @Test
@@ -101,8 +102,8 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD_FILE", missingFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SPRING_DATASOURCE_PASSWORD_FILE");
     }
 
     @Test
@@ -113,8 +114,8 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD_FILE", secretFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("empty");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("empty");
     }
 
     @Test
@@ -125,8 +126,8 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SPRING_DATASOURCE_PASSWORD_FILE", secretFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("exceeds");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("exceeds");
     }
 
     @Test
@@ -138,7 +139,7 @@ class SecretFileEnvironmentPostProcessorTest {
 
         assertThat(environment.getProperty("APP_UNSUPPORTED_SECRET")).isNull();
         assertThat(environment.getPropertySources().contains(SecretFileEnvironmentPostProcessor.PROPERTY_SOURCE_NAME))
-                .isFalse();
+            .isFalse();
     }
 
     @Test
@@ -162,10 +163,10 @@ class SecretFileEnvironmentPostProcessorTest {
         environment.setProperty("SMTP_PASSWORD_FILE", secretFile.toString());
 
         assertThatThrownBy(() -> processor.postProcessEnvironment(environment, null))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("SMTP_PASSWORD")
-                .hasMessageContaining("SMTP_PASSWORD_FILE")
-                .hasMessageNotContaining("direct-secret-value")
-                .hasMessageNotContaining("file-secret-value");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("SMTP_PASSWORD")
+            .hasMessageContaining("SMTP_PASSWORD_FILE")
+            .hasMessageNotContaining("direct-secret-value")
+            .hasMessageNotContaining("file-secret-value");
     }
 }

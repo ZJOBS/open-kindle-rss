@@ -8,6 +8,7 @@ import com.openkindlerss.catalog.application.FeedSourceMetadata;
 import com.openkindlerss.catalog.application.FeedSourceStore;
 import com.openkindlerss.catalog.domain.FeedSourceStatus;
 import com.openkindlerss.catalog.domain.PollStatus;
+
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
@@ -19,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
@@ -28,6 +30,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>写入使用 JPA 映射实体；目录查询使用只读 SQL 左连接当前用户的订阅关系，
  * 以便一次查询返回展示字段和已订阅标记，避免 N+1。
+ *
+ * @author zhangjie
  */
 @Component
 public class JpaFeedSourceStore implements FeedSourceStore {
@@ -85,7 +89,7 @@ public class JpaFeedSourceStore implements FeedSourceStore {
         } catch (DataIntegrityViolationException exception) {
             // 并发发现同一 URL 时唯一约束保证只有一行；回读并更新已有记录。
             FeedSourceEntity raced = repository.findByFeedUrl(metadata.feedUrl())
-                    .orElseThrow(() -> exception);
+                .orElseThrow(() -> exception);
             applyMetadata(raced, metadata, now);
             return new UpsertResult(toInfo(repository.saveAndFlush(raced)), false);
         }
@@ -94,22 +98,22 @@ public class JpaFeedSourceStore implements FeedSourceStore {
     @Override
     public CatalogPage search(UUID userId, String query, int limit, CatalogCursor cursor) {
         StringBuilder sql = new StringBuilder(
-                "SELECT fs.id, fs.feed_url, fs.site_url, fs.title, fs.description, fs.language, "
-                        + "fs.status, fs.poll_status, fs.last_polled_at, fs.next_poll_at, "
-                        + "fs.failure_count, fs.last_error_code, fs.created_at, fs.updated_at, "
-                        + "s.id AS subscription_id "
-                        + "FROM app.feed_source fs "
-                        + "LEFT JOIN app.subscription s "
-                        + "ON s.feed_source_id = fs.id AND s.user_id = ? "
-                        + "WHERE fs.status = 'ACTIVE' ");
+            "SELECT fs.id, fs.feed_url, fs.site_url, fs.title, fs.description, fs.language, "
+                + "fs.status, fs.poll_status, fs.last_polled_at, fs.next_poll_at, "
+                + "fs.failure_count, fs.last_error_code, fs.created_at, fs.updated_at, "
+                + "s.id AS subscription_id "
+                + "FROM app.feed_source fs "
+                + "LEFT JOIN app.subscription s "
+                + "ON s.feed_source_id = fs.id AND s.user_id = ? "
+                + "WHERE fs.status = 'ACTIVE' ");
         List<Object> arguments = new ArrayList<>();
         arguments.add(userId);
 
         if (query != null && !query.isBlank()) {
             String pattern = "%" + escapeLike(query) + "%";
             sql.append("AND (fs.title ILIKE ? ESCAPE '\\' "
-                    + "OR fs.site_url ILIKE ? ESCAPE '\\' "
-                    + "OR fs.feed_url ILIKE ? ESCAPE '\\') ");
+                + "OR fs.site_url ILIKE ? ESCAPE '\\' "
+                + "OR fs.feed_url ILIKE ? ESCAPE '\\') ");
             arguments.add(pattern);
             arguments.add(pattern);
             arguments.add(pattern);
@@ -123,14 +127,14 @@ public class JpaFeedSourceStore implements FeedSourceStore {
         arguments.add(limit + 1);
 
         List<CatalogRow> rows = jdbcTemplate.query(
-                sql.toString(),
-                (rs, rowNum) -> mapRow(rs),
-                arguments.toArray());
+            sql.toString(),
+            (rs, rowNum) -> mapRow(rs),
+            arguments.toArray());
         boolean hasMore = rows.size() > limit;
         List<CatalogRow> pageRows = hasMore ? rows.subList(0, limit) : rows;
         List<CatalogItem> items = pageRows.stream()
-                .map(row -> new CatalogItem(row.source(), row.subscriptionId() != null, row.subscriptionId()))
-                .toList();
+            .map(row -> new CatalogItem(row.source(), row.subscriptionId() != null, row.subscriptionId()))
+            .toList();
         String nextCursor = null;
         if (hasMore && !pageRows.isEmpty()) {
             CatalogRow last = pageRows.get(pageRows.size() - 1);
@@ -150,39 +154,39 @@ public class JpaFeedSourceStore implements FeedSourceStore {
 
     private static FeedSourceInfo toInfo(FeedSourceEntity entity) {
         return new FeedSourceInfo(
-                entity.getId(),
-                entity.getFeedUrl(),
-                entity.getSiteUrl(),
-                entity.getTitle(),
-                entity.getDescription(),
-                entity.getLanguage(),
-                entity.getStatus().name(),
-                entity.getPollStatus().name(),
-                entity.getLastPolledAt(),
-                entity.getNextPollAt(),
-                entity.getFailureCount(),
-                entity.getLastErrorCode(),
-                entity.getCreatedAt(),
-                entity.getUpdatedAt());
+            entity.getId(),
+            entity.getFeedUrl(),
+            entity.getSiteUrl(),
+            entity.getTitle(),
+            entity.getDescription(),
+            entity.getLanguage(),
+            entity.getStatus().name(),
+            entity.getPollStatus().name(),
+            entity.getLastPolledAt(),
+            entity.getNextPollAt(),
+            entity.getFailureCount(),
+            entity.getLastErrorCode(),
+            entity.getCreatedAt(),
+            entity.getUpdatedAt());
     }
 
     private static CatalogRow mapRow(ResultSet rs) throws SQLException {
         UUID subscriptionId = rs.getObject("subscription_id", UUID.class);
         FeedSourceInfo source = new FeedSourceInfo(
-                rs.getObject("id", UUID.class),
-                rs.getString("feed_url"),
-                rs.getString("site_url"),
-                rs.getString("title"),
-                rs.getString("description"),
-                rs.getString("language"),
-                rs.getString("status"),
-                rs.getString("poll_status"),
-                instant(rs, "last_polled_at"),
-                instant(rs, "next_poll_at"),
-                rs.getInt("failure_count"),
-                rs.getString("last_error_code"),
-                instant(rs, "created_at"),
-                instant(rs, "updated_at"));
+            rs.getObject("id", UUID.class),
+            rs.getString("feed_url"),
+            rs.getString("site_url"),
+            rs.getString("title"),
+            rs.getString("description"),
+            rs.getString("language"),
+            rs.getString("status"),
+            rs.getString("poll_status"),
+            instant(rs, "last_polled_at"),
+            instant(rs, "next_poll_at"),
+            rs.getInt("failure_count"),
+            rs.getString("last_error_code"),
+            instant(rs, "created_at"),
+            instant(rs, "updated_at"));
         return new CatalogRow(source, subscriptionId);
     }
 
@@ -193,9 +197,9 @@ public class JpaFeedSourceStore implements FeedSourceStore {
 
     private static String escapeLike(String value) {
         return value
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_");
     }
 
     private record CatalogRow(FeedSourceInfo source, UUID subscriptionId) {

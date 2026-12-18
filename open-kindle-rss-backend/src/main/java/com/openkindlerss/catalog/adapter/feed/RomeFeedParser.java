@@ -6,10 +6,12 @@ import com.openkindlerss.catalog.domain.FeedFormat;
 import com.rometools.rome.feed.synd.SyndFeed;
 import com.rometools.rome.io.SyndFeedInput;
 import com.rometools.rome.io.XmlReader;
+
 import java.io.ByteArrayInputStream;
 import java.net.URI;
 import java.util.Locale;
 import java.util.Optional;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -19,6 +21,8 @@ import org.springframework.stereotype.Component;
  *
  * <p>解析前禁用 DOCTYPE，降低 XXE 风险；任何解析异常都视为“不是有效 Feed”，不向上抛出原始
  * XML 内容或解析堆栈，避免在错误响应中泄漏远端内容。
+ *
+ * @author zhangjie
  */
 @Component
 public class RomeFeedParser implements FeedParser {
@@ -41,12 +45,12 @@ public class RomeFeedParser implements FeedParser {
                 feed = input.build(new XmlReader(new ByteArrayInputStream(body), contentType, false));
             }
             return Optional.of(new ParsedFeed(
-                    blankToNull(feed.getTitle()),
-                    blankToNull(feed.getLink()),
-                    blankToNull(feed.getDescription()),
-                    blankToNull(feed.getLanguage()),
-                    formatOf(feed.getFeedType()),
-                    feed.getEntries() == null ? 0 : feed.getEntries().size()));
+                blankToNull(feed.getTitle()),
+                blankToNull(feed.getLink()),
+                blankToNull(feed.getDescription()),
+                blankToNull(feed.getLanguage()),
+                formatOf(feed.getFeedType()),
+                feed.getEntries() == null ? 0 : feed.getEntries().size()));
         } catch (Exception exception) {
             log.debug("Feed parse failed type={}", exception.getClass().getSimpleName());
             return Optional.empty();

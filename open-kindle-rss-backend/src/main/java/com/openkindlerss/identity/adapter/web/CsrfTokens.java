@@ -15,7 +15,9 @@ import javax.crypto.spec.SecretKeySpec;
  */
 final class CsrfTokens {
 
-    /** CSRF 请求头名称，供前端与拦截器使用。 */
+    /**
+     * CSRF 请求头名称，供前端与拦截器使用。
+     */
     static final String HEADER_NAME = "X-CSRF-Token";
 
     private static final String LABEL = "open-kindle-rss:csrf:v1";
@@ -24,7 +26,9 @@ final class CsrfTokens {
     private CsrfTokens() {
     }
 
-    /** 由原始会话令牌派生稳定的 CSRF 令牌。 */
+    /**
+     * 由原始会话令牌派生稳定的 CSRF 令牌。
+     */
     static String derive(String rawSessionToken) {
         if (rawSessionToken == null || rawSessionToken.isBlank()) {
             throw new IllegalArgumentException("rawSessionToken must not be blank");
@@ -39,13 +43,15 @@ final class CsrfTokens {
         }
     }
 
-    /** 常量时间比较派生令牌与请求头中的令牌。 */
+    /**
+     * 常量时间比较派生令牌与请求头中的令牌。
+     */
     static boolean matches(String expected, String provided) {
         if (expected == null || provided == null || provided.isBlank()) {
             return false;
         }
         return MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.UTF_8),
-                provided.getBytes(StandardCharsets.UTF_8));
+            expected.getBytes(StandardCharsets.UTF_8),
+            provided.getBytes(StandardCharsets.UTF_8));
     }
 }

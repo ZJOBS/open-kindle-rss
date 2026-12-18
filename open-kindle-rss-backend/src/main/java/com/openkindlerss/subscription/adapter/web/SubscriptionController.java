@@ -9,8 +9,10 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
 import java.util.List;
 import java.util.UUID;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -27,6 +29,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>所有端点由全局认证拦截器保护；写端点受 CSRF 校验。资源归属始终由会话用户 ID 约束，
  * 不存在或不属于当前用户时统一返回 404。
+ *
+ * @author zhangjie
  */
 @RestController
 @RequestMapping("/api/v1/subscriptions")
@@ -36,7 +40,7 @@ public class SubscriptionController {
     private final SubscriptionBulkService bulkService;
 
     public SubscriptionController(
-            SubscriptionService subscriptionService, SubscriptionBulkService bulkService) {
+        SubscriptionService subscriptionService, SubscriptionBulkService bulkService) {
         this.subscriptionService = subscriptionService;
         this.bulkService = bulkService;
     }
@@ -44,25 +48,25 @@ public class SubscriptionController {
     @GetMapping
     SubscriptionListResponse list(AuthenticatedSession session) {
         return new SubscriptionListResponse(
-                subscriptionService.list(session.userId()));
+            subscriptionService.list(session.userId()));
     }
 
     @PostMapping
     ResponseEntity<CreateResponse> create(
-            AuthenticatedSession session, @Valid @RequestBody CreateRequest request) {
+        AuthenticatedSession session, @Valid @RequestBody CreateRequest request) {
         SubscriptionService.CreateResult result = subscriptionService.create(
-                session.userId(), request.feedSourceId(), request.displayName());
+            session.userId(), request.feedSourceId(), request.displayName());
         HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
         return ResponseEntity.status(status).body(new CreateResponse(result.subscription(), result.created()));
     }
 
     @PatchMapping("/{id}")
     SubscriptionResponse update(
-            AuthenticatedSession session,
-            @PathVariable UUID id,
-            @Valid @RequestBody UpdateRequest request) {
+        AuthenticatedSession session,
+        @PathVariable UUID id,
+        @Valid @RequestBody UpdateRequest request) {
         return new SubscriptionResponse(subscriptionService.update(
-                session.userId(), id, request.enabled(), request.displayName()));
+            session.userId(), id, request.enabled(), request.displayName()));
     }
 
     @DeleteMapping("/{id}")
@@ -74,13 +78,13 @@ public class SubscriptionController {
     @PostMapping("/bulk")
     BulkResponse bulk(AuthenticatedSession session, @Valid @RequestBody BulkRequest request) {
         List<SubscriptionBulkService.BulkOperation> operations = request.operations().stream()
-                .map(operation -> new SubscriptionBulkService.BulkOperation(
-                        operation.type(),
-                        operation.feedSourceId(),
-                        operation.subscriptionId(),
-                        operation.enabled(),
-                        operation.displayName()))
-                .toList();
+            .map(operation -> new SubscriptionBulkService.BulkOperation(
+                operation.type(),
+                operation.feedSourceId(),
+                operation.subscriptionId(),
+                operation.enabled(),
+                operation.displayName()))
+            .toList();
         return new BulkResponse(bulkService.execute(session.userId(), operations));
     }
 
@@ -97,15 +101,15 @@ public class SubscriptionController {
     }
 
     public record BulkRequest(
-            @NotEmpty @Size(max = 500) List<@Valid BulkOperationRequest> operations) {
+        @NotEmpty @Size(max = 500) List<@Valid BulkOperationRequest> operations) {
     }
 
     public record BulkOperationRequest(
-            String type,
-            UUID feedSourceId,
-            UUID subscriptionId,
-            Boolean enabled,
-            @Size(max = 200) String displayName) {
+        String type,
+        UUID feedSourceId,
+        UUID subscriptionId,
+        Boolean enabled,
+        @Size(max = 200) String displayName) {
     }
 
     public record SubscriptionListResponse(List<SubscriptionView> items) {

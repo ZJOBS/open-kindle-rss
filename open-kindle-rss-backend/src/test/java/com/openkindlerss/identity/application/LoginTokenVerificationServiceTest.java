@@ -7,6 +7,7 @@ import com.openkindlerss.config.AppProperties;
 import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
 import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.identity.domain.UserStatus;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -20,6 +21,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 
 class LoginTokenVerificationServiceTest {
@@ -36,11 +38,11 @@ class LoginTokenVerificationServiceTest {
     @Test
     void validTokenIsConsumedAndCreatesSessionWithHashedToken() {
         tokens.put(RAW_TOKEN, new LoginTokenSnapshot(
-                TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
+            TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
         users.put(new UserAccount(USER_ID, "Alice@example.com", UserStatus.ACTIVE));
 
         LoginTokenVerificationService.VerifiedSession session =
-                service().verify(RAW_TOKEN).orElseThrow();
+            service().verify(RAW_TOKEN).orElseThrow();
 
         assertThat(tokens.consumedIds).containsExactly(TOKEN_ID);
         assertThat(sessions.drafts).hasSize(1);
@@ -59,7 +61,7 @@ class LoginTokenVerificationServiceTest {
     @Test
     void replayedTokenDoesNotCreateAnotherSession() {
         tokens.put(RAW_TOKEN, new LoginTokenSnapshot(
-                TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
+            TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
         users.put(new UserAccount(USER_ID, "Alice@example.com", UserStatus.ACTIVE));
         LoginTokenVerificationService service = service();
         assertThat(service.verify(RAW_TOKEN)).isPresent();
@@ -71,9 +73,9 @@ class LoginTokenVerificationServiceTest {
     @Test
     void expiredConsumedUnknownAndBlankTokensAreRejected() {
         tokens.put("expired", new LoginTokenSnapshot(
-                TOKEN_ID, USER_ID, NOW, null));
+            TOKEN_ID, USER_ID, NOW, null));
         tokens.put("consumed", new LoginTokenSnapshot(
-                UUID.randomUUID(), USER_ID, NOW.plus(Duration.ofMinutes(15)), NOW));
+            UUID.randomUUID(), USER_ID, NOW.plus(Duration.ofMinutes(15)), NOW));
         users.put(new UserAccount(USER_ID, "Alice@example.com", UserStatus.ACTIVE));
         LoginTokenVerificationService service = service();
 
@@ -90,7 +92,7 @@ class LoginTokenVerificationServiceTest {
     @Test
     void disabledUserDoesNotConsumeTokenOrCreateSession() {
         tokens.put(RAW_TOKEN, new LoginTokenSnapshot(
-                TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
+            TOKEN_ID, USER_ID, NOW.plus(Duration.ofMinutes(15)), null));
         users.put(new UserAccount(USER_ID, "Alice@example.com", UserStatus.DISABLED));
 
         assertThat(service().verify(RAW_TOKEN)).isEmpty();
@@ -105,14 +107,14 @@ class LoginTokenVerificationServiceTest {
         properties.setSessionTtl(Duration.ZERO);
 
         assertThatThrownBy(() -> new LoginTokenVerificationService(
-                        tokens, users, sessions, properties, Clock.fixed(NOW, ZoneOffset.UTC)))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("APP_SESSION_TTL");
+            tokens, users, sessions, properties, Clock.fixed(NOW, ZoneOffset.UTC)))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("APP_SESSION_TTL");
     }
 
     private LoginTokenVerificationService service() {
         return new LoginTokenVerificationService(
-                tokens, users, sessions, properties(), Clock.fixed(NOW, ZoneOffset.UTC));
+            tokens, users, sessions, properties(), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static AppProperties properties() {
@@ -172,8 +174,8 @@ class LoginTokenVerificationServiceTest {
         @Override
         public Optional<UserAccount> findByNormalizedEmail(String emailNormalized) {
             return byId.values().stream()
-                    .filter(account -> account.emailNormalized().equals(emailNormalized))
-                    .findFirst();
+                .filter(account -> account.emailNormalized().equals(emailNormalized))
+                .findFirst();
         }
 
         @Override

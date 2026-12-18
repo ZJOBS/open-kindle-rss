@@ -3,12 +3,17 @@ package com.openkindlerss.identity.adapter.persistence;
 import com.openkindlerss.identity.application.UserAccountStore;
 import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.identity.domain.UserStatus;
+
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Component;
 
+/**
+ * @author zhangjie
+ */
 @Component
 public class JpaUserAccountStore implements UserAccountStore {
 
@@ -39,8 +44,8 @@ public class JpaUserAccountStore implements UserAccountStore {
             return toDomain(repository.saveAndFlush(user));
         } catch (DataIntegrityViolationException exception) {
             return repository.findByEmailNormalized(emailNormalized)
-                    .map(JpaUserAccountStore::toDomain)
-                    .orElseThrow(() -> exception);
+                .map(JpaUserAccountStore::toDomain)
+                .orElseThrow(() -> exception);
         }
     }
 

@@ -10,9 +10,11 @@ import com.openkindlerss.identity.application.AuthenticatedSession;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
+
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -25,6 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
  *
  * <p>所有端点均由全局认证拦截器保护；{@code POST /discover} 受 CSRF 校验。
  * 发现端点只写入 FeedSource 目录，不创建当前用户的订阅。
+ *
+ * @author zhangjie
  */
 @RestController
 @RequestMapping("/api/v1/catalog")
@@ -40,13 +44,13 @@ public class CatalogController {
 
     @GetMapping("/feeds")
     CatalogPageResponse list(
-            AuthenticatedSession session,
-            @RequestParam(required = false) String query,
-            @RequestParam(required = false) Integer limit,
-            @RequestParam(required = false) String cursor) {
+        AuthenticatedSession session,
+        @RequestParam(required = false) String query,
+        @RequestParam(required = false) Integer limit,
+        @RequestParam(required = false) String cursor) {
         CatalogPage page = catalogService.list(session.userId(), query, limit, cursor);
         return new CatalogPageResponse(
-                page.items().stream().map(CatalogFeedView::from).toList(), page.nextCursor());
+            page.items().stream().map(CatalogFeedView::from).toList(), page.nextCursor());
     }
 
     @PostMapping("/discover")
@@ -65,65 +69,65 @@ public class CatalogController {
     }
 
     public record CatalogFeedView(
-            UUID id,
-            String feedUrl,
-            String siteUrl,
-            String title,
-            String description,
-            String language,
-            String status,
-            boolean subscribed,
-            UUID subscriptionId,
-            Instant lastPolledAt,
-            Instant nextPollAt,
-            int failureCount,
-            String lastErrorCode,
-            Instant createdAt,
-            Instant updatedAt) {
+        UUID id,
+        String feedUrl,
+        String siteUrl,
+        String title,
+        String description,
+        String language,
+        String status,
+        boolean subscribed,
+        UUID subscriptionId,
+        Instant lastPolledAt,
+        Instant nextPollAt,
+        int failureCount,
+        String lastErrorCode,
+        Instant createdAt,
+        Instant updatedAt) {
 
         static CatalogFeedView from(CatalogItem item) {
             FeedSourceInfo source = item.source();
             return new CatalogFeedView(
-                    source.id(),
-                    source.feedUrl(),
-                    source.siteUrl(),
-                    source.title(),
-                    source.description(),
-                    source.language(),
-                    source.status(),
-                    item.subscribed(),
-                    item.subscriptionId(),
-                    source.lastPolledAt(),
-                    source.nextPollAt(),
-                    source.failureCount(),
-                    source.lastErrorCode(),
-                    source.createdAt(),
-                    source.updatedAt());
+                source.id(),
+                source.feedUrl(),
+                source.siteUrl(),
+                source.title(),
+                source.description(),
+                source.language(),
+                source.status(),
+                item.subscribed(),
+                item.subscriptionId(),
+                source.lastPolledAt(),
+                source.nextPollAt(),
+                source.failureCount(),
+                source.lastErrorCode(),
+                source.createdAt(),
+                source.updatedAt());
         }
     }
 
     public record FeedSourceView(
-            UUID id,
-            String feedUrl,
-            String siteUrl,
-            String title,
-            String description,
-            String language,
-            String status,
-            Instant createdAt,
-            Instant updatedAt) {
+        UUID id,
+        String feedUrl,
+        String siteUrl,
+        String title,
+        String description,
+        String language,
+        String status,
+        Instant createdAt,
+        Instant updatedAt) {
 
         static FeedSourceView from(FeedSourceInfo source) {
             return new FeedSourceView(
-                    source.id(),
-                    source.feedUrl(),
-                    source.siteUrl(),
-                    source.title(),
-                    source.description(),
-                    source.language(),
-                    source.status(),
-                    source.createdAt(),
-                    source.updatedAt());
+                source.id(),
+                source.feedUrl(),
+                source.siteUrl(),
+                source.title(),
+                source.description(),
+                source.language(),
+                source.status(),
+                source.createdAt(),
+                source.updatedAt());
         }
     }
 }

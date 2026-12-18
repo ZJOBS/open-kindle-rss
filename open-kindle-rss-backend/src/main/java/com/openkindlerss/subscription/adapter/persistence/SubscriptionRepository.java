@@ -3,6 +3,7 @@ package com.openkindlerss.subscription.adapter.persistence;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -11,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 订阅 JPA 仓库；所有按 ID 的查询/修改都同时限定用户 ID。
+ *
+ * @author zhangjie
  */
 public interface SubscriptionRepository extends JpaRepository<SubscriptionEntity, UUID> {
 

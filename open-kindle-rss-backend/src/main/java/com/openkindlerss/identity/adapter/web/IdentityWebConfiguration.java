@@ -1,7 +1,9 @@
 package com.openkindlerss.identity.adapter.web;
 
 import com.openkindlerss.identity.application.SessionAuthenticationService;
+
 import java.util.List;
+
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -15,16 +17,22 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  * {@code POST /api/v1/auth/magic-link}、{@code POST /api/v1/auth/verify}
  * 以及幂等的 {@code POST /api/v1/auth/logout}。登出仍受 CSRF 校验保护。
  * 业务模块新增控制器时无需手工调用会话校验。
+ *
+ * @author zhangjie
  */
 @Configuration(proxyBeanMethods = false)
 public class IdentityWebConfiguration implements WebMvcConfigurer {
 
-    /** 不要求已认证会话的公开端点。 */
+    /**
+     * 不要求已认证会话的公开端点。
+     */
     static final String[] PUBLIC_ENDPOINTS = {
         "/api/v1/auth/magic-link", "/api/v1/auth/verify", "/api/v1/auth/logout"
     };
 
-    /** 不要求 CSRF 令牌的公开写端点（尚无会话 Cookie）。 */
+    /**
+     * 不要求 CSRF 令牌的公开写端点（尚无会话 Cookie）。
+     */
     static final String[] CSRF_EXEMPT_ENDPOINTS = {
         "/api/v1/auth/magic-link", "/api/v1/auth/verify"
     };
@@ -33,8 +41,8 @@ public class IdentityWebConfiguration implements WebMvcConfigurer {
     private final ObjectProvider<SessionCookies> sessionCookies;
 
     public IdentityWebConfiguration(
-            ObjectProvider<SessionAuthenticationService> sessions,
-            ObjectProvider<SessionCookies> sessionCookies) {
+        ObjectProvider<SessionAuthenticationService> sessions,
+        ObjectProvider<SessionCookies> sessionCookies) {
         this.sessions = sessions;
         this.sessionCookies = sessionCookies;
     }
@@ -48,13 +56,13 @@ public class IdentityWebConfiguration implements WebMvcConfigurer {
             return;
         }
         registry.addInterceptor(new AuthInterceptor(service, cookies))
-                .addPathPatterns("/api/v1/**")
-                .excludePathPatterns(PUBLIC_ENDPOINTS)
-                .order(0);
+            .addPathPatterns("/api/v1/**")
+            .excludePathPatterns(PUBLIC_ENDPOINTS)
+            .order(0);
         registry.addInterceptor(new CsrfInterceptor(cookies))
-                .addPathPatterns("/api/v1/**")
-                .excludePathPatterns(CSRF_EXEMPT_ENDPOINTS)
-                .order(1);
+            .addPathPatterns("/api/v1/**")
+            .excludePathPatterns(CSRF_EXEMPT_ENDPOINTS)
+            .order(1);
     }
 
     @Override

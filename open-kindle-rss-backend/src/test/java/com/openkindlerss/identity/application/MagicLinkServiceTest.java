@@ -13,6 +13,7 @@ import com.openkindlerss.identity.domain.UserStatus;
 import com.openkindlerss.mail.application.MailDeliveryException;
 import com.openkindlerss.mail.application.MailMessage;
 import com.openkindlerss.mail.application.MailSender;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -53,8 +55,8 @@ class MagicLinkServiceTest {
         assertThat(draft.deliveryStatus()).isEqualTo(LoginTokenDeliveryStatus.PENDING);
         assertThat(draft.requestIpHash()).isEqualTo(OpaqueTokens.sha256("203.0.113.10"));
         assertThat(tokens.statusHistory()).containsExactly(
-                LoginTokenDeliveryStatus.SENDING,
-                LoginTokenDeliveryStatus.ACCEPTED);
+            LoginTokenDeliveryStatus.SENDING,
+            LoginTokenDeliveryStatus.ACCEPTED);
         assertThat(mail.messages).hasSize(1);
 
         MailMessage message = mail.messages.getFirst();
@@ -62,8 +64,8 @@ class MagicLinkServiceTest {
         assertThat(message.to()).isEqualTo("Alice@example.com");
         assertThat(message.subject()).isEqualTo("Sign in to Open Kindle RSS");
         assertThat(message.text())
-                .contains("https://reader.example.test/auth/verify?token=")
-                .contains("can be used once");
+            .contains("https://reader.example.test/auth/verify?token=")
+            .contains("can be used once");
 
         String rawToken = extractToken(message.text());
         assertThat(rawToken).hasSizeGreaterThanOrEqualTo(40);
@@ -116,8 +118,8 @@ class MagicLinkServiceTest {
         service.requestMagicLink("Alice@example.com", "203.0.113.10");
 
         assertThat(tokens.statusHistory()).containsExactly(
-                LoginTokenDeliveryStatus.SENDING,
-                LoginTokenDeliveryStatus.FAILED);
+            LoginTokenDeliveryStatus.SENDING,
+            LoginTokenDeliveryStatus.FAILED);
         assertThat(users.accounts).containsEntry("Alice@example.com", UserStatus.ACTIVE);
     }
 
@@ -129,8 +131,8 @@ class MagicLinkServiceTest {
 
         service.requestMagicLink("Alice@example.com", "203.0.113.10");
         ApiException exception = catchThrowableOfType(
-                () -> service.requestMagicLink("Alice@example.com", "203.0.113.11"),
-                ApiException.class);
+            () -> service.requestMagicLink("Alice@example.com", "203.0.113.11"),
+            ApiException.class);
 
         assertThat(exception.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
         assertThat(exception.getCode()).isEqualTo("RATE_LIMITED");
@@ -144,22 +146,22 @@ class MagicLinkServiceTest {
     void invalidConfigurationFailsWithoutLeakingConfiguredValues() {
         AppProperties invalidAllowlist = properties(List.of("not-an-email"));
         assertThatThrownBy(() -> serviceWith(invalidAllowlist))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("APP_ALLOWED_LOGIN_EMAILS")
-                .hasMessageNotContaining("not-an-email");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("APP_ALLOWED_LOGIN_EMAILS")
+            .hasMessageNotContaining("not-an-email");
 
         AppProperties invalidBaseUrl = properties(List.of("Alice@example.com"));
         invalidBaseUrl.setPublicBaseUrl("https://user:secret@reader.example.test");
         assertThatThrownBy(() -> serviceWith(invalidBaseUrl))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("APP_PUBLIC_BASE_URL")
-                .hasMessageNotContaining("secret");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("APP_PUBLIC_BASE_URL")
+            .hasMessageNotContaining("secret");
 
         AppProperties invalidTtl = properties(List.of("Alice@example.com"));
         invalidTtl.setLoginTokenTtl(Duration.ZERO);
         assertThatThrownBy(() -> serviceWith(invalidTtl))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("APP_LOGIN_TOKEN_TTL");
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("APP_LOGIN_TOKEN_TTL");
     }
 
     private MagicLinkService service() {
@@ -171,15 +173,15 @@ class MagicLinkServiceTest {
     }
 
     private MagicLinkService serviceWith(
-            AppProperties appProperties, RateLimitProperties rateLimitProperties) {
+        AppProperties appProperties, RateLimitProperties rateLimitProperties) {
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new MagicLinkService(
-                users,
-                tokens,
-                mail,
-                new LoginRateLimiter(rateLimitProperties, clock),
-                appProperties,
-                clock);
+            users,
+            tokens,
+            mail,
+            new LoginRateLimiter(rateLimitProperties, clock),
+            appProperties,
+            clock);
     }
 
     private static AppProperties properties(List<String> allowedEmails) {
@@ -221,8 +223,8 @@ class MagicLinkServiceTest {
         @Override
         public Optional<UserAccount> findById(UUID id) {
             return accountsByEmail.values().stream()
-                    .filter(account -> account.id().equals(id))
-                    .findFirst();
+                .filter(account -> account.id().equals(id))
+                .findFirst();
         }
 
         @Override

@@ -2,15 +2,19 @@ package com.openkindlerss.identity.application;
 
 import com.openkindlerss.config.AppProperties;
 import com.openkindlerss.identity.domain.UserAccount;
+
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 校验一次性 magic link，并在同一事务中消费令牌、创建浏览器会话。
+ *
+ * @author zhangjie
  */
 @Service
 public class LoginTokenVerificationService {
@@ -22,11 +26,11 @@ public class LoginTokenVerificationService {
     private final Duration sessionTtl;
 
     public LoginTokenVerificationService(
-            LoginTokenStore loginTokens,
-            UserAccountStore userAccounts,
-            SessionStore sessions,
-            AppProperties properties,
-            Clock clock) {
+        LoginTokenStore loginTokens,
+        UserAccountStore userAccounts,
+        SessionStore sessions,
+        AppProperties properties,
+        Clock clock) {
         this.loginTokens = loginTokens;
         this.userAccounts = userAccounts;
         this.sessions = sessions;
@@ -42,7 +46,7 @@ public class LoginTokenVerificationService {
 
         Instant now = clock.instant();
         Optional<LoginTokenSnapshot> maybeToken =
-                loginTokens.findByTokenHash(OpaqueTokens.sha256(rawToken));
+            loginTokens.findByTokenHash(OpaqueTokens.sha256(rawToken));
         if (maybeToken.isEmpty()) {
             return Optional.empty();
         }
@@ -65,11 +69,11 @@ public class LoginTokenVerificationService {
         String rawSessionToken = OpaqueTokens.generate();
         Instant expiresAt = now.plus(sessionTtl);
         sessions.create(new SessionDraft(
-                user.id(),
-                OpaqueTokens.sha256(rawSessionToken),
-                now,
-                expiresAt,
-                now));
+            user.id(),
+            OpaqueTokens.sha256(rawSessionToken),
+            now,
+            expiresAt,
+            now));
         return Optional.of(new VerifiedSession(rawSessionToken, user, expiresAt));
     }
 

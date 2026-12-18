@@ -13,8 +13,10 @@ import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
 import com.openkindlerss.identity.domain.UserStatus;
 import com.openkindlerss.support.PostgresIntegrationTest;
 import jakarta.persistence.EntityManager;
+
 import java.time.Instant;
 import java.util.UUID;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -66,20 +68,20 @@ class IdentityPersistenceIntegrationTest extends PostgresIntegrationTest {
         AppUser duplicate = newUser("duplicate@example.invalid", UserStatus.INVITED);
 
         assertThatThrownBy(() -> appUserRepository.saveAndFlush(duplicate))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void savesAndFindsLoginTokenByHash() {
         AppUser user = appUserRepository.saveAndFlush(newUser("token@example.invalid", UserStatus.ACTIVE));
-        byte[] tokenHash = new byte[] {1, 2, 3, 4};
+        byte[] tokenHash = new byte[]{1, 2, 3, 4};
 
         LoginToken token = new LoginToken();
         token.setUserId(user.getId());
         token.setTokenHash(tokenHash);
         token.setExpiresAt(EXPIRES_AT);
         token.setCreatedAt(CREATED_AT);
-        token.setRequestIpHash(new byte[] {9, 8, 7});
+        token.setRequestIpHash(new byte[]{9, 8, 7});
         token.setDeliveryStatus(LoginTokenDeliveryStatus.ACCEPTED);
 
         UUID tokenId = loginTokenRepository.saveAndFlush(token).getId();
@@ -95,19 +97,19 @@ class IdentityPersistenceIntegrationTest extends PostgresIntegrationTest {
     @Test
     void rejectsDuplicateLoginTokenHash() {
         AppUser user = appUserRepository.saveAndFlush(newUser("hashes@example.invalid", UserStatus.ACTIVE));
-        byte[] tokenHash = new byte[] {5, 6, 7, 8};
+        byte[] tokenHash = new byte[]{5, 6, 7, 8};
         loginTokenRepository.saveAndFlush(newLoginToken(user.getId(), tokenHash));
 
         LoginToken duplicate = newLoginToken(user.getId(), tokenHash);
 
         assertThatThrownBy(() -> loginTokenRepository.saveAndFlush(duplicate))
-                .isInstanceOf(DataIntegrityViolationException.class);
+            .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
     void savesAndFindsSessionByHash() {
         AppUser user = appUserRepository.saveAndFlush(newUser("session@example.invalid", UserStatus.ACTIVE));
-        byte[] sessionHash = new byte[] {10, 11, 12, 13};
+        byte[] sessionHash = new byte[]{10, 11, 12, 13};
 
         UserSession session = new UserSession();
         session.setUserId(user.getId());
