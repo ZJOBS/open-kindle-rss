@@ -55,4 +55,4 @@ open-kindle-rss-backend/    Spring Boot 3 + Java 25（Maven Wrapper）
 open-kindle-rss-frontend/   Vite + React + TypeScript + Ant Design
 ~~~
 
-当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式，以及阶段 1 的 magic link 请求/校验、会话 Cookie、`/auth/me`、登出、登录请求限流、默认认证拦截、CSRF 同步器令牌、前端登录/验证页与受保护 SPA、两用户隔离测试和 Compose/Dockerfile/nginx 配置基线（SMTP 测试 sink）。代码与配置注释统一为中文，数据库表/列与 identity 实体已有中文备注。构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实际验证证据、阻塞项与后续入口见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。
+当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式，阶段 1 的 magic link 请求/校验、会话 Cookie、`/auth/me`、登出、登录请求限流、默认认证拦截、CSRF 同步器令牌、前端登录/验证页与受保护 SPA、两用户隔离测试和 Compose/Dockerfile/nginx 配置基线（SMTP 测试 sink），以及阶段 2 后端（Feed 来源目录浏览/搜索/游标分页、手动 URL 安全发现与 RSS/Atom /RDF 解析、HTML 替代 Feed 探测、订阅创建/启停/重命名/取消/批量部分成功/最近状态、SSRF 与重定向/DNS/大小/超时限制、用户隔离集成测试）。阶段 2 按用户要求暂未修改前端，真实公网 Feed 抓取、浏览器 E2E 与 Docker/Compose 运行验证仍未执行。代码与配置注释统一为中文，数据库表/列与 identity、catalog、subscription 实体已有中文备注。构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实际验证证据、阻塞项与后续入口见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。

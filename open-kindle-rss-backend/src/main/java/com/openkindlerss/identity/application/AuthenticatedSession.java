@@ -13,6 +13,16 @@ import java.util.UUID;
  */
 public record AuthenticatedSession(UUID sessionId, UserAccount user, Instant expiresAt) {
 
+    /** 当前用户 ID；其他模块通过该方法获取用户标识，避免直接依赖 identity.domain。 */
+    public UUID userId() {
+        return user.id();
+    }
+
+    /** 当前用户规范化邮箱；其他模块通过该方法读取展示身份。 */
+    public String email() {
+        return user.emailNormalized();
+    }
+
     @Override
     public String toString() {
         return "AuthenticatedSession[sessionId=" + sessionId + ", user=" + user + ", expiresAt=" + expiresAt + "]";

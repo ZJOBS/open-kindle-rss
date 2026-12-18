@@ -63,7 +63,17 @@ URL 规范化只移除明确可安全忽略的片段；跟踪参数清理列表�
 
 使用自建 fixture feed 覆盖 RSS、Atom、无 GUID、重复项、无效 XML、缺失日期、HTTP validators 和多种文章 HTML。不要把真实私有站点响应或凭据提交到仓库。站点特定解析器须有可共享的脱敏 fixture，并评估后续维护成本。
 
-## 9. 待验证
+## 9. 阶段 2 已实现范围（手动发现）
+
+- URL 策略 `FeedUrlPolicy`：仅允许绝对 `http`/`https`，拒绝凭据、控制字符/空白、非法端口、超过 `FEED_FETCH_MAX_URL_LENGTH`（默认 2048）；规范化 scheme/主机小写、默认端口移除、空路径补 `/`、路径 normalize，保留查询参数和真实路径语义，移除 fragment。显式阻止 `localhost`、`.localhost`、`.local`、`.internal`、`.home.arpa`、`metadata.google.internal` 等主机名。
+- 公网地址策略 `PublicAddressPolicy` 为默认拒绝：loopback、私网 RFC1918、链路本地（含 `169.254.169.254`）、CGNAT `100.64/10`、组播、保留/文档/基准测试网段、IPv6 ULA/link-local/组播/文档/Teredo/6to4/NAT64 及 IPv4-mapped IPv6 均拒绝。预校验与 Apache HttpClient 5 连接时 `ValidatingDnsResolver` 都会解析并校验；DNS 解析有 3 秒超时。
+- `SafeFeedFetcher`：禁用自动重定向、自动重试与 Cookie；手动跟随重定向时逐个重新校验 URL/公网地址，禁止 HTTPS→HTTP 降级；默认最多 3 次重定向（`FEED_FETCH_MAX_REDIRECTS`）、连接超时 5 秒、读取超时 10 秒（`FEED_FETCH_CONNECT_TIMEOUT`/`READ_TIMEOUT`）、响应体最大 2 MiB（`FEED_FETCH_MAX_RESPONSE_BYTES`，声明长度与实际流式读取都检查）、连接池总连接 20/每路由 5。TLS 证书校验保持开启；错误映射为 `FEED_TIMEOUT`/`FEED_DNS_FAILED`/`FEED_TLS_FAILED`/`FEED_FETCH_FAILED`/`FEED_HTTP_ERROR`/`FEED_REDIRECT_INVALID`/`FEED_REDIRECT_LIMIT`/`FEED_TOO_LARGE`/`FEED_URL_BLOCKED`，不返回远端正文。
+- `RomeFeedParser` 解析 RSS 2.x、RDF/RSS 1.0、Atom，解析前禁用 DOCTYPE/实体扩展以降低 XXE 风险；解析失败返回空并把展示字段截断（标题 500、描述 4000、语言 32 字符），站点 URL 仅保留无凭据的 HTTP/HTTPS 地址。
+- `JsoupAlternateFeedDiscoverer` 只解析响应体，不执行脚本/加载资源，检查 `link[rel~=alternate][href]` 且 `type` 为 RSS/Atom/RDF/XML，候选相对页面最终 URL 绝对化、去重并受 `FEED_FETCH_MAX_ALTERNATE_FEEDS`（默认 5）限制。
+- 手动发现成功只 upsert `FeedSource`，不创建订阅；当前尚未实现阶段 3 的定时轮询、ETag/Last-Modified 条件请求、条目持久化、重试退避与自动禁用。
+- 测试覆盖：`FeedUrlPolicyTest`（IPv4/IPv6/本机/私网/metadata/保留网段）、`SafeFeedFetcherTest`（重定向、降级拒绝、次数限制、HTTP 错误分类、大小限制）、`ValidatingDnsResolverTest`（连接时 DNS 二次校验）、`RomeFeedParserTest`（RSS/Atom/畸形/DOCTYPE）、`JsoupAlternateFeedDiscovererTest`、`FeedDiscoveryServiceTest`、集成测试使用假抓取器避免外网依赖。真实公网站点、真实 DNS rebinding/重定向服务器和容器出站策略验证仍未执行。
+
+## 10. 待验证
 
 - Rome 对目标 feed 扩展字段的覆盖；目标语言与正文长度分布。
 - 原版正文提取、图片、发布时间筛选和失败展示行为。

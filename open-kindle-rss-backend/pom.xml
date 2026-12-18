@@ -63,6 +63,22 @@
       <artifactId>guava</artifactId>
       <version>33.8.0-jre</version>
     </dependency>
+    <!-- RSS/Atom 解析（Rome）与 HTML 替代 feed 发现（Jsoup）。 -->
+    <dependency>
+      <groupId>com.rometools</groupId>
+      <artifactId>rome</artifactId>
+      <version>2.1.0</version>
+    </dependency>
+    <dependency>
+      <groupId>org.jsoup</groupId>
+      <artifactId>jsoup</artifactId>
+      <version>1.21.1</version>
+    </dependency>
+    <!-- 支持自定义 DnsResolver 的 HTTP 客户端，用于连接时校验目标地址并防 SSRF。 -->
+    <dependency>
+      <groupId>org.apache.httpcomponents.client5</groupId>
+      <artifactId>httpclient5</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.projectlombok</groupId>
       <artifactId>lombok</artifactId>

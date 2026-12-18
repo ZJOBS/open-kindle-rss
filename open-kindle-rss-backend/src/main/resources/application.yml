@@ -73,6 +73,22 @@ rate-limit:
     global: ${RATE_LIMIT_LOGIN_GLOBAL:100}
     window: ${RATE_LIMIT_LOGIN_WINDOW:15m}
 
+# Feed 发现与抓取的 SSRF/资源限制；默认值为本项目候选配置。
+feed-fetch:
+  max-url-length: ${FEED_FETCH_MAX_URL_LENGTH:2048}
+  max-response-bytes: ${FEED_FETCH_MAX_RESPONSE_BYTES:2097152}
+  max-redirects: ${FEED_FETCH_MAX_REDIRECTS:3}
+  connect-timeout: ${FEED_FETCH_CONNECT_TIMEOUT:5s}
+  read-timeout: ${FEED_FETCH_READ_TIMEOUT:10s}
+  max-alternate-feeds: ${FEED_FETCH_MAX_ALTERNATE_FEEDS:5}
+  user-agent: ${FEED_FETCH_USER_AGENT:open-kindle-rss/0.1}
+
+# 来源目录与批量订阅的服务端限制。
+catalog:
+  page-size-default: ${CATALOG_PAGE_SIZE_DEFAULT:20}
+  page-size-max: ${CATALOG_PAGE_SIZE_MAX:100}
+  bulk-max: ${CATALOG_BULK_MAX:50}
+
 management:
   endpoints:
     web:

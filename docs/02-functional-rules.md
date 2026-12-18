@@ -19,6 +19,9 @@
 - FeedSource 表示规范来源；Subscription 表示用户关系。取消订阅不删除其他用户的关系，也不删除共享 FeedSource。
 - 支持订阅启停和批量操作。分组作用域与分组是否支持嵌套为 TBD；建议首版仅用户私有、单层分组。
 - 目录浏览需显示标题、站点、简介、最近可见内容时间和已订阅状态；没有可验证的目录来源时显示空目录和添加入口，不能伪造推荐源。
+- 本项目候选实现（2026-12-18，阶段 2 后端，非原版事实）：`POST /api/v1/catalog/discover` 先对输入 URL 做语法规范化和 SSRF 地址校验，再以受限 HTTP 客户端抓取（默认最长 URL 2048 字符、响应体 2 MiB、最多 3 次重定向、连接 5 秒、读取 10 秒；每次重定向重新校验目标并禁止 HTTPS→HTTP 降级，连接时 DNS 解析再次校验公网地址）。响应为有效 RSS 2.x、RDF/RSS 1.0 或 Atom 时 upsert 共享 `FeedSource`（重复发现更新元数据并返回 `created=false`），不自动创建订阅；非 HTML 且解析失败返回 422 `FEED_PARSE_FAILED`；HTML 页面最多探测 5 个 `<link rel="alternate">` 候选，均无有效 Feed 时返回 422 `FEED_NOT_FOUND`。当前目录只包含已发现的 `ACTIVE` 来源，尚无类别/来源出处字段、种子目录、推荐排序或审核流程（V-02 仍 TBD）。
+- 本项目候选实现（2026-12-18，阶段 2 后端，非原版事实）：`GET /api/v1/catalog/feeds` 返回 `ACTIVE` 共享源及当前用户的 `subscribed`/`subscriptionId` 标记，支持 `query` 对标题、站点 URL、Feed URL 做大小写不敏感子串匹配（转义 `%`/`_`/`\`），分页使用 `limit` + opaque cursor（排序键 `updated_at DESC, id DESC`，默认 20、最大 100）。
+- 本项目候选实现（2026-12-18，阶段 2 后端，非原版事实）：订阅以 `feed_source_id` 创建且只允许 `ACTIVE` 源；同一用户重复订阅同一源幂等返回已有订阅（首次 201 `created=true`，已存在 200 `created=false`）；`PATCH` 可启停或修改显示名称（`displayName` 去首尾空白、空串视为清除、最长 200 字符），空更新返回 400 `NO_CHANGES`；`DELETE` 只删除个人订阅，不删除共享 `FeedSource`；分组字段 `group_id` 暂不开放创建，首版保持空（V-03 仍 TBD）。`POST /subscriptions/bulk` 默认最多 50 项（可配置 1–500），每项独立事务，返回逐项 `index`/`status`/`subscriptionId`/`created`/`errorCode`/`message`/`retryable`，允许部分成功；`GET /subscriptions/{id}/status` 返回源轮询信息与共享源已入库条目数。所有订阅读写都按会话用户 ID 过滤，他人资源统一 404。`POST /subscriptions/{id}/refresh` 与自动轮询留待阶段 3。
 - TBD：同一源多个用户是否共享条目、发现目录初始数据、来源审核及排序。
 
 ## 3. RSS 更新与重复识别

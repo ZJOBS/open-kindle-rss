@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 代码与自动化测试完成，部署运行验证阻塞。阶段 1.1 统一 API 错误格式与请求关联 ID、1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、1.3 magic link 校验/一次性消费与会话 Cookie、1.4 会话校验/`/auth/me`/登出、1.5 登录请求限流、1.6 CSRF 防护与安全响应头、1.7 前端登录/验证/受保护 SPA 与前端测试、1.8 全局默认认证拦截与公开端点白名单、1.9 两用户会话/CSRF 隔离测试、1.10 管理员/允许列表语义文档、1.11 Compose/Dockerfile/nginx 基线均已完成；1.12 文档与构建验证已完成。**尚未执行** `docker compose config/build/up`、容器健康检查、真实浏览器手工验证与 HTTPS 反向代理验证（本机无 Docker），因此阶段 1 退出条件中的“本地 Compose 可启动”仍为阻塞项。
+**状态：** 阶段 1 代码与自动化测试完成，部署运行验证阻塞；阶段 2 后端（Feed 来源目录、手动 URL 安全发现、订阅管理与批量操作）代码、自动化测试与文档已完成，前端按用户要求暂未修改。阶段 1.1–1.12 已完成（阶段 1 仍因本机无 Docker 导致 `docker compose config/build/up`、容器健康检查、真实浏览器手工验证与 HTTPS 反向代理验证阻塞）。阶段 2 已完成 `GET /api/v1/catalog/feeds`、`POST /api/v1/catalog/discover`、`GET/POST /api/v1/subscriptions`、`PATCH/DELETE /api/v1/subscriptions/{id}`、`POST /api/v1/subscriptions/bulk`、`GET /api/v1/subscriptions/{id}/status`，SSRF/重定向/DNS/大小/超时防护与用户隔离测试；`POST /api/v1/subscriptions/{id}/refresh`、自动轮询/条目入库留阶段 3，真实公网 Feed 抓取、容器与浏览器 E2E 尚未执行。
 
 **最近更新：** 2026-12-18
 
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
 | 1 骨架与身份 | 代码与自动化完成，运行验证阻塞（1.1–1.12 已完成；含 CSRF、默认认证拦截、前端登录/验证/受保护 SPA、两用户隔离测试、管理员语义文档、Compose/Dockerfile/nginx 基线） | [compose.yaml](../compose.yaml)、[AuthController.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/AuthController.java)、[IdentityWebConfiguration.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/IdentityWebConfiguration.java)、[CsrfTokens.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/CsrfTokens.java)、[AuthInterceptor.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/AuthInterceptor.java)、[CsrfInterceptor.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/CsrfInterceptor.java)、[TwoUserIsolationIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/TwoUserIsolationIntegrationTest.java)、[LoginRateLimiter.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginRateLimiter.java)、[App.tsx](../open-kindle-rss-frontend/src/App.tsx)、[LoginPage.tsx](../open-kindle-rss-frontend/src/pages/LoginPage.tsx)、[VerifyPage.tsx](../open-kindle-rss-frontend/src/pages/VerifyPage.tsx)、[App.test.tsx](../open-kindle-rss-frontend/src/App.test.tsx)、[docs/11](11-deployment-nas.md)、[docs/12](12-configuration-security.md)、[docs/16](16-acceptance.md) | 本机无 Docker：Compose/容器/独立 PostgreSQL/真实浏览器与 HTTPS 代理验证未执行；反向代理单 IP 限流限制见 docs/11；原版行为仍 TBD |
-| 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
+| 2 目录与订阅 | 后端代码、自动化测试与文档完成；前端与实网验证未执行 | [CatalogController.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/catalog/adapter/web/CatalogController.java)、[FeedDiscoveryService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/catalog/application/FeedDiscoveryService.java)、[SafeFeedFetcher.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/catalog/adapter/fetch/SafeFeedFetcher.java)、[ValidatingDnsResolver.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/catalog/adapter/fetch/ValidatingDnsResolver.java)、[SubscriptionController.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/subscription/adapter/web/SubscriptionController.java)、[SubscriptionService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/subscription/application/SubscriptionService.java)、[CatalogSubscriptionIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/catalog/CatalogSubscriptionIntegrationTest.java)、[SafeFeedFetcherTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/catalog/adapter/fetch/SafeFeedFetcherTest.java)、[FeedUrlPolicyTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/catalog/application/FeedUrlPolicyTest.java)、[docs/06](06-api.md)、[docs/07](07-rss-fetch-content.md)、[docs/16](16-acceptance.md) | 按用户要求暂不改前端；真实公网 Feed、真实 HTTP/DNS rebinding、浏览器 E2E 与容器验证未执行；`/subscriptions/{id}/refresh` 与轮询留阶段 3；发现目录初始数据/来源审核及 curated/community/user-added 来源标识仍 TBD（当前无相应字段，未默认共享个人添加项） |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
 | 5 EPUB 3 | 未开始 | TBD | 目标 Kindle 渲染待验证 |
@@ -45,8 +45,47 @@
 | 2026-12-18 | `/api/v1/**` 默认认证保护，公开端点显式白名单（magic-link/verify/logout）；CSRF 采用由会话令牌 HMAC-SHA256 派生的同步器令牌，只在 `/auth/verify` 与 `/auth/me` JSON 中返回并由 `X-CSRF-Token` 提交，不引入 `okr_csrf` Cookie 或数据库迁移 | docs/03-architecture.md、docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity.adapter.web` 拦截器/参数解析/Web 配置、`SecurityHeadersFilter`、`AuthController` 响应结构、前端 API 客户端与 `AuthProvider` |
 | 2026-12-18 | 允许列表即管理员维护的登录边界；首版无管理员账户/角色、无匿名注册；允许邮箱首次登录自动创建 `ACTIVE` 用户；移除邮箱不立即撤销现有会话，立即撤销需将用户状态置 `DISABLED` | docs/02-functional-rules.md、docs/11-deployment-nas.md、docs/12-configuration-security.md（无新增 ADR） | 运维文档、`.env.example`、前端登录页提示 |
 | 2026-12-18 | Compose 基线采用 `web`（非 root nginx 同源托管 + 代理 `/api` 与两个健康端点，绑定 loopback:8080）+ `app`（非 root 后端，仅内部网络）+ `db`（PostgreSQL 17，仅内部网络）；数据卷 `postgres_data`/`app_data`，secret 文件挂载；未在本机 Docker 验证 | docs/11-deployment-nas.md（无新增 ADR） | `compose.yaml`、前后端 Dockerfile、`nginx.conf`、`.dockerignore`、`docs/14`、`docs/16` |
+| 2026-12-18 | 阶段 2 后端采用手动发现 upsert 共享 `FeedSource`（不自动订阅）、目录 cursor 分页与参数化 `ILIKE` 搜索、订阅幂等创建（201/200）、`PATCH` 启停/显示名、`DELETE` 仅删个人订阅、批量逐项事务部分成功、状态查询 SQL 统计条目数；`group_id` 暂不开放；未新增数据库迁移 | docs/02-functional-rules.md、docs/06-api.md、docs/07-rss-fetch-content.md（无新增 ADR） | `catalog`、`subscription` 模块、`FeedFetchProperties`、`CatalogProperties`、`application.yml`、`.env.example`、`docs/03`、`docs/05`、`docs/12`、`docs/14`、`docs/16`、`README.md`、`DEVELOPMENT.md` |
+| 2026-12-18 | 手动 Feed 发现抓取使用 Apache HttpClient 5 + 连接时 `ValidatingDnsResolver` 二次 IP 校验、禁用自动重定向/重试/Cookie、逐跳重新校验并禁止 HTTPS→HTTP 降级；限制 URL 长度/响应体大小/重定向次数/超时；默认值作为候选配置 | docs/07-rss-fetch-content.md、docs/12-configuration-security.md（无新增 ADR） | `catalog.adapter.fetch`、`FeedUrlPolicy`、`PublicAddressPolicy`、`application.yml`、`.env.example` |
 
 ## 变更记录
+
+### 2026-12-18 — 阶段 2 后端：Feed 目录、手动 URL 安全发现与订阅管理
+
+**完成内容：**
+
+- **目录与发现**：新增 `catalog` 模块（`domain` 的 `FeedSource`/`FeedSourceStatus`/`PollStatus`/`FeedFormat`；`application` 的 `CatalogService`、`FeedDiscoveryService`、`FeedSourceStore`、`FeedSourceInfo`、`FeedUrlPolicy`、`PublicAddressPolicy`、`FeedFetcher`/`FeedParser`/`AlternateFeedDiscoverer` 端口；`adapter.persistence` 的 `FeedSourceEntity`/`FeedSourceRepository`/`JpaFeedSourceStore`；`adapter.fetch`、`adapter.feed`、`adapter.web`）。新增 `GET /api/v1/catalog/feeds`：`ACTIVE` 源目录、`query`（标题/站点 URL/Feed URL 的大小写不敏感子串匹配并转义 `%`/`_`/`\`）、`limit` + opaque cursor（`updated_at DESC, id DESC`）、按当前会话计算 `subscribed`/`subscriptionId`。新增 `POST /api/v1/catalog/discover`：URL 语法/SSRF 校验 → 受限抓取 → Rome 解析 RSS 2.x、RDF/RSS 1.0、Atom → 必要时 Jsoup 有限探测 `<link rel="alternate">`；成功 upsert 共享 `FeedSource` 并返回 `created`，不自动创建订阅；失败按 `INVALID_FEED_URL`、`FEED_URL_BLOCKED`、`FEED_TOO_LARGE`、`FEED_PARSE_FAILED`、`FEED_NOT_FOUND`、`FEED_DNS_FAILED`、`FEED_TLS_FAILED`、`FEED_FETCH_FAILED`、`FEED_HTTP_ERROR`、`FEED_REDIRECT_INVALID`、`FEED_REDIRECT_LIMIT`、`FEED_TIMEOUT` 分类，响应不包含远端正文或解析堆栈。
+- **SSRF/抓取防护**：`FeedUrlPolicy` 仅允许绝对 HTTP(S)、拒绝凭据/控制字符/非法端口/超长 URL 与 localhost/内部保留主机名并做规范化；`PublicAddressPolicy` 默认拒绝 loopback、私网、CGNAT、链路本地/metadata、组播、保留/文档/基准测试网段及 IPv6 ULA/link-local/multicast/Teredo/6to4/NAT64/IPv4-mapped 地址；`ValidatingDnsResolver` 在 Apache HttpClient 5 建立连接时再次校验 DNS 解析结果；`SafeFeedFetcher` 禁用自动重定向/重试/Cookie，手动跟随重定向并逐跳重新校验目标、禁止 HTTPS→HTTP 降级，限制重定向次数、连接/读取超时、声明及流式响应体大小，保持 TLS 校验开启，错误分类不泄漏远端内容。
+- **订阅管理**：新增 `subscription` 模块（`Subscription`/`SubscriptionDraft`/`SubscriptionView`/`SubscriptionStatusView`/`SubscriptionStore`、`SubscriptionService`、`SubscriptionBulkService`、`SubscriptionEntity`/`SubscriptionRepository`/`JpaSubscriptionStore`、`SubscriptionController`）。支持 `GET /api/v1/subscriptions`（当前用户含禁用订阅，批量读取 catalog `FeedSourceInfo` 避免 N+1）、`POST /api/v1/subscriptions`（仅 `ACTIVE` 源，幂等返回已有订阅，201 新建/200 已存在）、`PATCH /api/v1/subscriptions/{id}`（`enabled`/`displayName`，空更新 400 `NO_CHANGES`）、`DELETE /api/v1/subscriptions/{id}`（204 幂等，仅删个人订阅并保留共享源）、`POST /api/v1/subscriptions/bulk`（上限 `CATALOG_BULK_MAX` 默认 50，逐项独立事务、部分成功、按输入顺序返回逐项结果）、`GET /api/v1/subscriptions/{id}/status`（源轮询信息与 SQL 统计 `feed_entry` 条目数）。订阅与目录查询均按 `AuthenticatedSession.userId()` 隔离，他人资源返回 404 或逐项 `SUBSCRIPTION_NOT_FOUND`；写端点统一需要会话与 `X-CSRF-Token`。
+- **配置与边界**：新增 `FeedFetchProperties`（`feed-fetch.*`）与 `CatalogProperties`（`catalog.*`）并接入 `AppConfiguration`、`application.yml`、`.env.example`；新增 Rome `2.1.0`、Jsoup `1.21.1` 依赖（Apache HttpClient 5 由 Spring Boot BOM 管理）。跨模块只暴露 `identity.application.AuthenticatedSession`、`catalog.application.FeedSourceInfo`/`FeedSourceStore` 等 application 接口，不跨模块访问 `domain`/`adapter`；`ModuleArchitectureTest` 全部通过。未新增数据库迁移；`feed_source` 与 `subscription` 映射到既有表。
+- **文档差异处理**：`docs/06` 要求目录记录显式标识 curated/community/user-added 来源；当前 `feed_source` 表无来源出处/类别列，阶段 2 仅返回已发现 `ACTIVE` 来源且不开放公开个人添加目录，未伪造推荐或社区来源。该差异已在 docs/02、docs/05、docs/06、docs/17 明确记录为 TBD，待产品确认后通过版本迁移与 API 扩展实现，不静默忽略。
+- **测试**：新增 `FeedUrlPolicyTest`（7）、`SafeFeedFetcherTest`（6）、`ValidatingDnsResolverTest`（1）、`RomeFeedParserTest`（4）、`JsoupAlternateFeedDiscovererTest`（2）、`FeedDiscoveryServiceTest`（5）、`CatalogCursorTest`（2）、`CatalogSubscriptionIntegrationTest`（5）。集成测试使用嵌入式 PostgreSQL 17.12.0 + MockMvc + `@Primary` 假 `FeedFetcher`/`HostResolver`，不访问外网；覆盖未认证 401、CSRF 403、发现 upsert 不订阅与重复 `created=false`、非法/SSRF URL 400、解析失败/无候选 422、目录搜索/转义/游标分页、订阅 CRUD/幂等/状态条目数、批量部分成功与上限、跨用户越权隔离、取消订阅保留共享源。
+- **文档同步**：更新 `docs/02`、`docs/03`、`docs/05`、`docs/06`、`docs/07`、`docs/12`、`docs/14`、`docs/16`、`docs/17`、`README.md`、`DEVELOPMENT.md`、`.env.example`；前端按用户要求未修改。
+
+**验收 ID 映射：**
+
+- AC-02：后端目录浏览/搜索/游标分页、URL 发现 upsert、订阅创建/启停/重命名/取消、批量部分成功、状态条目数与数据库关系检查通过（`CatalogSubscriptionIntegrationTest` + 单元测试）；前端 E2E/手工验证未执行，目录初始数据与真实公网 Feed 未验证。
+- SEC-01：目录与订阅均按会话用户隔离；两用户对目录 `subscribed` 标记、订阅列表、`PATCH`/`DELETE`/status/bulk 的越权集成测试通过（统一 404 或逐项错误）；entry/favorite/batch/artifact 仍待后续阶段。
+- SEC-02：自动化覆盖 IPv4/IPv6、本地/私网/CGNAT/metadata/文档/组播/IPv4-mapped、HTTPS→HTTP 降级、私网重定向、重定向次数、连接时 DNS 二次校验、超时与响应体上限；真实公网/DNS rebinding 服务器与容器出站策略未验证。
+- SEC-04/SEC-05：发现错误不返回远端响应体与解析堆栈；目录/订阅写端点受默认认证与 CSRF 保护；真实日志审查、反向代理与浏览器验证未执行。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 133, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。其中阶段 2 相关：`FeedUrlPolicyTest` 7 项、`SafeFeedFetcherTest` 6 项、`ValidatingDnsResolverTest` 1 项、`RomeFeedParserTest` 4 项、`JsoupAlternateFeedDiscovererTest` 2 项、`FeedDiscoveryServiceTest` 5 项、`CatalogCursorTest` 2 项、`CatalogSubscriptionIntegrationTest` 5 项、`ModuleArchitectureTest` 7 项均通过；集成测试使用嵌入式 PostgreSQL 17.12.0。
+- 修正 `SafeFeedFetcher` 双构造器导致 Spring 无法实例化的问题（生产构造器标注 `@Autowired`）后，先运行 `-Dtest=CatalogSubscriptionIntegrationTest,TwoUserIsolationIntegrationTest` → `Tests run: 9, Failures: 0, Errors: 0, Skipped: 0`，随后重跑上述全量 `clean verify` 通过。
+- 静态检查：`git diff --check` 无输出；旧项目名扫描仅命中历史说明性文字；前端未修改，未重跑前端检查（沿用阶段 1 的前端证据）。
+- 说明：未执行真实公网 Feed 抓取、真实 HTTP 重定向/DNS rebinding 服务器、独立 PostgreSQL 17 或 Docker/Compose 运行验证。
+
+**未验证或阻塞：**
+
+- 本机无 Docker：Compose/容器构建启动、容器网络、独立 PostgreSQL 17 与真实 NAS 部署未执行；阶段 1 的 Compose 运行验证仍阻塞。
+- 真实公网 Feed、真实 HTTPS/TLS 远端、真实 DNS rebinding/跨域重定向网络级测试未执行；`SafeFeedFetcherTest` 通过测试构造器注入假响应执行器，未验证真实 HTTP 客户端连接池/重定向端到端。
+- `POST /api/v1/subscriptions/{id}/refresh`、自动轮询、ETag/Last-Modified 条件请求、条目持久化、失败退避与自动禁用留待阶段 3；分组 CRUD、类别筛选、目录种子数据、来源审核排序与 curated/community/user-added 来源标识仍为 TBD。
+- 前端目录/发现/订阅页面与 E2E 未实现（用户要求本阶段只做后端）；远程 CI 未执行，Linux/macOS x86_64 与 Windows 未覆盖；原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；阶段 2 的发现 upsert 不订阅、目录 cursor 分页、订阅幂等/批量语义、SSRF 防护策略及 `feed-fetch.*`/`catalog.*` 默认值作为本项目候选实现记录在 docs/02、docs/06、docs/07、docs/12；V-01 至 V-10 无变化。
+
+**下一步入口条件：** 等待用户检查并提交阶段 2 工作区改动后，按阶段 3（轮询与条目入库）继续；进入阶段 3 前应保持阶段 2 契约与测试通过，并明确 `refresh` 端点与轮询租约/退避规则。阶段 1 的 Docker/Compose/真实浏览器与 HTTPS 代理验证仍待有 Docker 环境时补做。
 
 ### 2026-12-18 — 阶段 1 收尾（1.6–1.12）：CSRF、受保护 SPA、两用户隔离、管理员语义与 Compose 基线
 

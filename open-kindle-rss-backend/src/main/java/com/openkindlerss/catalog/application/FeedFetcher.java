@@ -1,0 +1,16 @@
+package com.openkindlerss.catalog.application;
+
+import java.net.URI;
+
+/**
+ * 受限 HTTP 抓取端口。生产实现必须在连接时校验目标地址并限制重定向、超时和响应体大小。
+ */
+public interface FeedFetcher {
+
+    /**
+     * 抓取指定 HTTP/HTTPS 地址。
+     *
+     * @throws com.openkindlerss.common.web.ApiException 当目标被 SSRF 策略拒绝、超时、响应过大或 HTTP 失败时
+     */
+    FetchedDocument fetch(URI uri);
+}

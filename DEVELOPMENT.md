@@ -4,13 +4,14 @@
 
 ## 当前范围
 
-阶段 0.2 与阶段 1 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层、无密码登录和受保护 SPA 骨架：
+阶段 0.2 与阶段 1 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层、无密码登录和受保护 SPA 骨架；阶段 2 后端已完成 Feed 目录、手动 URL 安全发现与订阅管理（前端暂未接入）：
 
-- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；`POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL、IP/邮箱/全局限流）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie；`/api/v1/**` 默认受 `AuthInterceptor` 保护，写请求对携带会话 Cookie 的请求校验 `X-CSRF-Token`（CSRF 令牌由会话令牌派生，只在 `/auth/verify` 与 `/auth/me` 响应体中返回），响应附加基础安全头；以及 SMTP 适配器/GreenMail 测试 sink。
-- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；前端使用 Vitest + Testing Library + jsdom。
-- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session`、`feed_source`、`subscription` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；`POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL、IP/邮箱/全局限流）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie；`/api/v1/**` 默认受 `AuthInterceptor` 保护，写请求对携带会话 Cookie 的请求校验 `X-CSRF-Token`（CSRF 令牌由会话令牌派生，只在 `/auth/verify` 与 `/auth/me` 响应体中返回），响应附加基础安全头；以及 SMTP 适配器/GreenMail 测试 sink。
+- 阶段 2 后端 API：`GET /api/v1/catalog/feeds`（游标分页、搜索、按当前用户返回已订阅标记）；`POST /api/v1/catalog/discover`（手动 URL 的 SSRF 校验、受限重定向/超时/大小抓取、Rome RSS/RDF/Atom 解析、HTML 替代 feed 探测，仅 upsert 共享 `FeedSource`，不自动创建订阅）；`GET/POST /api/v1/subscriptions`、`PATCH/DELETE /api/v1/subscriptions/{id}`、`POST /api/v1/subscriptions/bulk`（逐项独立事务、部分成功回执）、`GET /api/v1/subscriptions/{id}/status`（轮询信息与共享源条目数）。所有订阅读写按会话用户隔离，他人资源返回 404。`/subscriptions/{id}/refresh` 与轮询留待阶段 3。
+- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；阶段 2 集成测试使用假抓取器/DNS 解析器避免外网依赖；前端使用 Vitest + Testing Library + jsdom。
+- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2 按用户要求暂未修改前端，目录/发现/订阅页面仍待后续接入。
 - Compose 基线：仓库根目录 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `nginx.conf` 已提供 `web + app + db` 三容器结构和非 root 运行配置；本机无 Docker，尚未实际构建或启动验证。
-- 尚未实现：阶段 2–8 的目录/订阅、轮询、正文/搜索/规则/收藏、EPUB、SMTP Kindle 投递、自动调度、其他领域模块的 JPA 映射与真实 NAS 部署验证。
+- 尚未实现：阶段 3–8 的轮询与条目、正文/搜索/规则/收藏、EPUB、SMTP Kindle 投递、自动调度、其他领域模块的 JPA 映射与真实 NAS 部署验证。
 
 ## 环境要求
 
@@ -92,10 +93,20 @@ open-kindle-rss-backend/src/main/java/com/openkindlerss/
   identity/application/ # MagicLinkService、LoginTokenVerificationService、SessionAuthenticationService、LoginRateLimiter 等
   identity/adapter/persistence/ # 当前 JPA 实体 AppUser/LoginToken/UserSession 与 Spring Data 仓库
   identity/adapter/web/ # AuthController、SessionCookies、AuthInterceptor、CsrfInterceptor/CsrfTokens、IdentityWebConfiguration 等
+  catalog/domain/       # FeedSource、FeedSourceStatus、PollStatus、FeedFormat
+  catalog/application/  # CatalogService、FeedDiscoveryService、FeedUrlPolicy、PublicAddressPolicy、FeedSourceInfo 等
+  catalog/adapter/fetch/ # SafeFeedFetcher、ValidatingDnsResolver、SystemHostResolver
+  catalog/adapter/feed/ # RomeFeedParser、JsoupAlternateFeedDiscoverer
+  catalog/adapter/persistence/ # FeedSourceEntity、FeedSourceRepository、JpaFeedSourceStore
+  catalog/adapter/web/  # CatalogController（目录列表、手动发现）
+  subscription/domain/  # Subscription 快照
+  subscription/application/ # SubscriptionService、SubscriptionBulkService、SubscriptionStore、视图模型
+  subscription/adapter/persistence/ # SubscriptionEntity、SubscriptionRepository、JpaSubscriptionStore
+  subscription/adapter/web/ # SubscriptionController
   mail/application/     # MailSender 端口与 MailMessage
   mail/adapter/smtp/    # SmtpMailSender（Spring Mail）
   common/web/           # 统一 API 错误响应、请求关联 ID 过滤器、安全响应头过滤器
-  config/               # 跨模块基础配置（AppProperties、RateLimitProperties、Clock、secret 文件注入）
+  config/               # 跨模块基础配置（AppProperties、RateLimitProperties、FeedFetchProperties、CatalogProperties、Clock、secret 文件注入）
 open-kindle-rss-backend/src/main/resources/
   application.yml       # 数据源、JPA、Flyway、Actuator 运行配置
   db/migration/         # 纯 SQL Flyway 版本迁移
@@ -144,6 +155,23 @@ SMTP_STARTTLS=false
 ```
 
 `APP_ALLOWED_LOGIN_EMAILS` 为空时不允许任何邮箱请求登录；允许邮箱首次请求会创建 `ACTIVE` 用户，首版没有管理员角色或匿名注册，移除邮箱只阻止新登录而不会立即撤销已有会话（立即撤销需将 `app.app_user.status` 置为 `DISABLED`，详见 docs/11、docs/12）。`SMTP_PASSWORD_FILE` 与 `SMTP_PASSWORD` 二选一，不得同时配置。SMTP 未配置时应用仍可启动，登录请求保持统一响应但 token 投递标记为 `FAILED`。`APP_SESSION_TTL` 控制会话 Cookie 有效期；`APP_PUBLIC_BASE_URL` 使用 `https://` 时 Cookie 自动带 `Secure`，本地 HTTP 开发地址不带（生产必须使用 HTTPS）。`RATE_LIMIT_LOGIN_*` 控制 magic link 请求限流，计数只保存在当前进程，重启后清空；超限返回 429 与 `Retry-After`。经 Compose nginx 代理时后端看到的是代理容器地址，单 IP 桶会共享；详见 docs/11。
+
+阶段 2 发现与目录配置（默认值为本项目候选配置，均会校验范围）：
+
+```bash
+FEED_FETCH_MAX_URL_LENGTH=2048
+FEED_FETCH_MAX_RESPONSE_BYTES=2097152
+FEED_FETCH_MAX_REDIRECTS=3
+FEED_FETCH_CONNECT_TIMEOUT=5s
+FEED_FETCH_READ_TIMEOUT=10s
+FEED_FETCH_MAX_ALTERNATE_FEEDS=5
+FEED_FETCH_USER_AGENT=open-kindle-rss/0.1
+CATALOG_PAGE_SIZE_DEFAULT=20
+CATALOG_PAGE_SIZE_MAX=100
+CATALOG_BULK_MAX=50
+```
+
+发现端点会解析 DNS 并在连接时再次校验公网地址，拒绝本机/私网/metadata 与 HTTPS→HTTP 重定向降级；错误响应不返回远端响应体。所有目录/订阅端点要求有效会话，写请求需要 `X-CSRF-Token`；阶段 2 未实现分组、目录类别/种子数据与 `POST /subscriptions/{id}/refresh`（阶段 3）。
 
 ## Compose 基线（未在本机验证）
 

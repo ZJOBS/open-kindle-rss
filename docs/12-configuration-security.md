@@ -19,9 +19,13 @@
 | SMTP_PASSWORD_FILE 或 SMTP_PASSWORD | SMTP 凭据；二选一，支持 `_FILE` | 是 |
 | SMTP_FROM_ADDRESS | 合法发件地址；默认 `no-reply@example.invalid` | 可能敏感 |
 | SMTP_CONNECTION_TIMEOUT_MS / SMTP_TIMEOUT_MS / SMTP_WRITE_TIMEOUT_MS | SMTP 连接/读取/写入超时；默认 5000ms | 否 |
-| FETCH_CONNECT_TIMEOUT / READ_TIMEOUT | 抓取超时 | 否 |
-| FETCH_MAX_RESPONSE_BYTES / MAX_REDIRECTS | 抓取上限 | 否 |
-| FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发 | 否 |
+| FEED_FETCH_CONNECT_TIMEOUT / READ_TIMEOUT | Feed 发现抓取超时；默认连接 5s、读取 10s，范围 1s–5m | 否 |
+| FEED_FETCH_MAX_RESPONSE_BYTES / MAX_REDIRECTS | Feed 响应体上限默认 2 MiB；重定向次数默认 3（范围 0–10） | 否 |
+| FEED_FETCH_MAX_URL_LENGTH / MAX_ALTERNATE_FEEDS | 输入 URL 最大长度默认 2048；HTML 替代 feed 候选默认最多 5（范围 0–20） | 否 |
+| FEED_FETCH_USER_AGENT | Feed 请求 User-Agent，默认 `open-kindle-rss/0.1`，非空且不超过 200 字符 | 否 |
+| CATALOG_PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX | 来源目录默认分页 20、最大 100 | 否 |
+| CATALOG_BULK_MAX | 批量订阅单次最大操作数默认 50（范围 1–500） | 否 |
+| FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发与频率（后续轮询阶段实现） | 否 |
 | CONTENT_MAX_BYTES / CONTENT_RETRY_LIMIT | 正文上限和重试 | 否 |
 | DELIVERY_MAX_EPUB_BYTES / MAX_ITEMS | 投递上限 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
@@ -48,7 +52,9 @@
 
 对 feed URL、条目链接、重定向和图片 URL 执行 docs/07 的 DNS/IP 校验、协议限制、超时、大小及并发限制；校验发生在每次连接/重定向。拒绝私网、回环、链路本地、云元数据、IPv6 本地和绕过编码地址。容器可增加出站网络规则作为第二道防线。
 
-不能允许抓取响应自动访问任意 CSS、脚本、iframe 或外部字体。不要使用浏览器自动化加载内容页。请求头不转发用户 cookie、Authorization 或本机内部凭据。
+当前实现（阶段 2，手动 Feed 发现）：`FeedUrlPolicy` 做 URL 语法/规范化与初始 DNS 公网校验；`SafeFeedFetcher` 使用 Apache HttpClient 5，禁用自动重定向/重试/Cookie，手动跟随重定向并逐个重新校验目标、禁止 HTTPS→HTTP 降级；`ValidatingDnsResolver` 在实际建立连接时再次执行 `PublicAddressPolicy` 公网校验，以缓解预校验与连接之间的 DNS rebinding。`PublicAddressPolicy` 默认拒绝 loopback、私网、CGNAT、链路本地/metadata、组播、保留/文档网段、IPv6 ULA/link-local/multicast/Teredo/6to4/NAT64 和 IPv4-mapped IPv6。默认限制为响应体 2 MiB、重定向 3 次、连接 5s、读取 10s、HTML 候选 5 个（`FEED_FETCH_*`，本项目候选配置）；TLS 校验保持开启。当前未抓取真实公网 Feed 做集成验证；阶段 4 正文抓取将复用同一策略并补充内容类型/DOM 限制。
+
+不能允许抓取响应自动访问任意 CSS、脚本、iframe 或外部字体。不要使用浏览器自动化加载内容页。请求头不转发用户 cookie、Authorization 或本机内部凭据。当前 `SafeFeedFetcher` 仅发送固定 User-Agent/Accept/Accept-Encoding，不转发调用方凭据或 Cookie。
 
 ## 4. 内容安全与数据保护
 

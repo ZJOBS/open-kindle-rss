@@ -49,6 +49,18 @@
 
 目录记录要显式标识 curated/community/user-added 来源；若社区共享未确认，则禁止公开个人添加项。bulk API 必须限制数量并允许部分成功明细。
 
+已实现（阶段 2 后端，均需有效会话；写端点需 `X-CSRF-Token`；当前未修改前端）：
+
+- `GET /api/v1/catalog/feeds`：查询参数 `query`（可选，最长 200 字符）、`limit`（可选，默认由 `CATALOG_PAGE_SIZE_DEFAULT=20` 决定，范围 1–`CATALOG_PAGE_SIZE_MAX=100`）、`cursor`（可选 opaque 游标）。成功返回 200 `{ "items": [ { "id", "feedUrl", "siteUrl", "title", "description", "language", "status", "subscribed", "subscriptionId", "lastPolledAt", "nextPollAt", "failureCount", "lastErrorCode", "createdAt", "updatedAt" } ], "nextCursor": "..." | null }`；只返回 `ACTIVE` 源，`subscribed`/`subscriptionId` 始终按当前会话用户计算，`updated_at DESC, id DESC` 排序。搜索为参数化 `ILIKE` 并转义 `%`/`_`/`\`。`limit` 非法返回 400 `INVALID_PAGE_SIZE`，`query` 超长返回 400 `INVALID_QUERY`，游标格式非法返回 400 `INVALID_CURSOR`。
+- `POST /api/v1/catalog/discover`：请求体 `{ "url": "https://..." }`；先做 URL 语法/长度校验和 SSRF 校验，再进行受限抓取与 Rome 解析，必要时探测 HTML 的 `link rel="alternate"` 候选（默认最多 5 个）。成功返回 200 `{ "source": { "id", "feedUrl", "siteUrl", "title", "description", "language", "status", "createdAt", "updatedAt" }, "created": true | false }`；只 upsert 共享 `FeedSource`，不创建当前用户订阅。重复发现同一规范化 `feedUrl` 更新源元数据并返回 `created=false`。错误码：400 `INVALID_FEED_URL`、400 `FEED_URL_BLOCKED`（非公网/回退降级）、422 `FEED_TOO_LARGE`、422 `FEED_PARSE_FAILED`（非 HTML 且不是有效 Feed）、422 `FEED_NOT_FOUND`（HTML 无有效候选）、502 `FEED_DNS_FAILED`/`FEED_TLS_FAILED`/`FEED_FETCH_FAILED`/`FEED_HTTP_ERROR`/`FEED_REDIRECT_INVALID`/`FEED_REDIRECT_LIMIT`（5xx/429 的可重试标记为 true）、504 `FEED_TIMEOUT`（retryable=true）；错误响应遵循统一包络且不返回远端响应体或解析堆栈。
+- `GET /api/v1/subscriptions`：返回 200 `{ "items": [ { "id", "feedSourceId", "feedUrl", "siteUrl", "title", "description", "enabled", "displayName", "groupId", "feedStatus", "pollStatus", "lastPolledAt", "nextPollAt", "failureCount", "lastErrorCode", "createdAt", "updatedAt" } ] }`，仅当前用户订阅（含禁用），按创建时间倒序；源信息由 catalog application 批量查询，避免 N+1。
+- `POST /api/v1/subscriptions`：请求体 `{ "feedSourceId": "uuid", "displayName": "可选，最长 200" }`；返回 201（新建）或 200（已存在）`{ "subscription": { ... }, "created": true | false }`。只允许订阅 `ACTIVE` 源；不存在或非 `ACTIVE` 源按错误返回 404 `FEED_SOURCE_NOT_FOUND` / 409 `FEED_SOURCE_UNAVAILABLE`。同一 `(user_id, feed_source_id)` 重复请求幂等返回已有订阅（并发唯一键冲突时回读已有记录；极端竞争仍可能 409 `ALREADY_SUBSCRIBED`）。
+- `PATCH /api/v1/subscriptions/{id}`：请求体 `{ "enabled": true|false, "displayName": "..." }`，至少提供一个字段，否则 400 `NO_CHANGES`；空字符串/纯空白 `displayName` 视为清除为 `null`，去首尾空白后超过 200 字符返回 400 `INVALID_DISPLAY_NAME`/验证错误。成功返回 200 `{ "subscription": { ... } }`；不存在或属于其他用户统一 404 `SUBSCRIPTION_NOT_FOUND`。
+- `DELETE /api/v1/subscriptions/{id}`：仅删除当前用户的订阅并返回 204；不存在或属于其他用户返回 404 `SUBSCRIPTION_NOT_FOUND`；不删除共享 `FeedSource`。
+- `POST /api/v1/subscriptions/bulk`：请求体 `{ "operations": [ { "type": "SUBSCRIBE" | "UNSUBSCRIBE" | "UPDATE", "feedSourceId"?, "subscriptionId"?, "enabled"?, "displayName"? } ] }`。空数组由验证层返回 400 `VALIDATION_ERROR`；超过 `CATALOG_BULK_MAX`（默认 50）返回 400 `BULK_LIMIT_EXCEEDED`。每项在独立事务中执行并返回 200 `{ "results": [ { "index": 0, "status": "OK" | "ERROR", "subscriptionId", "created", "errorCode", "message", "retryable" } ] }`，顺序与输入一致，允许部分成功；单项错误包括 `INVALID_OPERATION`、`SUBSCRIPTION_NOT_FOUND`、`FEED_SOURCE_NOT_FOUND`、`FEED_SOURCE_UNAVAILABLE` 等，未知用户资源只产生该项 `SUBSCRIPTION_NOT_FOUND`，不影响其他项。
+- `GET /api/v1/subscriptions/{id}/status`：返回 200 `{ "subscription": { ... }, "entryCount": 0 }`；`entryCount` 为共享源在 `app.feed_entry` 的条目总数，`pollStatus` 等来自 `feed_source`；不存在或属于其他用户返回 404 `SUBSCRIPTION_NOT_FOUND`。
+- 阶段 2 暂不实现 `POST /api/v1/subscriptions/{id}/refresh`，也不实现分组 CRUD、类别筛选或目录种子数据；这些分别留待阶段 3 与后续产品决策。前端页面与 E2E 尚未接入本阶段 API。
+
 ## 4. 条目、搜索与收藏
 
 | 方法 | 路径 | 用途 |

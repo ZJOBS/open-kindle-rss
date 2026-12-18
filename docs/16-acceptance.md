@@ -58,14 +58,16 @@
 
 首版只有在 AC-01 至 AC-12、SEC-01 至 SEC-06、OPS-01 至 OPS-05 的适用项目有证据，性能 TBD 已明确接受或定量化，部署文档和实际版本一致，且所有未完成项已转入 docs/17 后，才能声明“首版验收”。
 
-## 8. 阶段 1 当前覆盖（截至 2026-12-18，不代表首版验收）
+## 8. 阶段 1/2 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|
 | AC-01 | 自动化部分通过；手工浏览器验证未执行 | magic link 请求/一次性消费/重放/过期/禁用用户集成测试、GreenMail 登录邮件 sink、前端登录/验证页组件测试；真实浏览器与真实 SMTP 手工验证未执行（docs/17） |
+| AC-02 | 后端 API 与数据库关系自动化通过；前端 E2E/手工验证未执行 | `CatalogSubscriptionIntegrationTest`（5 项）覆盖目录浏览/搜索/游标分页、手动 URL 发现 upsert、订阅创建/启停/重命名/取消、批量逐项部分成功、状态页条目数、共享源保留与用户隔离；目录仅来自已发现来源，未接前端页面与真实公网 Feed，用户要求本阶段暂不做前端（docs/17） |
 | AC-12 | 配置基线完成；运行验证阻塞 | `compose.yaml` 含 `postgres_data`/`app_data` 持久卷、db 不映射端口、app 仅内部网络、web 绑定 loopback；本机无 Docker，未执行 Compose 启动/NAS 部署记录 |
-| SEC-01 | 身份会话隔离自动化通过；业务资源隔离待后续阶段 | 两用户 `/auth/me`、同用户其他会话、跨用户 CSRF 令牌隔离测试；subscription/entry/favorite/batch/artifact 业务授权测试待阶段 2–6 |
-| SEC-04 | 阶段 1 范围自动化覆盖并通过；未做独立日志审计 | secret `_FILE` 白名单/错误不回显、token 仅存哈希、API 不返回原始 token/secret、登录限流与统一 202 防枚举测试；真实日志/SMTP/浏览器验证未执行 |
-| SEC-05 | 自动化测试覆盖；实机网络硬化待验证 | 统一 202 防枚举、IP/邮箱/全局限流、Cookie HttpOnly/Secure/SameSite、CSRF 同步器令牌、默认认证拦截、安全响应头与前端 token 清理测试；反向代理后单 IP 限流、真实 HTTPS/浏览器行为未验证 |
+| SEC-01 | 身份与 subscription 资源隔离自动化通过；其余业务资源待后续阶段 | 两用户 `/auth/me`、同用户其他会话、跨用户 CSRF 令牌隔离测试；阶段 2 两用户对 catalog 搜索、订阅列表、PATCH/DELETE/status/bulk 越权返回 404 或逐项 `SUBSCRIPTION_NOT_FOUND` 的集成测试通过；entry/favorite/batch/artifact 授权测试待阶段 4–6 |
+| SEC-02 | 单元与模拟抓取自动化覆盖；真实网络/容器验证未执行 | `FeedUrlPolicyTest`、`SafeFeedFetcherTest`、`ValidatingDnsResolverTest`、`CatalogSubscriptionIntegrationTest` 覆盖 IPv4/IPv6、本机/私网/CGNAT/metadata/文档/组播/IPv4-mapped、HTTPS→HTTP 降级、私网重定向、重定向上限与连接时 DNS 二次校验；真实公网/DNS rebinding 服务器与容器出站策略未验证 |
+| SEC-04 | 阶段 1/2 范围自动化覆盖并通过；未做独立日志审计 | secret `_FILE` 白名单/错误不回显、token 仅存哈希、API 不返回原始 token/secret、登录限流与统一 202 防枚举测试；发现 API 错误不返回远端响应体，日志仅记录异常类/错误码；真实日志/SMTP/浏览器验证未执行 |
+| SEC-05 | 自动化测试覆盖；实机网络硬化待验证 | 统一 202 防枚举、IP/邮箱/全局限流、Cookie HttpOnly/Secure/SameSite、CSRF 同步器令牌、默认认证拦截、安全响应头与前端 token 清理测试；阶段 2 写端点均受认证与 CSRF 保护；反向代理后单 IP 限流、真实 HTTPS/浏览器行为未验证 |
 | SEC-06 | Compose 配置静态检查完成；运行验证阻塞 | db/app 不映射主机端口、仅 web 绑定 `127.0.0.1`、nginx 仅暴露 `/api` 与健康端点；尚未在 Docker/反向代理环境执行 |
 | OPS-04 | 自动化通过当前实现部分 | liveness 仅进程、readiness 含 db、`show-details=never`、nginx 不代理其他 Actuator；故障注入/容器健康检查运行验证未执行 |

@@ -33,6 +33,8 @@
 - 持久化适配器放在 `<module>.adapter.persistence`：当前 `identity` 的 JPA 实体 `AppUser`、`LoginToken`、`UserSession` 与 Spring Data 仓库位于 `com.openkindlerss.identity.adapter.persistence`；纯领域枚举位于 `identity.domain`。领域包不得引入 Spring、Jakarta Persistence、Hibernate、Jackson、Rome、Jsoup 等框架或基础设施依赖。
 - 当前 `mail` 模块提供 `mail.application.MailSender`/`MailMessage` 端口和 `mail.adapter.smtp.SmtpMailSender` 适配器；`identity.application.MagicLinkService` 只依赖 `mail.application`，具体 SMTP 实现留在适配器包。
 - 当前 `identity.adapter.web` 除 `AuthController` 与 `SessionCookies` 外，还包含默认保护 `/api/v1/**` 的 `AuthInterceptor`、写请求 CSRF 校验 `CsrfInterceptor`、基于会话令牌的 `CsrfTokens`、当前会话参数解析 `CurrentSessionArgumentResolver` 以及注册拦截器和公开端点白名单的 `IdentityWebConfiguration`。业务模块新增受保护控制器时直接声明 `AuthenticatedSession` 参数即可，不应手工复制会话校验逻辑；公开端点必须显式加入白名单并说明理由。
+- 当前 `catalog` 模块已实现：`domain` 保存 `FeedSource`、状态枚举和格式枚举；`application` 提供目录查询 `CatalogService`、手动发现 `FeedDiscoveryService`、URL/公网地址策略 `FeedUrlPolicy`/`PublicAddressPolicy`、抓取/解析端口及跨模块只读 DTO `FeedSourceInfo`；`adapter.fetch` 提供 Apache HttpClient 5 受限抓取器与连接时 DNS 校验，`adapter.feed` 提供 Rome 解析与 Jsoup HTML 替代 feed 探测，`adapter.persistence` 映射 `feed_source`，`adapter.web` 暴露目录与发现 API。
+- 当前 `subscription` 模块已实现：`domain` 保存订阅快照；`application` 通过 `SubscriptionStore` 和 `FeedSourceStore` 的 application 接口协作，实现单个订阅管理、批量逐项事务和状态查询；`adapter.persistence` 映射 `subscription` 并以 `JdbcTemplate` 统计 `feed_entry` 条目数；`adapter.web` 暴露订阅 API。跨模块只传递 `identity.application.AuthenticatedSession` 和 `catalog.application.FeedSourceInfo`，不越界访问对方 `domain`/`adapter`。
 
 ## 3. 运行时组件
 

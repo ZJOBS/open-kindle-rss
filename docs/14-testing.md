@@ -45,7 +45,17 @@
   - `TwoUserIsolationIntegrationTest` 验证默认 `/api/v1/**` 受保护（未认证 401 `UNAUTHENTICATED`、匹配 `X-Request-Id`、无 `Set-Cookie`）；两个用户的 `/auth/me` 各自返回本人身份；写请求缺失/错误 CSRF 或使用另一用户 CSRF 令牌均 403 `CSRF_FAILED` 且不执行；有效 CSRF 命中测试端点；logout 缺 CSRF 被拒绝、成功后只撤销当前用户会话且另一用户仍可访问；公开 magic-link 端点不需要会话/CSRF。
   - `SessionAuthIntegrationTest` 验证带会话 Cookie 的 logout 必须提供匹配 `X-CSRF-Token`，否则 403 且会话不撤销；`GlobalApiExceptionHandlerTest`、`SessionAuthIntegrationTest` 验证 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`/api/**` 的 `Cache-Control: no-store` 与 `Retry-After`。
 - 当前阶段 1 收尾覆盖（前端）：`npm run test`（Vitest + Testing Library + jsdom）覆盖 API 客户端错误包络/`Retry-After`/401 会话过期事件/网络错误、未登录重定向 `/login`、登录请求 202/429 提示（含 `Retry-After` 秒数）、验证页在 `StrictMode` 下只提交一次 token 并立即清除地址栏查询参数。CI 工作流已加入 `npm run test`。
-- 待覆盖：两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离（阶段 2–6 随业务资源实现时补充）；多实例共享限流（当前为进程内计数）；真实浏览器 E2E 与 HTTPS 反向代理后的 Cookie/CSRF/单 IP 限流行为；Docker/Compose 启动验证（当前无 Docker，标阻塞）。
+- 当前阶段 2 后端覆盖（目录、发现、订阅）：
+  - `FeedUrlPolicyTest`（7 项）：URL 规范化、非法 scheme/凭据/控制字符/端口/超长、localhost 等保留主机名、IPv4/IPv6 公网与私网/回环/CGNAT/metadata/文档/组播/IPv4-mapped 地址拒绝、DNS 失败分类。
+  - `SafeFeedFetcherTest`（6 项）：重定向后重新校验目标、私网重定向与 HTTPS→HTTP 降级拒绝、重定向次数上限、404/503 错误与可重试标记、执行前阻断私网目标、连接时 DNS 阻断/超时映射、声明长度与未知长度流式响应体上限。
+  - `ValidatingDnsResolverTest`（1 项）：公网地址通过、连接时解析到回环或混合私网地址被阻断。
+  - `RomeFeedParserTest`（4 项）：RSS 2.0、Atom、畸形 XML/HTML/空响应、DOCTYPE/外部实体拒绝。
+  - `JsoupAlternateFeedDiscovererTest`（2 项）：绝对化/过滤非 HTTP/去重与候选数量上限。
+  - `FeedDiscoveryServiceTest`（5 项）：直接 Feed 发现 upsert 不创建订阅、HTML 候选发现并保存最终重定向 URL、无候选 422 `FEED_NOT_FOUND`、畸形解析 422 `FEED_PARSE_FAILED`、非法/阻断 URL 不触发抓取。
+  - `CatalogCursorTest`（2 项）：游标编解码往返、格式/长度非法拒绝。
+  - `CatalogSubscriptionIntegrationTest`（5 项，真实嵌入式 PostgreSQL 17.12.0 + MockMvc + 假抓取器/解析器）：目录/发现/订阅路由未认证 401；手动发现 upsert 不创建订阅、重复发现 `created=false`、CSRF 缺失 403、非法/SSRF URL 400、畸形/无候选 422；目录分页游标、搜索、`%` 通配符转义、`subscribed`/`subscriptionId` 按用户隔离、分页参数错误；订阅创建/幂等/列表隔离/PATCH（启停、重命名、清除）/PATCH 空更新 400/状态条目数/CSRF 拒绝/DELETE 204 幂等与保留共享源/不存在源 404；批量操作逐项结果、部分成功、重复订阅 `created=false`、越权只返回逐项错误、批量上限 400、未知操作逐项 `INVALID_OPERATION`、CSRF 403。
+  - 说明：集成测试注入 `@Primary` 假抓取器与 DNS 解析器，不访问外网；真实公网 Feed、真实 HTTP 重定向服务器、DNS rebinding 实测与容器出站策略未执行。
+- 待覆盖：两个用户互相请求 entry favorite/batch/artifact ID 的越权隔离（阶段 4–6 随业务资源实现时补充）；订阅资源越权隔离已在阶段 2 集成测试覆盖；多实例共享限流（当前为进程内计数）；真实浏览器 E2E 与 HTTPS 反向代理后的 Cookie/CSRF/单 IP 限流行为；前端目录/发现/订阅页面（用户要求本阶段只做后端）；Docker/Compose 启动验证（当前无 Docker，标阻塞）。
 - 当前 Compose 基线检查：仓库提供 `compose.yaml`、前后端 Dockerfile、nginx.conf 与 `.dockerignore`，可静态审查配置；`docker compose config`、镜像构建和容器启动尚未实际执行，不能作为 AC-12/OPS-05 的通过证据。
 
 ### 数据库迁移与备注
@@ -55,11 +65,9 @@
 
 ### Feed 与正文
 
-- RSS/Atom、多种日期、GUID 缺失、重复条目、内容更新、ETag 304、畸形 XML。
-- HTTP timeout/404/429/500、重定向循环、大小超限、内容编码异常。
-- SSRF：IPv4/IPv6 本机地址、私网、metadata、DNS rebinding、跨域重定向及编码绕过。
+- 阶段 2 已覆盖：RSS/Atom 解析、Web Feed 元数据、畸形 XML/DOCTYPE、URL 规范化与 SSRF IPv4/IPv6/本机/私网/metadata、重定向重新校验与降级拒绝、重定向上限、响应大小上限、连接时 DNS 地址校验与错误分类。
+- 后续待覆盖（阶段 3+）：多种日期、GUID 缺失、重复条目、内容更新、ETag 304、条件请求、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、失败退避/租约恢复、单来源失败隔离。
 - 正文含脚本、事件属性、恶意 URL、表格、图片、中文和长文章；清理后不可执行。
-- 单来源失败不会阻塞其他来源；超时后重试不会重复写条目。
 
 ### 过滤、搜索和收藏
 

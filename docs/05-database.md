@@ -10,7 +10,7 @@
 
 ## 2. 表结构建议
 
-阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前仅覆盖 `app_user`、`login_token`、`user_session`，对应实体类与字段均有中文 JavaDoc 备注。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
+阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前覆盖 `app_user`、`login_token`、`user_session`（阶段 1）以及 `feed_source`、`subscription`（阶段 2），对应实体类与字段均有中文 JavaDoc 备注；阶段 2 未新增迁移。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
 
 ### app_user
 
@@ -26,11 +26,11 @@ id UUID PK；user_id FK；session_hash BYTEA UNIQUE；created_at；expires_at；
 
 ### feed_source
 
-id UUID PK；feed_url TEXT UNIQUE NOT NULL；site_url TEXT；title TEXT；description TEXT；language TEXT；status ACTIVE/DISABLED/INVALID；poll_status IDLE/POLLING/RETRY_WAIT；etag TEXT；last_modified TEXT；last_polled_at；next_poll_at；failure_count INT；last_error_code TEXT；lease_owner/lease_until（轮询租约）；created_at；updated_at。
+id UUID PK；feed_url TEXT UNIQUE NOT NULL；site_url TEXT；title TEXT；description TEXT；language TEXT；status ACTIVE/DISABLED/INVALID；poll_status IDLE/POLLING/RETRY_WAIT；etag TEXT；last_modified TEXT；last_polled_at；next_poll_at；failure_count INT；last_error_code TEXT；lease_owner/lease_until（轮询租约）；created_at；updated_at。阶段 2 已映射 `FeedSourceEntity`/`FeedSourceRepository`，手动发现只 upsert 元数据和 `ACTIVE`/`IDLE` 初始状态，不触碰轮询租约与 validators；租约/轮询更新留待阶段 3。当前表结构没有类别或来源出处（curated/community/user-added）列，相关语义仍 TBD。
 
 ### subscription
 
-id UUID PK；user_id FK；feed_source_id FK；enabled BOOLEAN；display_name nullable；group_id nullable；created_at；updated_at；UNIQUE(user_id, feed_source_id)。对 enabled + user_id 建索引。分组表 user_feed_group(id, user_id, name, position) 可选；阶段 0 确认分组实现后创建。
+id UUID PK；user_id FK；feed_source_id FK；enabled BOOLEAN；display_name nullable；group_id nullable；created_at；updated_at；UNIQUE(user_id, feed_source_id)。对 enabled + user_id 建索引。分组表 user_feed_group(id, user_id, name, position) 可选；阶段 0 确认分组实现后创建。阶段 2 已映射 `SubscriptionEntity` 与 `SubscriptionRepository`；首版 API 不写入 `group_id`（保持空），`group_id` 仍可空外键。`feed_entry` 仅在订阅状态查询时通过 SQL 统计条目数，实体与写入留待阶段 3。
 
 ### feed_entry
 

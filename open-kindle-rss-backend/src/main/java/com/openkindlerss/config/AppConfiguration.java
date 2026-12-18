@@ -6,7 +6,12 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
-@EnableConfigurationProperties({AppProperties.class, RateLimitProperties.class})
+@EnableConfigurationProperties({
+    AppProperties.class,
+    RateLimitProperties.class,
+    FeedFetchProperties.class,
+    CatalogProperties.class
+})
 public class AppConfiguration {
 
     @Bean
