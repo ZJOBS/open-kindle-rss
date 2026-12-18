@@ -54,4 +54,4 @@ open-kindle-rss-backend/    Spring Boot 3 + Java 25（Maven Wrapper）
 open-kindle-rss-frontend/   Vite + React + TypeScript + Ant Design
 ~~~
 
-当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式以及阶段 1.2 magic link 登录链接请求（SMTP 测试 sink）；构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实施证据见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。
+当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式，以及阶段 1.2–1.5 的 magic link 请求与校验、会话 Cookie/`/auth/me`/登出和登录请求限流（SMTP 测试 sink）；构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实施证据见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。

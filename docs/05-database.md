@@ -18,7 +18,7 @@ id UUID PK；email_normalized VARCHAR(320) UNIQUE NOT NULL（未引入 CITEXT �
 
 ### login_token
 
-id UUID PK；user_id FK；token_hash BYTEA UNIQUE；expires_at；consumed_at nullable；created_at；request_ip_hash nullable；delivery_status PENDING/SENDING/ACCEPTED/FAILED/UNCERTAIN。索引 user_id + created_at。原始 token 不落库；限流计数可用 DB 时间窗或独立限流器。
+id UUID PK；user_id FK；token_hash BYTEA UNIQUE；expires_at；consumed_at nullable；created_at；request_ip_hash nullable；delivery_status PENDING/SENDING/ACCEPTED/FAILED/UNCERTAIN。索引 user_id + created_at。原始 token 不落库；限流计数可用 DB 时间窗或独立限流器。当前阶段 1.5 使用进程内固定窗口限流器，计数不落库，应用重启后清空。
 
 ### user_session
 

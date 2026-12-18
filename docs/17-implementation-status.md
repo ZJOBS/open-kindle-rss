@@ -2,7 +2,7 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie、阶段 1.4 会话校验/`/auth/me`/登出已完成；基线 schema 备注和代码注释已统一为中文；CSRF、限流和前端登录页面尚未实现。
+**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie、阶段 1.4 会话校验/`/auth/me`/登出、阶段 1.5 登录请求限流已完成；基线 schema 备注和代码注释已统一为中文；CSRF 和前端登录页面尚未实现。
 
 **最近更新：** 2026-12-17
 
@@ -11,7 +11,7 @@
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成；1.4 会话校验/`/auth/me`/登出已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[SessionAuthenticationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/SessionAuthenticationService.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java)、[SessionAuthIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/SessionAuthIntegrationTest.java) | CSRF、限流、前端页面待做；本地 Compose 待 Docker 环境验证 |
+| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成；1.4 会话校验/`/auth/me`/登出已完成；1.5 登录请求限流已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[SessionAuthenticationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/SessionAuthenticationService.java)、[LoginRateLimiter.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginRateLimiter.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java)、[SessionAuthIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/SessionAuthIntegrationTest.java)、[LoginRateLimitIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/LoginRateLimitIntegrationTest.java) | CSRF、前端页面待做；本地 Compose 待 Docker 环境验证 |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -41,8 +41,36 @@
 | 2026-12-17 | 基线 schema 通过 `V2__baseline_comments.sql` 添加中文表/列 `COMMENT`；identity JPA 实体类与字段添加中文 JavaDoc；不修改已提交的 V1 迁移 | docs/05-database.md（无新增 ADR） | `V2` 迁移、`DatabaseMigrationIntegrationTest`、identity 实体 |
 | 2026-12-17 | magic link 校验原子消费 token；会话默认 30 天 TTL；Cookie 名 `okr_session`，HttpOnly/SameSite=Lax，HTTPS 公开地址自动加 Secure；只存会话令牌 SHA-256 | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`AppProperties`、`.env.example` |
 | 2026-12-17 | 会话校验统一返回 401 `UNAUTHENTICATED`；`/auth/me` 返回用户与会话过期时间并更新 `last_seen_at`；`/auth/logout` 仅撤销当前会话、幂等返回 204 并清除 Cookie | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`UserSessionRepository` |
+| 2026-12-18 | magic link 请求在允许列表判断前按 IP/邮箱/全局固定窗口限流；默认 15 分钟 10/3/100 次；429 `RATE_LIMITED` + `Retry-After`；计数为进程内、键只存哈希 | docs/02-functional-rules.md、docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用、`RateLimitProperties`、`application.yml`、`.env.example` |
 
 ## 变更记录
+
+### 2026-12-18 — 阶段 1.5 magic link 登录请求限流
+
+**完成内容：**
+
+- 新增 `RateLimitProperties`（`rate-limit.login.*`）并接入 `application.yml` 与 `.env.example`：默认每 15 分钟单 IP 10 次、单邮箱 3 次、全局 100 次；窗口必须为 1s–24h。默认值为本项目候选配置。
+- 新增 `identity.application.LoginRateLimiter`：进程内固定窗口计数器，使用 Guava Cache 限制最多 10,000 个键；键只保存来源 IP/邮箱的 SHA-256 哈希，不保留原始值。每次请求同时记录全局、IP、邮箱三个计数，任一超限即拒绝。
+- `MagicLinkService` 在允许列表判断前执行限流；超限抛出 429 `RATE_LIMITED`（`retryable=true`、`Retry-After` 秒数），不创建用户/token、不发送邮件；未允许/无效邮箱同样消耗 IP 与全局计数，避免通过 429 推断允许列表。
+- `ApiException` 新增可选 `retryAfterSeconds`，`GlobalApiExceptionHandler` 在 429 等声明错误上输出 `Retry-After` 响应头；错误包络与 `X-Request-Id` 保持不变。
+- 同步更新 `docs/02`、`docs/05`、`docs/06`、`docs/12`、`docs/14`、`docs/17`、`DEVELOPMENT.md`、`README.md`；未新增数据库迁移。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B test -Dtest=LoginRateLimiterTest,MagicLinkServiceTest,GlobalApiExceptionHandlerTest,LoginRateLimitIntegrationTest,MagicLinkRequestIntegrationTest` → `Tests run: 30, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 92, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
+- 集成测试使用嵌入式 PostgreSQL 17.12.0 验证：同一邮箱第 3 次请求返回 429、带 `Retry-After` 与匹配请求 ID，数据库只有 2 个 token；同一 IP 第 5 个不同邮箱请求返回 429，其他 IP 仍可请求；4 个未允许邮箱耗尽 IP 限额后，允许邮箱同样得到 429，响应不泄露允许列表。
+- 单元测试覆盖邮箱/IP/全局限制、窗口重置、`Retry-After` 向上取整、空来源/空邮箱键以及非正数阈值、小于 1s 或超过 24h 窗口的配置拒绝。
+
+**未验证或阻塞：**
+
+- CSRF 校验和前端登录页面尚未实现；SEC-05 的限流部分已完成，但 Cookie/CSRF 策略仍未完全满足。
+- 限流计数只存在于当前进程，应用重启后清空，多实例部署不共享；当前仅适用于单实例个人部署，未验证多实例或反向代理后的真实客户端 IP 行为。
+- 未执行 Docker/Compose、独立 PostgreSQL、真实 SMTP/TLS 或远程 CI；原版行为 V-01 至 V-10 仍保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；默认阈值 10/3/100 与 15 分钟窗口作为本项目候选实现记录在 docs/12，实际部署后可能需要按使用情况调整。
+
+**下一步入口条件：** 用户检查并提交后，按阶段 1 继续下一小任务（建议：CSRF 防护或前端登录/验证页面）。
 
 ### 2026-12-17 — 阶段 1.4 会话校验、`/auth/me` 与登出
 

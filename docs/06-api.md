@@ -25,7 +25,9 @@
 
 已实现（阶段 1.3）：`POST /api/v1/auth/verify` 请求体 `{ "token": "..." }`；有效 token 被原子消费并创建会话，返回 200 `{ "user": { "id": "uuid", "email": "规范化邮箱" } }`，同时通过 `Set-Cookie` 设置 `okr_session`（HttpOnly、SameSite=Lax、Path=/；`APP_PUBLIC_BASE_URL` 为 https 时加 Secure；默认 `Max-Age` 30 天，由 `APP_SESSION_TTL` 配置）。数据库只保存会话令牌的 SHA-256 哈希。无效、过期、已消费 token 或禁用用户统一返回 401 错误包络 `{ "error": { "code": "INVALID_OR_EXPIRED_TOKEN", ... } }`，不设置 Cookie；空白 token 返回 400 验证错误。
 
-已实现（阶段 1.4）：`GET /api/v1/auth/me` 读取 `okr_session` Cookie 并按令牌哈希校验会话；有效时返回 200 `{ "user": { "id", "email" }, "session": { "expiresAt": "ISO-8601 UTC" } }` 并更新 `last_seen_at`；缺少 Cookie、未知令牌、已撤销、已过期或所属用户禁用统一返回 401 `UNAUTHENTICATED`（message `Authentication is required.`），不设置 Cookie。`POST /api/v1/auth/logout` 撤销当前 Cookie 对应的有效会话并返回 204，同时以 `Max-Age=0` 清除 `okr_session`（保留 HttpOnly、SameSite=Lax、Path=/，HTTPS 公开地址带 Secure）；重复调用、无 Cookie 或无效 Cookie 同样返回 204 并清除 Cookie（幂等），不影响其他会话。CSRF 校验、频率限制和前端登录页面尚未实现。
+已实现（阶段 1.4）：`GET /api/v1/auth/me` 读取 `okr_session` Cookie 并按令牌哈希校验会话；有效时返回 200 `{ "user": { "id", "email" }, "session": { "expiresAt": "ISO-8601 UTC" } }` 并更新 `last_seen_at`；缺少 Cookie、未知令牌、已撤销、已过期或所属用户禁用统一返回 401 `UNAUTHENTICATED`（message `Authentication is required.`），不设置 Cookie。`POST /api/v1/auth/logout` 撤销当前 Cookie 对应的有效会话并返回 204，同时以 `Max-Age=0` 清除 `okr_session`（保留 HttpOnly、SameSite=Lax、Path=/，HTTPS 公开地址带 Secure）；重复调用、无 Cookie 或无效 Cookie 同样返回 204 并清除 Cookie（幂等），不影响其他会话。
+
+已实现（阶段 1.5）：`POST /api/v1/auth/magic-link` 在允许列表判断前按来源 IP、邮箱和全局做固定窗口限流（默认 15 分钟单 IP 10 次、单邮箱 3 次、全局 100 次，可通过 `RATE_LIMIT_LOGIN_*` 调整）。超限返回 429 错误包络 `{ "error": { "code": "RATE_LIMITED", "message": "Too many requests", "retryable": true, ... } }`，并带 `Retry-After` 秒数响应头；被限流请求不创建用户/token、不发邮件，且无论邮箱是否在允许列表都同样处理，避免枚举。计数只保存在当前进程，应用重启后清空，适用于单实例部署。CSRF 校验和前端登录页面尚未实现。
 
 ## 3. 来源目录与订阅
 

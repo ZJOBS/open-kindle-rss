@@ -1,5 +1,6 @@
 package com.openkindlerss.identity.application;
 
+import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.AppProperties;
 import com.openkindlerss.identity.domain.EmailAddress;
 import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
@@ -17,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -29,6 +31,7 @@ public class MagicLinkService {
     private final UserAccountStore userAccounts;
     private final LoginTokenStore loginTokens;
     private final MailSender mailSender;
+    private final LoginRateLimiter rateLimiter;
     private final Clock clock;
     private final Set<String> allowedEmails;
     private final String publicBaseUrl;
@@ -39,11 +42,13 @@ public class MagicLinkService {
             UserAccountStore userAccounts,
             LoginTokenStore loginTokens,
             MailSender mailSender,
+            LoginRateLimiter rateLimiter,
             AppProperties properties,
             Clock clock) {
         this.userAccounts = userAccounts;
         this.loginTokens = loginTokens;
         this.mailSender = mailSender;
+        this.rateLimiter = rateLimiter;
         this.clock = clock;
         this.allowedEmails = parseAllowedEmails(properties.getAllowedLoginEmails());
         this.publicBaseUrl = parsePublicBaseUrl(properties.getPublicBaseUrl());
@@ -53,6 +58,18 @@ public class MagicLinkService {
 
     public void requestMagicLink(String rawEmail, String remoteAddress) {
         Optional<EmailAddress> parsedEmail = EmailAddress.parse(rawEmail);
+        // 限流先于允许列表判断，避免通过响应差异推断邮箱是否被允许。
+        String emailKey = parsedEmail.map(EmailAddress::value).orElse(rawEmail == null ? "" : rawEmail);
+        LoginRateLimiter.Decision decision = rateLimiter.check(remoteAddress, emailKey);
+        if (!decision.allowed()) {
+            throw new ApiException(
+                    HttpStatus.TOO_MANY_REQUESTS,
+                    "RATE_LIMITED",
+                    "Too many requests",
+                    true,
+                    decision.retryAfterSeconds());
+        }
+
         if (parsedEmail.isEmpty() || !allowedEmails.contains(parsedEmail.get().value())) {
             return;
         }

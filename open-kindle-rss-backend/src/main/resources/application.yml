@@ -65,6 +65,14 @@ app:
   session-ttl: ${APP_SESSION_TTL:30d}
   mail-from-address: ${SMTP_FROM_ADDRESS:no-reply@example.invalid}
 
+# magic link 登录请求限流；默认值为本项目候选配置，窗口范围 1s–24h。
+rate-limit:
+  login:
+    per-ip: ${RATE_LIMIT_LOGIN_PER_IP:10}
+    per-email: ${RATE_LIMIT_LOGIN_PER_EMAIL:3}
+    global: ${RATE_LIMIT_LOGIN_GLOBAL:100}
+    window: ${RATE_LIMIT_LOGIN_WINDOW:15m}
+
 management:
   endpoints:
     web:

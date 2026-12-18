@@ -2,8 +2,11 @@ package com.openkindlerss.identity.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.AppProperties;
+import com.openkindlerss.config.RateLimitProperties;
 import com.openkindlerss.identity.domain.LoginTokenDeliveryStatus;
 import com.openkindlerss.identity.domain.UserAccount;
 import com.openkindlerss.identity.domain.UserStatus;
@@ -22,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 class MagicLinkServiceTest {
 
@@ -118,6 +122,25 @@ class MagicLinkServiceTest {
     }
 
     @Test
+    void rateLimitedRequestThrows429WithoutCreatingTokenOrMail() {
+        RateLimitProperties rateLimit = new RateLimitProperties();
+        rateLimit.getLogin().setPerEmail(1);
+        MagicLinkService service = serviceWith(properties, rateLimit);
+
+        service.requestMagicLink("Alice@example.com", "203.0.113.10");
+        ApiException exception = catchThrowableOfType(
+                () -> service.requestMagicLink("Alice@example.com", "203.0.113.11"),
+                ApiException.class);
+
+        assertThat(exception.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(exception.getCode()).isEqualTo("RATE_LIMITED");
+        assertThat(exception.isRetryable()).isTrue();
+        assertThat(exception.getRetryAfterSeconds()).isEqualTo(900);
+        assertThat(tokens.drafts).hasSize(1);
+        assertThat(mail.messages).hasSize(1);
+    }
+
+    @Test
     void invalidConfigurationFailsWithoutLeakingConfiguredValues() {
         AppProperties invalidAllowlist = properties(List.of("not-an-email"));
         assertThatThrownBy(() -> serviceWith(invalidAllowlist))
@@ -144,12 +167,19 @@ class MagicLinkServiceTest {
     }
 
     private MagicLinkService serviceWith(AppProperties appProperties) {
+        return serviceWith(appProperties, new RateLimitProperties());
+    }
+
+    private MagicLinkService serviceWith(
+            AppProperties appProperties, RateLimitProperties rateLimitProperties) {
+        Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
         return new MagicLinkService(
                 users,
                 tokens,
                 mail,
+                new LoginRateLimiter(rateLimitProperties, clock),
                 appProperties,
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                clock);
     }
 
     private static AppProperties properties(List<String> allowedEmails) {

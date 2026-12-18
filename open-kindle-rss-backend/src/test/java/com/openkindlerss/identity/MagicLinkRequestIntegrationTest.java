@@ -69,6 +69,10 @@ class MagicLinkRequestIntegrationTest extends PostgresIntegrationTest {
         registry.add("app.allowed-login-emails", () -> ALLOWED_EMAIL + "," + DISABLED_EMAIL);
         registry.add("app.login-token-ttl", () -> "15m");
         registry.add("app.mail-from-address", () -> "no-reply@example.invalid");
+        // 本测试关注邮件与 token 行为，使用较高限流阈值避免测试间共享计数导致误拒绝。
+        registry.add("rate-limit.login.per-ip", () -> "1000");
+        registry.add("rate-limit.login.per-email", () -> "1000");
+        registry.add("rate-limit.login.global", () -> "10000");
     }
 
     @AfterAll

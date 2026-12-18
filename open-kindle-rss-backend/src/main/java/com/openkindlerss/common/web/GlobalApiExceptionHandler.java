@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -33,6 +34,7 @@ public class GlobalApiExceptionHandler {
                 exception.getCode(),
                 exception.getMessage(),
                 exception.isRetryable(),
+                exception.getRetryAfterSeconds(),
                 request);
     }
 
@@ -101,10 +103,23 @@ public class GlobalApiExceptionHandler {
 
     private static ResponseEntity<ApiErrorResponse> response(
             HttpStatus status, String code, String message, boolean retryable, HttpServletRequest request) {
+        return response(status, code, message, retryable, null, request);
+    }
+
+    private static ResponseEntity<ApiErrorResponse> response(
+            HttpStatus status,
+            String code,
+            String message,
+            boolean retryable,
+            Long retryAfterSeconds,
+            HttpServletRequest request) {
         String requestId = RequestIdFilter.requestId(request);
         ApiError error = new ApiError(code, message, requestId, retryable);
-        return ResponseEntity.status(status)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(new ApiErrorResponse(error));
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON);
+        if (retryAfterSeconds != null) {
+            builder.header(HttpHeaders.RETRY_AFTER, retryAfterSeconds.toString());
+        }
+        return builder.body(new ApiErrorResponse(error));
     }
 }

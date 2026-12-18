@@ -39,7 +39,8 @@
 - 当前阶段 1.2 覆盖：邮箱规范化边界、允许列表外/禁用用户不生成 token、token 只存 SHA-256 哈希、默认 TTL、固定基础 URL 链接、本地 GreenMail SMTP sink 收到登录邮件、统一 202 防枚举、空白邮箱 400 验证错误。
 - 当前阶段 1.3 覆盖：有效 magic link 一次性消费并创建会话、重放/过期/未知 token 与禁用用户返回统一 401、空白 token 400 验证错误、HttpOnly/Secure/SameSite=Lax Cookie 属性、会话默认 30 天 TTL、数据库只存会话令牌 SHA-256 哈希。
 - 当前阶段 1.4 覆盖：有效会话访问 `/auth/me` 返回当前用户与会话过期时间并更新 `last_seen_at`；缺失/未知/已撤销/已过期 Cookie 与禁用用户统一返回 401 `UNAUTHENTICATED` 错误包络且不更新最近活跃时间；`/auth/logout` 仅撤销当前会话、清除 Cookie（`Max-Age=0`）且重复调用或无 Cookie 幂等返回 204；verify 颁发的 Cookie 可直接认证 `/auth/me`；`SessionCookies` 单测覆盖 HTTP 公开地址不带 `Secure`、HTTPS 带 `Secure` 与 Cookie 读取边界。
-- 待覆盖：频率限制（SEC-05）、CSRF、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离、受保护业务路由的全局认证拦截（如果后续引入）。
+- 当前阶段 1.5 覆盖：magic link 请求按邮箱、IP、全局固定窗口限流；超限返回 429 `RATE_LIMITED`、`Retry-After` 与匹配请求 ID；被限流请求不创建额外 token；窗口重置、不同 IP/邮箱组合与配置边界（非正数、超过 24h）由单元测试覆盖；未允许邮箱同样消耗 IP 限流，避免通过限流响应推断允许列表。
+- 待覆盖：CSRF、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离、受保护业务路由的全局认证拦截（如果后续引入）、多实例共享限流（当前为进程内计数）。
 
 ### 数据库迁移与备注
 
