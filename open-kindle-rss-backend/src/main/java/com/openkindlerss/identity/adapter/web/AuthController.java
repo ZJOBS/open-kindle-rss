@@ -5,6 +5,7 @@ import com.openkindlerss.identity.application.AuthenticatedSession;
 import com.openkindlerss.identity.application.LoginTokenVerificationService;
 import com.openkindlerss.identity.application.MagicLinkService;
 import com.openkindlerss.identity.application.SessionAuthenticationService;
+import com.openkindlerss.identity.domain.UserAccount;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -25,11 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     public static final String SESSION_COOKIE_NAME = SessionCookies.COOKIE_NAME;
+    public static final String CSRF_HEADER_NAME = CsrfTokens.HEADER_NAME;
 
     private static final String CONFIRMATION =
             "If the address is allowed, a sign-in link has been sent.";
     private static final String INVALID_TOKEN_MESSAGE = "Sign-in link is invalid or expired.";
-    private static final String AUTHENTICATION_REQUIRED_MESSAGE = "Authentication is required.";
 
     private final MagicLinkService magicLinkService;
     private final LoginTokenVerificationService verificationService;
@@ -55,23 +56,23 @@ public class AuthController {
     }
 
     @PostMapping("/verify")
-    ResponseEntity<VerifyResponse> verify(@Valid @RequestBody VerifyRequest request) {
+    ResponseEntity<SessionResponse> verify(@Valid @RequestBody VerifyRequest request) {
         LoginTokenVerificationService.VerifiedSession session = verificationService.verify(request.token())
                 .orElseThrow(() -> new ApiException(
                         HttpStatus.UNAUTHORIZED, "INVALID_OR_EXPIRED_TOKEN", INVALID_TOKEN_MESSAGE));
 
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, sessionCookies.create(session.rawSessionToken()).toString())
-                .body(new VerifyResponse(new UserView(
-                        session.user().id(), session.user().emailNormalized())));
+                .body(sessionResponse(session.user(), session.expiresAt(), session.rawSessionToken()));
     }
 
     @GetMapping("/me")
-    ResponseEntity<MeResponse> me(HttpServletRequest servletRequest) {
-        AuthenticatedSession session = currentSession(servletRequest);
-        return ResponseEntity.ok(new MeResponse(
-                new UserView(session.user().id(), session.user().emailNormalized()),
-                new SessionView(session.expiresAt())));
+    ResponseEntity<SessionResponse> me(
+            AuthenticatedSession session, HttpServletRequest servletRequest) {
+        String rawSessionToken = sessionCookies.read(servletRequest)
+                .orElseThrow(AuthInterceptor::unauthenticated);
+        return ResponseEntity.ok(
+                sessionResponse(session.user(), session.expiresAt(), rawSessionToken));
     }
 
     @PostMapping("/logout")
@@ -82,11 +83,12 @@ public class AuthController {
                 .build();
     }
 
-    private AuthenticatedSession currentSession(HttpServletRequest servletRequest) {
-        return sessionCookies.read(servletRequest)
-                .flatMap(sessionAuthenticationService::authenticate)
-                .orElseThrow(() -> new ApiException(
-                        HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", AUTHENTICATION_REQUIRED_MESSAGE));
+    private static SessionResponse sessionResponse(
+            UserAccount user, Instant expiresAt, String rawSessionToken) {
+        return new SessionResponse(
+                new UserView(user.id(), user.emailNormalized()),
+                new SessionView(expiresAt),
+                CsrfTokens.derive(rawSessionToken));
     }
 
     public record MagicLinkRequest(@NotBlank @Size(max = 320) String email) {
@@ -98,10 +100,7 @@ public class AuthController {
     public record VerifyRequest(@NotBlank @Size(max = 512) String token) {
     }
 
-    public record VerifyResponse(UserView user) {
-    }
-
-    public record MeResponse(UserView user, SessionView session) {
+    public record SessionResponse(UserView user, SessionView session, String csrfToken) {
     }
 
     public record UserView(UUID id, String email) {

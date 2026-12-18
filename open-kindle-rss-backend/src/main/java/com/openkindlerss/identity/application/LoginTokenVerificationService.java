@@ -63,19 +63,25 @@ public class LoginTokenVerificationService {
 
         UserAccount user = maybeUser.get();
         String rawSessionToken = OpaqueTokens.generate();
+        Instant expiresAt = now.plus(sessionTtl);
         sessions.create(new SessionDraft(
                 user.id(),
                 OpaqueTokens.sha256(rawSessionToken),
                 now,
-                now.plus(sessionTtl),
+                expiresAt,
                 now));
-        return Optional.of(new VerifiedSession(rawSessionToken, user));
+        return Optional.of(new VerifiedSession(rawSessionToken, user, expiresAt));
     }
 
     /**
      * 已创建的会话；原始会话令牌只返回给 Web 适配器写入 HttpOnly Cookie。
      */
-    public record VerifiedSession(String rawSessionToken, UserAccount user) {
+    public record VerifiedSession(String rawSessionToken, UserAccount user, Instant expiresAt) {
+
+        @Override
+        public String toString() {
+            return "VerifiedSession[user=" + user + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     private static Duration parseSessionTtl(Duration configuredTtl) {

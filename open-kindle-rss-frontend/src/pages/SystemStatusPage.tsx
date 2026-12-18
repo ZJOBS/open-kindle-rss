@@ -2,6 +2,7 @@ import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Descriptions, Space, Tag, Typography } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchReadiness, type HealthStatus } from '../api/health'
+import { useAuth } from '../auth/useAuth'
 
 const statusColor: Record<HealthStatus, string> = {
   UP: 'green',
@@ -11,6 +12,7 @@ const statusColor: Record<HealthStatus, string> = {
 }
 
 export function SystemStatusPage() {
+  const auth = useAuth()
   const [status, setStatus] = useState<HealthStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -46,9 +48,22 @@ export function SystemStatusPage() {
       <div>
         <Typography.Title level={2}>系统状态</Typography.Title>
         <Typography.Paragraph type="secondary">
-          此页面直接读取后端 readiness 健康端点，用于确认前端代理与后端服务已接通。
+          {auth.status === 'authenticated'
+            ? `已使用 ${auth.user?.email} 登录。此页面读取后端 readiness 与当前会话配置。`
+            : '此页面读取后端 readiness 与当前会话配置。'}
         </Typography.Paragraph>
       </div>
+
+      {auth.status === 'authenticated' && auth.session ? (
+        <Card title="当前会话">
+          <Descriptions column={1} size="small">
+            <Descriptions.Item label="邮箱">{auth.user?.email}</Descriptions.Item>
+            <Descriptions.Item label="会话过期时间">
+              {new Date(auth.session.expiresAt).toLocaleString('zh-CN')}
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      ) : null}
 
       <Card
         title="后端 readiness"

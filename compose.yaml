@@ -1,0 +1,92 @@
+# Open Kindle RSS 本地/单机 Compose 基线。
+# 当前阶段只提供构建配置，尚未在 Docker 环境实际启动验证；详见 docs/11 与 docs/17。
+#
+# 使用前：
+# 1. 创建 secrets/db_password 与 secrets/smtp_password（权限 600，且不要写入仓库）。
+# 2. 通过 shell 导出或同目录 .env 提供 APP_PUBLIC_BASE_URL、APP_ALLOWED_LOGIN_EMAILS、SMTP_* 等变量；
+#    Compose 会读取同目录 .env 做变量插值，但应用自身不会自动加载 .env。
+# 3. 默认仅将 web 绑定到 127.0.0.1:8080；生产 HTTPS 由 NAS 反向代理或独立 TLS 代理终止。
+
+name: open-kindle-rss
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: open_kindle_rss
+      POSTGRES_USER: open_kindle_rss
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U open_kindle_rss -d open_kindle_rss"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # 不映射主机端口：PostgreSQL 仅在 Compose 内部网络可达。
+
+  app:
+    build:
+      context: ./open-kindle-rss-backend
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/open_kindle_rss
+      SPRING_DATASOURCE_USERNAME: open_kindle_rss
+      SPRING_DATASOURCE_PASSWORD_FILE: /run/secrets/db_password
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://127.0.0.1:8080}
+      APP_ALLOWED_LOGIN_EMAILS: ${APP_ALLOWED_LOGIN_EMAILS:-}
+      APP_LOGIN_TOKEN_TTL: ${APP_LOGIN_TOKEN_TTL:-15m}
+      APP_SESSION_TTL: ${APP_SESSION_TTL:-30d}
+      RATE_LIMIT_LOGIN_PER_IP: ${RATE_LIMIT_LOGIN_PER_IP:-10}
+      RATE_LIMIT_LOGIN_PER_EMAIL: ${RATE_LIMIT_LOGIN_PER_EMAIL:-3}
+      RATE_LIMIT_LOGIN_GLOBAL: ${RATE_LIMIT_LOGIN_GLOBAL:-100}
+      RATE_LIMIT_LOGIN_WINDOW: ${RATE_LIMIT_LOGIN_WINDOW:-15m}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-no-reply@example.invalid}
+      SMTP_AUTH: ${SMTP_AUTH:-false}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+    secrets:
+      - db_password
+      - smtp_password
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - app_data:/var/lib/open-kindle-rss
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    # 不直接映射主机端口：只由 web 容器同源代理 /api 与健康探测端点。
+
+  web:
+    build:
+      context: ./open-kindle-rss-frontend
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+volumes:
+  postgres_data:
+  app_data:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password
+  smtp_password:
+    file: ./secrets/smtp_password

@@ -63,6 +63,8 @@ class MagicLinkVerifyIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
                 .andExpect(jsonPath("$.user.id").value(userId.toString()))
                 .andExpect(jsonPath("$.user.email").value(org.hamcrest.Matchers.startsWith("valid-")))
+                .andExpect(jsonPath("$.session.expiresAt").isNotEmpty())
+                .andExpect(jsonPath("$.csrfToken").isNotEmpty())
                 .andReturn();
 
         String setCookie = result.getResponse().getHeader(HttpHeaders.SET_COOKIE);

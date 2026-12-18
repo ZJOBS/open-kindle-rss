@@ -38,9 +38,15 @@
 
 - 当前阶段 1.2 覆盖：邮箱规范化边界、允许列表外/禁用用户不生成 token、token 只存 SHA-256 哈希、默认 TTL、固定基础 URL 链接、本地 GreenMail SMTP sink 收到登录邮件、统一 202 防枚举、空白邮箱 400 验证错误。
 - 当前阶段 1.3 覆盖：有效 magic link 一次性消费并创建会话、重放/过期/未知 token 与禁用用户返回统一 401、空白 token 400 验证错误、HttpOnly/Secure/SameSite=Lax Cookie 属性、会话默认 30 天 TTL、数据库只存会话令牌 SHA-256 哈希。
-- 当前阶段 1.4 覆盖：有效会话访问 `/auth/me` 返回当前用户与会话过期时间并更新 `last_seen_at`；缺失/未知/已撤销/已过期 Cookie 与禁用用户统一返回 401 `UNAUTHENTICATED` 错误包络且不更新最近活跃时间；`/auth/logout` 仅撤销当前会话、清除 Cookie（`Max-Age=0`）且重复调用或无 Cookie 幂等返回 204；verify 颁发的 Cookie 可直接认证 `/auth/me`；`SessionCookies` 单测覆盖 HTTP 公开地址不带 `Secure`、HTTPS 带 `Secure` 与 Cookie 读取边界。
+- 当前阶段 1.4 覆盖：有效会话访问 `/auth/me` 返回当前用户、会话过期时间与 `csrfToken` 并更新 `last_seen_at`；缺失/未知/已撤销/已过期 Cookie 与禁用用户统一返回 401 `UNAUTHENTICATED` 错误包络且不更新最近活跃时间；`/auth/logout` 仅撤销当前会话、清除 Cookie（`Max-Age=0`）；无 Cookie 登出幂等返回 204；verify 颁发的 Cookie 可直接认证 `/auth/me`；`SessionCookies` 单测覆盖 HTTP 公开地址不带 `Secure`、HTTPS 带 `Secure` 与 Cookie 读取边界。
 - 当前阶段 1.5 覆盖：magic link 请求按邮箱、IP、全局固定窗口限流；超限返回 429 `RATE_LIMITED`、`Retry-After` 与匹配请求 ID；被限流请求不创建额外 token；窗口重置、不同 IP/邮箱组合与配置边界（非正数、超过 24h）由单元测试覆盖；未允许邮箱同样消耗 IP 限流，避免通过限流响应推断允许列表。
-- 待覆盖：CSRF、两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离、受保护业务路由的全局认证拦截（如果后续引入）、多实例共享限流（当前为进程内计数）。
+- 当前阶段 1 收尾覆盖（1.6/1.8/1.9）：
+  - `CsrfTokensTest` 验证 CSRF 令牌由会话令牌确定性派生、不同会话令牌得到不同令牌、不包含原始令牌、常量时间比较拒绝空值。
+  - `TwoUserIsolationIntegrationTest` 验证默认 `/api/v1/**` 受保护（未认证 401 `UNAUTHENTICATED`、匹配 `X-Request-Id`、无 `Set-Cookie`）；两个用户的 `/auth/me` 各自返回本人身份；写请求缺失/错误 CSRF 或使用另一用户 CSRF 令牌均 403 `CSRF_FAILED` 且不执行；有效 CSRF 命中测试端点；logout 缺 CSRF 被拒绝、成功后只撤销当前用户会话且另一用户仍可访问；公开 magic-link 端点不需要会话/CSRF。
+  - `SessionAuthIntegrationTest` 验证带会话 Cookie 的 logout 必须提供匹配 `X-CSRF-Token`，否则 403 且会话不撤销；`GlobalApiExceptionHandlerTest`、`SessionAuthIntegrationTest` 验证 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`/api/**` 的 `Cache-Control: no-store` 与 `Retry-After`。
+- 当前阶段 1 收尾覆盖（前端）：`npm run test`（Vitest + Testing Library + jsdom）覆盖 API 客户端错误包络/`Retry-After`/401 会话过期事件/网络错误、未登录重定向 `/login`、登录请求 202/429 提示（含 `Retry-After` 秒数）、验证页在 `StrictMode` 下只提交一次 token 并立即清除地址栏查询参数。CI 工作流已加入 `npm run test`。
+- 待覆盖：两个用户互相请求 subscription/entry favorite/batch/artifact ID 的越权隔离（阶段 2–6 随业务资源实现时补充）；多实例共享限流（当前为进程内计数）；真实浏览器 E2E 与 HTTPS 反向代理后的 Cookie/CSRF/单 IP 限流行为；Docker/Compose 启动验证（当前无 Docker，标阻塞）。
+- 当前 Compose 基线检查：仓库提供 `compose.yaml`、前后端 Dockerfile、nginx.conf 与 `.dockerignore`，可静态审查配置；`docker compose config`、镜像构建和容器启动尚未实际执行，不能作为 AC-12/OPS-05 的通过证据。
 
 ### 数据库迁移与备注
 
@@ -84,7 +90,7 @@
 
 ## 5. CI 质量门禁
 
-每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。单个门禁不适用于阶段时，记录原因和替代证据。
+每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；Docker/镜像构建与 EPUB 校验在后续阶段或目标环境中补充。单个门禁不适用于阶段时，记录原因和替代证据。
 
 测试结果必须是实际命令输出；agent 不得声称跳过的项目已通过。阶段验收分档见 docs/16。
 

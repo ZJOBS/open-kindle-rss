@@ -4,12 +4,13 @@
 
 ## 当前范围
 
-阶段 0.2 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线：
+阶段 0.2 与阶段 1 已建立 PostgreSQL 17 + Flyway + Spring Data JPA 数据层、无密码登录和受保护 SPA 骨架：
 
-- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；已实现 `POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL、IP/邮箱/全局限流）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie，以及 SMTP 适配器/GreenMail 测试 sink。
-- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink。
-- 前端：Vite + React + TypeScript + Ant Design，目前仍只有一个读取后端 readiness 状态的页面。
-- 尚未实现：Docker Compose、CSRF、前端登录页、API 业务功能、其他领域模块的 JPA 映射。
+- 后端：Spring Boot 3.5、Java 25、Actuator 健康端点；数据源由环境变量配置，Flyway 在 `app` schema 执行版本迁移，JPA `ddl-auto=validate` 只校验映射；已映射 `app_user`、`login_token`、`user_session` 的实体与 Spring Data 仓库；已实现统一 API 错误包络与 `X-Request-Id` 请求关联 ID；`POST /api/v1/auth/magic-link` 登录链接请求（允许列表、哈希 token 存储、TTL、IP/邮箱/全局限流）、`POST /api/v1/auth/verify` 一次性 token 校验与会话 Cookie（默认 30 天，只存令牌哈希）、`GET /api/v1/auth/me` 会话校验、`POST /api/v1/auth/logout` 撤销当前会话并清除 Cookie；`/api/v1/**` 默认受 `AuthInterceptor` 保护，写请求对携带会话 Cookie 的请求校验 `X-CSRF-Token`（CSRF 令牌由会话令牌派生，只在 `/auth/verify` 与 `/auth/me` 响应体中返回），响应附加基础安全头；以及 SMTP 适配器/GreenMail 测试 sink。
+- 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；前端使用 Vitest + Testing Library + jsdom。
+- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。
+- Compose 基线：仓库根目录 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `nginx.conf` 已提供 `web + app + db` 三容器结构和非 root 运行配置；本机无 Docker，尚未实际构建或启动验证。
+- 尚未实现：阶段 2–8 的目录/订阅、轮询、正文/搜索/规则/收藏、EPUB、SMTP Kindle 投递、自动调度、其他领域模块的 JPA 映射与真实 NAS 部署验证。
 
 ## 环境要求
 
@@ -70,12 +71,15 @@ npm run dev
 BACKEND_URL=http://127.0.0.1:8080 npm run dev
 ```
 
-构建与静态检查：
+构建、静态检查与测试：
 
 ```bash
 npm run lint
+npm run test
 npm run build
 ```
+
+前端路由：`/login`（请求登录邮件）、`/auth/verify?token=...`（校验后立即清除地址栏 token 并跳转 `/`）、`/`（受保护的 readiness/当前会话页面；未登录或收到 401 时跳转 `/login`）。开发模式通过 Vite 代理访问后端并附加 `Referrer-Policy: no-referrer` 等基础安全头；生产静态托管使用 `nginx.conf` 同源代理 `/api` 与健康端点，并附加 CSP 等安全头。浏览器端 CSRF 令牌保存在 `AuthProvider` 内存中，写请求由 `apiRequest` 自动附带 `X-CSRF-Token`。
 
 ## 目录与模块边界
 
@@ -85,20 +89,22 @@ open-kindle-rss-backend/src/main/java/com/openkindlerss/
   <module>/application/ # 应用服务与跨模块协作接口
   <module>/adapter/     # web、persistence、job 等适配器
   identity/domain/      # EmailAddress、UserAccount、UserStatus、LoginTokenDeliveryStatus
-  identity/application/ # MagicLinkService、端口 LoginTokenStore/UserAccountStore
+  identity/application/ # MagicLinkService、LoginTokenVerificationService、SessionAuthenticationService、LoginRateLimiter 等
   identity/adapter/persistence/ # 当前 JPA 实体 AppUser/LoginToken/UserSession 与 Spring Data 仓库
-  identity/adapter/web/ # AuthController：/api/v1/auth/magic-link
+  identity/adapter/web/ # AuthController、SessionCookies、AuthInterceptor、CsrfInterceptor/CsrfTokens、IdentityWebConfiguration 等
   mail/application/     # MailSender 端口与 MailMessage
   mail/adapter/smtp/    # SmtpMailSender（Spring Mail）
-  common/web/           # 统一 API 错误响应、请求关联 ID 过滤器
-  config/               # 跨模块基础配置（AppProperties、Clock、secret 文件注入）
+  common/web/           # 统一 API 错误响应、请求关联 ID 过滤器、安全响应头过滤器
+  config/               # 跨模块基础配置（AppProperties、RateLimitProperties、Clock、secret 文件注入）
 open-kindle-rss-backend/src/main/resources/
   application.yml       # 数据源、JPA、Flyway、Actuator 运行配置
   db/migration/         # 纯 SQL Flyway 版本迁移
 open-kindle-rss-frontend/src/
-  api/                  # HTTP 访问封装
-  components/           # 跨页面展示组件
-  pages/                # 路由页面
+  api/                  # HTTP 访问封装与统一错误解析/CSRF 头
+  auth/                 # AuthProvider、RequireAuth 与认证上下文
+  components/           # 跨页面展示组件（布局与登出）
+  pages/                # 路由页面（登录、验证、受保护状态页、404）
+  test/                 # Vitest/jsdom 测试环境准备
 ```
 
 后端保持一个 Maven 模块，模块之间只通过 `application` 应用服务接口协作；模块仅使用 `domain`、`application`、`adapter` 分层包，依赖方向为 `adapter → application → domain`。`ModuleArchitectureTest`（ArchUnit）已固化这些规则并随 `./mvnw test` 运行：禁止跨模块循环、禁止跨模块访问 `domain`/`adapter`、禁止 `domain` 依赖框架或 ORM、`config`/`common` 不得反向依赖业务模块，顶层业务包只允许文档定义的模块。跨模块不做 JPA 关联遍历；并发敏感的租约/`SKIP LOCKED`/批量更新使用 `JdbcTemplate` 显式 SQL。前端不直接访问数据库或第三方 feed，所有授权由后端执行。
@@ -137,4 +143,8 @@ SMTP_AUTH=false
 SMTP_STARTTLS=false
 ```
 
-`APP_ALLOWED_LOGIN_EMAILS` 为空时不允许任何邮箱请求登录；允许邮箱首次请求会创建 `ACTIVE` 用户。`SMTP_PASSWORD_FILE` 与 `SMTP_PASSWORD` 二选一，不得同时配置。SMTP 未配置时应用仍可启动，登录请求保持统一响应但 token 投递标记为 `FAILED`。`APP_SESSION_TTL` 控制会话 Cookie 有效期；`APP_PUBLIC_BASE_URL` 使用 `https://` 时 Cookie 自动带 `Secure`，本地 HTTP 开发地址不带。`RATE_LIMIT_LOGIN_*` 控制 magic link 请求限流，计数只保存在当前进程，重启后清空；超限返回 429 与 `Retry-After`。
+`APP_ALLOWED_LOGIN_EMAILS` 为空时不允许任何邮箱请求登录；允许邮箱首次请求会创建 `ACTIVE` 用户，首版没有管理员角色或匿名注册，移除邮箱只阻止新登录而不会立即撤销已有会话（立即撤销需将 `app.app_user.status` 置为 `DISABLED`，详见 docs/11、docs/12）。`SMTP_PASSWORD_FILE` 与 `SMTP_PASSWORD` 二选一，不得同时配置。SMTP 未配置时应用仍可启动，登录请求保持统一响应但 token 投递标记为 `FAILED`。`APP_SESSION_TTL` 控制会话 Cookie 有效期；`APP_PUBLIC_BASE_URL` 使用 `https://` 时 Cookie 自动带 `Secure`，本地 HTTP 开发地址不带（生产必须使用 HTTPS）。`RATE_LIMIT_LOGIN_*` 控制 magic link 请求限流，计数只保存在当前进程，重启后清空；超限返回 429 与 `Retry-After`。经 Compose nginx 代理时后端看到的是代理容器地址，单 IP 桶会共享；详见 docs/11。
+
+## Compose 基线（未在本机验证）
+
+仓库根目录 `compose.yaml` 定义 `web + app + db` 三服务：`web` 仅在 `127.0.0.1:8080` 暴露并托管 SPA/同源代理 `/api`，`app` 与 `db` 不映射主机端口，秘密通过 `secrets/db_password` 与 `secrets/smtp_password` 文件注入，数据保存在 `postgres_data` 与 `app_data` 卷。当前开发机无 Docker，尚未执行 `docker compose build`/`up` 或容器健康检查；使用前请按 docs/11 创建 secrets、准备 PostgreSQL 17 并固定基础镜像版本/digest。前端和后端 Dockerfile 均使用多阶段构建与非 root 运行用户，nginx 附加 CSP 与 `Referrer-Policy: no-referrer`。

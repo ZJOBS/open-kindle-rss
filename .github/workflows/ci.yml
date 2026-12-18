@@ -37,6 +37,9 @@ jobs:
       - name: Lint
         working-directory: open-kindle-rss-frontend
         run: npm run lint
+      - name: Test
+        working-directory: open-kindle-rss-frontend
+        run: npm run test
       - name: Build
         working-directory: open-kindle-rss-frontend
         run: npm run build

@@ -52,6 +52,8 @@ class LoginTokenVerificationServiceTest {
         assertThat(draft.sessionHash()).isEqualTo(OpaqueTokens.sha256(session.rawSessionToken()));
         assertThat(Base64.getUrlDecoder().decode(session.rawSessionToken())).hasSize(32);
         assertThat(session.user().emailNormalized()).isEqualTo("Alice@example.com");
+        assertThat(session.expiresAt()).isEqualTo(NOW.plus(Duration.ofDays(30)));
+        assertThat(session.toString()).doesNotContain(session.rawSessionToken());
     }
 
     @Test

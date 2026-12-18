@@ -50,8 +50,9 @@ open-kindle-rss/
 ## 代码结构
 
 ~~~text
+compose.yaml                Docker Compose 基线（web + app + db；尚未在本机 Docker 验证）
 open-kindle-rss-backend/    Spring Boot 3 + Java 25（Maven Wrapper）
 open-kindle-rss-frontend/   Vite + React + TypeScript + Ant Design
 ~~~
 
-当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式，以及阶段 1.2–1.5 的 magic link 请求与校验、会话 Cookie/`/auth/me`/登出和登录请求限流（SMTP 测试 sink）；构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实施证据见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。
+当前包含阶段 0 的前后端可构建骨架、PostgreSQL 17 + Flyway + Spring Data JPA 数据层基线、统一 API 错误格式，以及阶段 1 的 magic link 请求/校验、会话 Cookie、`/auth/me`、登出、登录请求限流、默认认证拦截、CSRF 同步器令牌、前端登录/验证页与受保护 SPA、两用户隔离测试和 Compose/Dockerfile/nginx 配置基线（SMTP 测试 sink）。代码与配置注释统一为中文，数据库表/列与 identity 实体已有中文备注。构建与运行命令见 [DEVELOPMENT.md](DEVELOPMENT.md)，实际验证证据、阻塞项与后续入口见 [docs/17-implementation-status.md](docs/17-implementation-status.md)。

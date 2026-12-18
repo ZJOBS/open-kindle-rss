@@ -29,9 +29,10 @@
 
 - 业务模块包固定为 `identity`、`catalog`、`subscription`、`ingestion`、`content`、`library`、`delivery`、`epub`、`mail`、`operations`；每个模块的生产代码只能位于 `<module>.domain`、`<module>.application`、`<module>.adapter` 之下。
 - 依赖方向为 `adapter → application → domain`。`domain` 只依赖 JDK 与受限的 `common`；`application` 不依赖本模块 `adapter`；跨模块只能依赖对方的 `application` 包，不能直接访问对方 `domain` 或 `adapter`；模块之间不得出现循环依赖。
-- `config` 与 `common` 不得反向依赖业务模块；根包 `com.openkindlerss` 只放 Spring Boot 启动类。当前 `config` 用于跨模块基础配置（如 secret 文件注入）；`common.web` 已建立，用于统一 API 错误响应和请求关联 ID 过滤，不得放入业务规则或演变为无边界工具包。
+- `config` 与 `common` 不得反向依赖业务模块；根包 `com.openkindlerss` 只放 Spring Boot 启动类。当前 `config` 用于跨模块基础配置（如 secret 文件注入、限流配置）；`common.web` 已建立，用于统一 API 错误响应、请求关联 ID 过滤（`RequestIdFilter`）与基础安全响应头（`SecurityHeadersFilter`），不得放入业务规则或演变为无边界工具包。
 - 持久化适配器放在 `<module>.adapter.persistence`：当前 `identity` 的 JPA 实体 `AppUser`、`LoginToken`、`UserSession` 与 Spring Data 仓库位于 `com.openkindlerss.identity.adapter.persistence`；纯领域枚举位于 `identity.domain`。领域包不得引入 Spring、Jakarta Persistence、Hibernate、Jackson、Rome、Jsoup 等框架或基础设施依赖。
 - 当前 `mail` 模块提供 `mail.application.MailSender`/`MailMessage` 端口和 `mail.adapter.smtp.SmtpMailSender` 适配器；`identity.application.MagicLinkService` 只依赖 `mail.application`，具体 SMTP 实现留在适配器包。
+- 当前 `identity.adapter.web` 除 `AuthController` 与 `SessionCookies` 外，还包含默认保护 `/api/v1/**` 的 `AuthInterceptor`、写请求 CSRF 校验 `CsrfInterceptor`、基于会话令牌的 `CsrfTokens`、当前会话参数解析 `CurrentSessionArgumentResolver` 以及注册拦截器和公开端点白名单的 `IdentityWebConfiguration`。业务模块新增受保护控制器时直接声明 `AuthenticatedSession` 参数即可，不应手工复制会话校验逻辑；公开端点必须显式加入白名单并说明理由。
 
 ## 3. 运行时组件
 

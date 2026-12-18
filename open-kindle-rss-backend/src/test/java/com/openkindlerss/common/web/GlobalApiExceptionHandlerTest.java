@@ -31,7 +31,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(controllers = GlobalApiExceptionHandlerTest.TestController.class)
-@Import({GlobalApiExceptionHandler.class, RequestIdFilter.class, GlobalApiExceptionHandlerTest.TestController.class})
+@Import({
+    GlobalApiExceptionHandler.class,
+    RequestIdFilter.class,
+    SecurityHeadersFilter.class,
+    GlobalApiExceptionHandlerTest.TestController.class
+})
 class GlobalApiExceptionHandlerTest {
 
     @Autowired
@@ -129,6 +134,16 @@ class GlobalApiExceptionHandlerTest {
         mockMvc.perform(delete("/api/v1/test/ok"))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.error.code").value("METHOD_NOT_ALLOWED"));
+    }
+
+    @Test
+    void responsesCarrySecurityHeadersAndApiResponsesAreNotCached() throws Exception {
+        mockMvc.perform(get("/api/v1/test/ok"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("X-Frame-Options", "DENY"))
+                .andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"));
     }
 
     @Test

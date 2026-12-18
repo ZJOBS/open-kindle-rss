@@ -6,10 +6,10 @@ export function NotFoundPage() {
     <Result
       status="404"
       title="页面不存在"
-      subTitle="当前工程骨架只提供系统状态页。"
+      subTitle="请检查访问地址是否正确。"
       extra={
         <Link to="/">
-          <Button type="primary">返回系统状态</Button>
+          <Button type="primary">返回首页</Button>
         </Link>
       }
     />

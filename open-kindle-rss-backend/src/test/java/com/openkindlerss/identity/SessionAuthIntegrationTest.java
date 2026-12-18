@@ -68,12 +68,24 @@ class SessionAuthIntegrationTest extends PostgresIntegrationTest {
                         .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, rawSessionToken)))
                 .andExpect(status().isOk())
                 .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
+                .andExpect(header().string("Referrer-Policy", "no-referrer"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.user.id").value(userId.toString()))
                 .andExpect(jsonPath("$.user.email").value(org.hamcrest.Matchers.startsWith("me-")))
                 .andExpect(jsonPath("$.session.expiresAt").value(expiresAt.toString()))
+                .andExpect(jsonPath("$.csrfToken").isNotEmpty())
                 .andReturn();
 
-        assertThat(result.getResponse().getContentAsString()).doesNotContain(rawSessionToken);
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain(rawSessionToken)
+                .contains("\"csrfToken\"");
+
+        MvcResult repeated = mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, rawSessionToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(csrfToken(repeated)).isEqualTo(csrfToken(result));
         assertThat(lastSeenAt(sessionId)).isAfter(initialLastSeen);
     }
 
@@ -132,8 +144,11 @@ class SessionAuthIntegrationTest extends PostgresIntegrationTest {
         UUID otherSessionId = insertSession(
                 userId, otherToken, expiresAt, Instant.now(), null);
 
+        String csrfToken = csrfTokenFor(currentToken);
+
         mockMvc.perform(post("/api/v1/auth/logout")
-                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, currentToken)))
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, currentToken))
+                        .header(AuthController.CSRF_HEADER_NAME, csrfToken))
                 .andExpect(status().isNoContent())
                 .andExpect(header().string(
                         HttpHeaders.SET_COOKIE,
@@ -154,9 +169,39 @@ class SessionAuthIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.id").value(userId.toString()));
 
-        mockMvc.perform(post("/api/v1/auth/logout")
-                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, currentToken)))
+        // 浏览器在 Max-Age=0 后不再携带 Cookie，此时重复登出保持幂等 204。
+        mockMvc.perform(post("/api/v1/auth/logout"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void logoutWithSessionCookieRequiresMatchingCsrfToken() throws Exception {
+        UUID userId = insertUser("logout-csrf-" + UUID.randomUUID() + "@example.com", "ACTIVE");
+        String token = "csrf-logout-" + UUID.randomUUID();
+        UUID sessionId = insertSession(
+                userId, token, Instant.now().plus(Duration.ofDays(1)), Instant.now(), null);
+        String csrfToken = csrfTokenFor(token);
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, token)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"))
+                .andExpect(jsonPath("$.error.retryable").value(false))
+                .andExpect(header().exists(RequestIdFilter.HEADER_NAME));
+        assertThat(revokedAt(sessionId)).isNull();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, token))
+                        .header(AuthController.CSRF_HEADER_NAME, "wrong-token"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error.code").value("CSRF_FAILED"));
+        assertThat(revokedAt(sessionId)).isNull();
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, token))
+                        .header(AuthController.CSRF_HEADER_NAME, csrfToken))
+                .andExpect(status().isNoContent());
+        assertThat(revokedAt(sessionId)).isNotNull();
     }
 
     @Test
@@ -191,6 +236,22 @@ class SessionAuthIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.user.id").value(userId.toString()))
                 .andExpect(jsonPath("$.user.email").value(org.hamcrest.Matchers.startsWith("chain-")));
+    }
+
+    private String csrfTokenFor(String rawSessionToken) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/v1/auth/me")
+                        .cookie(new Cookie(AuthController.SESSION_COOKIE_NAME, rawSessionToken)))
+                .andExpect(status().isOk())
+                .andReturn();
+        return csrfToken(result);
+    }
+
+    private String csrfToken(MvcResult result) throws Exception {
+        String token = objectMapper.readTree(result.getResponse().getContentAsString())
+                .path("csrfToken")
+                .asText();
+        assertThat(token).isNotBlank();
+        return token;
     }
 
     private MvcResult assertUnauthenticated(String rawSessionToken) throws Exception {

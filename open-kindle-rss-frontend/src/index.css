@@ -26,11 +26,24 @@ body,
 
 .app-header {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 12px;
   background: #ffffff;
   border-bottom: 1px solid #e6e8eb;
   padding-inline: 32px;
+  height: auto;
+  min-height: 64px;
+  line-height: normal;
+  padding-block: 8px;
+}
+
+.app-brand {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .app-title {
@@ -40,6 +53,10 @@ body,
 
 .app-subtitle {
   color: #6b7280;
+}
+
+.app-header-actions {
+  flex-wrap: wrap;
 }
 
 .app-content {
@@ -53,6 +70,38 @@ body,
   text-align: center;
 }
 
+.layout-alert {
+  margin-bottom: 16px;
+}
+
 .page-stack {
   width: 100%;
+}
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #f5f6f7;
+}
+
+.auth-card {
+  width: min(440px, 100%);
+}
+
+.auth-title {
+  margin-top: 0 !important;
+  margin-bottom: 8px !important;
+}
+
+.auth-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
 }

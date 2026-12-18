@@ -44,3 +44,12 @@ tmp/
 .env.*
 !.env.example
 secrets/
+
+# 前端构建与依赖锁定所需的 JSON 配置（避免被用户级 *.json 忽略规则漏提交）
+!open-kindle-rss-frontend/package.json
+!open-kindle-rss-frontend/package-lock.json
+!open-kindle-rss-frontend/tsconfig.json
+!open-kindle-rss-frontend/tsconfig.app.json
+!open-kindle-rss-frontend/tsconfig.node.json
+!open-kindle-rss-frontend/.oxlintrc.json
+!open-kindle-rss-frontend/.prettierrc.json

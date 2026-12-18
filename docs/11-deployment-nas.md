@@ -8,90 +8,88 @@
 
 ## 2. Compose 服务边界
 
+仓库根目录已提供阶段 1 Compose 基线 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `open-kindle-rss-frontend/nginx.conf`。当前结构为三个服务：
+
+- `db`：`postgres:17`，通过 `POSTGRES_PASSWORD_FILE=/run/secrets/db_password` 读取密码；不映射任何主机端口；数据持久化到 `postgres_data` 卷；`pg_isready` 健康检查。
+- `app`：由后端多阶段 Dockerfile 构建（JDK 25 构建、JRE 25 运行、非 root UID `10001`）；通过 `SPRING_DATASOURCE_PASSWORD_FILE` 与 `SMTP_PASSWORD_FILE` 读取 secret；不映射主机端口，仅由 `web` 同源代理访问 `/api` 和健康探测端点；`app_data` 卷挂载到 `/var/lib/open-kindle-rss`；readiness 健康检查通过 `curl` 探测。
+- `web`：由前端多阶段 Dockerfile 构建并用 `nginxinc/nginx-unprivileged` 非 root 运行；托管 SPA 静态文件，SPA 路由回退到 `index.html`，同源代理 `/api/` 与 `/actuator/health/liveness`、`/actuator/health/readiness`（不代理其他 Actuator 端点）；附加 CSP、`Referrer-Policy: no-referrer`、`X-Content-Type-Options`、`X-Frame-Options` 与 `Permissions-Policy` 响应头；仅暴露 `127.0.0.1:8080:8080`。
+
+关键配置与拓扑摘要：
+
 ~~~yaml
 services:
-  app:
-    image: registry-or-local/open-kindle-rss:PINNED_VERSION
-    restart: unless-stopped
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/open_kindle_rss
-      SPRING_DATASOURCE_USERNAME: open_kindle_rss
-      SPRING_DATASOURCE_PASSWORD_FILE: /run/secrets/db_password
-      APP_PUBLIC_BASE_URL: https://reader.example.invalid
-      APP_TIMEZONE: Asia/Shanghai
-      SMTP_HOST: smtp.example.invalid
-      SMTP_PORT: "587"
-      SMTP_USERNAME: user@example.invalid
-      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
-    secrets:
-      - db_password
-      - smtp_password
-    depends_on:
-      db:
-        condition: service_healthy
-    ports:
-      - "127.0.0.1:8080:8080"
-    volumes:
-      - app_data:/var/lib/open-kindle-rss
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-
   db:
     image: postgres:17
-    restart: unless-stopped
     environment:
-      POSTGRES_DB: open_kindle_rss
-      POSTGRES_USER: open_kindle_rss
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password
-    secrets:
-      - db_password
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
+    secrets: [db_password]
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    # 无 ports：仅内部网络可达
+
+  app:
+    build: ./open-kindle-rss-backend
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/open_kindle_rss
+      SPRING_DATASOURCE_PASSWORD_FILE: /run/secrets/db_password
+      SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+      APP_PUBLIC_BASE_URL: ${APP_PUBLIC_BASE_URL:-http://127.0.0.1:8080}
+      APP_ALLOWED_LOGIN_EMAILS: ${APP_ALLOWED_LOGIN_EMAILS:-}
+    secrets: [db_password, smtp_password]
+    depends_on:
+      db: {condition: service_healthy}
+    volumes: [app_data:/var/lib/open-kindle-rss]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U open_kindle_rss -d open_kindle_rss"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health/readiness"]
+    # 无 ports：由 web 同源代理
+
+  web:
+    build: ./open-kindle-rss-frontend
+    depends_on:
+      app: {condition: service_healthy}
+    ports: ["127.0.0.1:8080:8080"]
 
 volumes:
   postgres_data:
   app_data:
 
 secrets:
-  db_password:
-    file: ./secrets/db_password
-  smtp_password:
-    file: ./secrets/smtp_password
+  db_password: {file: ./secrets/db_password}
+  smtp_password: {file: ./secrets/smtp_password}
 ~~~
 
-以上是结构示例而非可直接部署成品：镜像名、Compose 文件、健康检查工具、主机端口、反向代理、资源限制和用户权限需随交付产物确定。应用已支持 `SPRING_DATASOURCE_PASSWORD_FILE` 与 `SMTP_PASSWORD_FILE`（分别与直接密码变量二选一），且登录邮件通过 SMTP 配置发送；Docker/Compose 实机验证尚未执行。不得把 `.invalid` 示例值用于生产。
+完整变量、健康检查间隔和注释以仓库根目录 `compose.yaml` 为准。该基线**尚未执行 `docker compose build/up` 或真实容器/独立 PostgreSQL 验证**（当前开发机无 Docker），不能视为已通过部署验收；基础镜像当前使用主版本/次版本 tag，发布到 NAS 前须在目标环境验证并固定到 patch 版本或 digest；资源限制、反向代理及用户权限仍需随交付产物确定。应用已支持 `SPRING_DATASOURCE_PASSWORD_FILE` 与 `SMTP_PASSWORD_FILE`（分别与直接密码变量二选一），且登录邮件通过 SMTP 配置发送。不得把 `.invalid` 示例值用于生产。
+
+注意：`web` 容器代理 `/api/` 时，后端应用当前通过 `request.getRemoteAddr()` 获取来源 IP，看到的是 nginx 容器地址而非最终客户端地址；因此经 `web` 访问时所有客户端的单 IP 登录限流会共享同一计数桶。邮箱与全局限流仍有效；应用尚未解析可信代理转发头（`X-Forwarded-For` 等不应在未配置可信代理时信任）。在实现可信代理白名单之前，不要依赖单 IP 阈值做公网防滥用；当前基线适合 loopback/VPN/可信内网并配合全局限流。
 
 ## 3. 网络暴露
 
 - PostgreSQL 只加入内部 Compose 网络，不映射 NAS 主机公网端口。
-- 应用端口默认仅绑定 loopback，并由 HTTPS 反向代理访问；如 NAS 内置代理需要不同绑定，按实际网络做最小暴露。
-- 不直接向公网暴露未启用 HTTPS 的 magic link 登录页面。
-- 管理端点、Actuator 详细信息不公开；反向代理设置上传/下载体积和超时与应用配置一致。
+- 应用容器不直接映射主机端口，由 `web` 容器同源代理；`web` 默认仅绑定 loopback（`127.0.0.1:8080`），并由 HTTPS 反向代理访问；如 NAS 内置代理需要不同绑定，按实际网络做最小暴露。
+- 不直接向公网暴露未启用 HTTPS 的 magic link 登录页面；生产环境 `APP_PUBLIC_BASE_URL` 必须为 `https://`，否则会话 Cookie 不带 `Secure` 且登录链接协议错误。
+- 管理端点、Actuator 详细信息不公开；nginx 仅代理 `/actuator/health/liveness` 与 `/actuator/health/readiness`；反向代理设置上传/下载体积和超时与应用配置一致。
 - 个人部署建议仅通过 VPN、可信 LAN 或带身份保护的 HTTPS 入口访问。具体入口由用户环境决定。
 
 ## 4. 持久化与权限
 
 - PostgreSQL 数据卷必须使用 NAS 持久化目录；升级/重建容器不得删除卷。
-- app_data 用于应用需要保留的生成 EPUB（若启用归档）和必要本地状态；临时抓取/EPUB 工作目录单独放在可清理位置。
-- 文件所有者按镜像非 root UID 设置；首次启动说明如何在 NAS 界面配置权限，避免将数据卷设为全局可写。
+- `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于应用需要保留的生成 EPUB（若启用归档）和必要本地状态；临时抓取/EPUB 工作目录单独放在可清理位置。
+- 后端镜像以非 root UID `10001` 运行并预创建 `/var/lib/open-kindle-rss`（目录权限 `0750`）；首次启动需在 NAS 确认卷所有者/权限，避免将数据卷设为全局可写。
 - NAS 快照不替代异机/异介质备份；见 docs/13。
 
 ## 5. 首次部署
 
-1. 复制 Compose 示例和 .env.example；创建 secrets 文件并收紧权限，不把实际 secret 发给 agent 或提交 Git。
-2. 设置公共基础 URL、时区、允许登录邮箱、SMTP 参数和持久化目录。
-3. 启动 PostgreSQL，检查健康状态；首次启动 app 执行数据库迁移并报告版本。
-4. 通过安全初始化流程创建管理员邮箱，发送并验证 magic link。
-5. 配置 Kindle 收件地址和 SMTP 发件允许列表；执行小规模手动投递。
-6. 检查备份可运行后，才启用自动 Quartz 投递计划。
+1. 参考仓库 `compose.yaml` 与 `.env.example`，通过 shell 或同目录 `.env` 提供变量（Compose 只用 `.env` 做变量插值，应用自身不会自动加载 `.env`）；创建 `secrets/db_password` 与 `secrets/smtp_password` 文件并收紧权限（如 `chmod 600`），不把实际 secret 发给 agent 或提交 Git。两者都是必需文件；暂未启用 SMTP 时也需在 `smtp_password` 放一个非 `change-me` 的本地随机占位值，启用 SMTP 时替换为真实密码。
+2. 设置 `APP_PUBLIC_BASE_URL`（生产必须为 `https://`）、允许登录邮箱 `APP_ALLOWED_LOGIN_EMAILS`、SMTP 参数与持久化目录；`APP_ALLOWED_LOGIN_EMAILS` 为空时无人可登录。
+3. 启动 PostgreSQL 并检查健康状态；首次启动 `app` 执行 Flyway 迁移并报告版本；检查 readiness。
+4. 管理员语义（阶段 1 收尾确认）：首版没有独立管理员账户、管理员角色、默认密码或初始化令牌。部署管理员通过 `APP_ALLOWED_LOGIN_EMAILS` 指定可登录邮箱；允许邮箱首次请求 magic link 时自动创建 `ACTIVE` 用户。随后按登录页提示完成邮件验证。增加用户只需把邮箱加入允许列表并重启/重新部署应用；移除邮箱只阻止新的登录请求，已存在的活跃会话不会立即失效。需要立即撤销某用户访问时，由数据库管理员将其 `app.app_user.status` 设为 `DISABLED` 并记录审计，例如：
+   ```sql
+   UPDATE app.app_user
+   SET status = 'DISABLED', updated_at = now()
+   WHERE email_normalized = '<规范化邮箱>';
+   ```
+   该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。
+5. 配置 Kindle 收件地址和 SMTP 发件允许列表（Kindle 投递为阶段 6；阶段 1 仅验证登录邮件）；执行小规模手动投递。
+6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。
 
 初始化令牌或默认密码不得写在日志或永久文档中。若初始化流程失败，提供安全可重复执行的恢复说明。
 

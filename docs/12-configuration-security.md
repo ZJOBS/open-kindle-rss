@@ -12,7 +12,7 @@
 |---|---|---|
 | APP_PUBLIC_BASE_URL | 登录链接和 API 基础 URL | 否，必须正确 |
 | APP_TIMEZONE | 系统默认时区；用户计划仍存 IANA 区 | 否 |
-| APP_ALLOWED_LOGIN_EMAILS | 初始个人实例允许登录列表（逗号分隔） | 隐私敏感配置 |
+| APP_ALLOWED_LOGIN_EMAILS | 管理员维护的允许登录邮箱列表（逗号分隔）；空列表默认无人可登录，首版无管理员角色/匿名注册 | 隐私敏感配置 |
 | SPRING_DATASOURCE_URL / USERNAME | 数据库连接 | 否 |
 | SPRING_DATASOURCE_PASSWORD_FILE 或 SPRING_DATASOURCE_PASSWORD | PostgreSQL 凭据；二选一 | 是 |
 | SMTP_HOST / PORT / USERNAME / AUTH / STARTTLS | SMTP 连接；默认端口 587、`AUTH=false`、`STARTTLS=true` | 用户名可能敏感 |
@@ -34,14 +34,15 @@
 
 - 登录 token 用安全随机数生成，足够熵；数据库只保留加盐或不可逆哈希；一次性、短时有效、不可重放。
 - 请求 magic link 对存在/不存在邮箱返回相同文案与近似响应，避免枚举；按 IP、邮箱和全局限制频率；错误响应不泄露账户状态。
-- 当前实现（阶段 1.2）：`APP_ALLOWED_LOGIN_EMAILS` 控制允许邮箱（空列表默认无人可登录）；允许邮箱首次请求创建 `ACTIVE` 用户；原始 token 不落库，只存 SHA-256 哈希；默认 15 分钟 TTL；请求 IP 仅以 SHA-256 哈希存 `request_ip_hash`；固定使用 `APP_PUBLIC_BASE_URL` 生成链接。频率限制尚未实现，下一任务补齐后才能视为满足 SEC-05。
+- 当前实现（阶段 1.2）：`APP_ALLOWED_LOGIN_EMAILS` 控制允许邮箱（空列表默认无人可登录）；允许邮箱首次请求创建 `ACTIVE` 用户；原始 token 不落库，只存 SHA-256 哈希；默认 15 分钟 TTL；请求 IP 仅以 SHA-256 哈希存 `request_ip_hash`；固定使用 `APP_PUBLIC_BASE_URL` 生成链接。
 - 当前实现（阶段 1.3）：`POST /api/v1/auth/verify` 通过数据库条件更新原子消费一次性 token（仅未消费且未过期时写入 `consumed_at`），并在同一事务中创建会话；原始会话令牌为 32 字节安全随机数，只写入 HttpOnly、SameSite=Lax、Path=/ 的 `okr_session` Cookie，数据库只存 SHA-256 哈希。`APP_PUBLIC_BASE_URL` 为 `https://` 时 Cookie 自动带 Secure，本地 `http://` 开发地址不带 Secure，生产必须使用 HTTPS。会话默认 30 天（`APP_SESSION_TTL`，本项目候选值）；同一 token 重放、过期 token、未知 token 和禁用用户均返回统一 401，且不创建会话。
-- 当前实现（阶段 1.4）：`GET /api/v1/auth/me` 与后续受保护端点通过 `SessionAuthenticationService` 按 Cookie 令牌的 SHA-256 哈希查询会话，校验未撤销、未过期且所属用户未禁用，成功时更新 `last_seen_at`；任何失败原因统一返回 401 `UNAUTHENTICATED`，不区分未知/过期/撤销/禁用。`POST /api/v1/auth/logout` 仅撤销当前有效会话（条件更新 `revoked_at`），清除 Cookie 并幂等返回 204，不影响其他会话。当前尚未实现全局认证过滤器或受保护路由声明，后续业务控制器必须显式调用会话校验服务；CSRF 校验尚未实现，SEC-05 仍未完全满足。
-- 当前实现（阶段 1.5）：`POST /api/v1/auth/magic-link` 在允许列表判断前按来源 IP、邮箱和全局固定窗口限流；默认 15 分钟单 IP 10 次、单邮箱 3 次、全局 100 次（本项目候选值，`RATE_LIMIT_LOGIN_*` 可调，窗口 1s–24h）。超限返回 429 `RATE_LIMITED` 与 `Retry-After`，不创建用户/token、不发邮件；限流对所有邮箱一致，避免通过 429 推断允许列表。计数器为进程内 Guava Cache，键只保存 IP/邮箱的 SHA-256 哈希，最多跟踪 10,000 个键，应用重启后清空；单实例个人部署可接受，多实例部署需替换为共享限流器。
-- 登录 token 仅承载一次认证，不用作长期会话。验证成功后创建新会话，存储其哈希，设置 Secure/HttpOnly/SameSite Cookie，并校验 CSRF。
+- 当前实现（阶段 1.4/1.6 更新）：`SessionAuthenticationService` 按 Cookie 令牌的 SHA-256 哈希查询会话，校验未撤销、未过期且所属用户未禁用，成功时更新 `last_seen_at`；任何失败原因统一返回 401 `UNAUTHENTICATED`，不区分未知/过期/撤销/禁用。`identity.adapter.web.AuthInterceptor` 默认保护所有 `/api/v1/**` 端点，仅显式白名单公开 `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/verify`、`POST /api/v1/auth/logout`；`/auth/me` 与后续业务控制器通过 `CurrentSessionArgumentResolver` 注入 `AuthenticatedSession`，不再需要手工调用会话校验。`POST /api/v1/auth/logout` 仅撤销当前有效会话（条件更新 `revoked_at`），清除 Cookie 并返回 204，不影响其他会话；无 Cookie 时幂等返回 204，携带 Cookie 时必须通过 CSRF 校验。
+- 当前实现（阶段 1.5）：`POST /api/v1/auth/magic-link` 在允许列表判断前按来源 IP、邮箱和全局固定窗口限流；默认 15 分钟单 IP 10 次、单邮箱 3 次、全局 100 次（本项目候选值，`RATE_LIMIT_LOGIN_*` 可调，窗口 1s–24h）。超限返回 429 `RATE_LIMITED` 与 `Retry-After`，不创建用户/token、不发邮件；限流对所有邮箱一致，避免通过 429 推断允许列表。计数器为进程内 Guava Cache，键只保存 IP/邮箱的 SHA-256 哈希，最多跟踪 10,000 个键，应用重启后清空；单实例个人部署可接受，多实例部署需替换为共享限流器。限制：经 Compose `web` nginx 代理时 `getRemoteAddr()` 是代理容器地址，单 IP 桶会被所有客户端共享；未实现可信代理转发头解析，阶段 1 不将单 IP 桶作为唯一公网防线。
+- 当前实现（阶段 1.6，CSRF 与安全响应头）：采用同步器令牌模式。服务端用原始会话令牌对固定标签做 HMAC-SHA256 派生 `csrfToken`，只通过 `/auth/verify` 与 `/auth/me` 的 JSON 响应返回给同源前端（不写入 Cookie、URL、数据库或日志）；每个会话对应唯一令牌，随会话变化。携带 `okr_session` Cookie 的 POST/PUT/PATCH/DELETE 请求（包括 logout）必须带匹配的 `X-CSRF-Token` 头，使用常量时间比较；缺失/不匹配返回 403 `CSRF_FAILED`（`retryable=false`）。`magic-link` 与 `verify` 不使用会话 Cookie，显式豁免 CSRF。前端在 `AuthProvider` 内存中保存令牌，所有写请求由 API 客户端自动附加；页面刷新后重新请求 `/auth/me` 获取。未引入 `okr_csrf` Cookie，也无需数据库迁移。后端所有响应附加 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`，`/api/**` 附加 `Cache-Control: no-store`；nginx 额外附加 CSP（`script-src 'self'`、`style-src 'self' 'unsafe-inline'` 以兼容 Ant Design 运行时样式）与 `Permissions-Policy`。开发模式下 Vite 也设置 `Referrer-Policy` 等基础安全头。
+- 登录 token 仅承载一次认证，不用作长期会话。验证成功后创建新会话，存储其哈希，设置 Secure/HttpOnly/SameSite Cookie，并按上述同步器令牌校验 CSRF。
 - 邮件链接使用固定配置的 APP_PUBLIC_BASE_URL，不基于不可信 Host header 拼接。
-- 禁止将 magic link token 放在外部分析/追踪系统；页面加载后清除 URL token，并设置严格 Referrer-Policy。
-- 账户允许列表由部署方维护；首版默认不开匿名公开注册。用户增加/撤销需有管理员文档。
+- 禁止将 magic link token 放在外部分析/追踪系统；前端验证页读取 token 后立即用 `history.replaceState` 清除 URL 参数，前端 `index.html`、Vite 开发头与 nginx 均设置严格 `Referrer-Policy: no-referrer`。
+- 账户允许列表由部署方维护；首版没有管理员角色/管理界面，也不开放匿名公开注册。`APP_ALLOWED_LOGIN_EMAILS` 中的邮箱首次登录自动创建 `ACTIVE` 用户；从允许列表移除只阻止新登录，不会立即撤销已有会话。需要立即撤销活跃会话时由数据库管理员将 `app.app_user.status` 置为 `DISABLED`（当前需手工执行并记录审计）；增加/撤销流程记录在 docs/11 第 5 节。
 
 ## 3. SSRF 与抓取边界
 
@@ -64,8 +65,8 @@ SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证
 
 ## 6. 网络和部署安全
 
-- PostgreSQL 无 host port；应用管理端点不公开；生产 HTTPS 配置和可信代理 header 白名单明确。
-- 不信任任意 X-Forwarded-*；由部署指定的反向代理地址提供转发头。
+- PostgreSQL 无 host port；应用容器默认不映射主机端口，仅 `web` 绑定 loopback；nginx 只代理 `/api/` 与两个健康探测端点，不代理其他 Actuator 管理端点；生产 HTTPS 配置和可信代理 header 白名单明确。
+- 不信任任意 X-Forwarded-*；应用当前不读取转发头，等待后续引入按代理地址白名单校验后再用于客户端 IP/协议判断。Compose `web` 代理造成的单 IP 限流桶问题见第 2 节。
 - 默认关闭调试模式、SQL 参数日志、Swagger 公开入口和堆栈返回。
 - CORS 默认同源；若外部域名分离，明确配置精确 origin，禁止 wildcard + credentials。
 - 安全更新、备份和暴露面检查频率由用户按环境管理；具体运维流程记录在 docs/13。

@@ -2,16 +2,16 @@
 
 ## 当前状态
 
-**状态：** 阶段 1 进行中（阶段 0 已完成的基线保留，Compose/真实容器验证仍因无 Docker 阻塞）。阶段 1.1 统一 API 错误格式与请求关联 ID、阶段 1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、阶段 1.3 magic link 校验/一次性消费与会话 Cookie、阶段 1.4 会话校验/`/auth/me`/登出、阶段 1.5 登录请求限流已完成；基线 schema 备注和代码注释已统一为中文；CSRF 和前端登录页面尚未实现。
+**状态：** 阶段 1 代码与自动化测试完成，部署运行验证阻塞。阶段 1.1 统一 API 错误格式与请求关联 ID、1.2 允许邮箱的 magic link 请求与 SMTP 测试 sink、1.3 magic link 校验/一次性消费与会话 Cookie、1.4 会话校验/`/auth/me`/登出、1.5 登录请求限流、1.6 CSRF 防护与安全响应头、1.7 前端登录/验证/受保护 SPA 与前端测试、1.8 全局默认认证拦截与公开端点白名单、1.9 两用户会话/CSRF 隔离测试、1.10 管理员/允许列表语义文档、1.11 Compose/Dockerfile/nginx 基线均已完成；1.12 文档与构建验证已完成。**尚未执行** `docker compose config/build/up`、容器健康检查、真实浏览器手工验证与 HTTPS 反向代理验证（本机无 Docker），因此阶段 1 退出条件中的“本地 Compose 可启动”仍为阻塞项。
 
-**最近更新：** 2026-12-17
+**最近更新：** 2026-12-18
 
 ## 阶段状态
 
 | 阶段 | 状态 | 证据/链接 | 阻塞或备注 |
 |---|---|---|---|
 | 0 验证与架构基线 | 进行中（0.1 框架骨架；0.2 数据层基线；Lombok 接入；环境样例与数据库密码 `_FILE` 读取；模块依赖规则/ArchUnit；基线表/列数据库备注与 identity 实体 JavaDoc 已完成） | [open-kindle-rss-backend/](../open-kindle-rss-backend/)、[open-kindle-rss-frontend/](../open-kindle-rss-frontend/)、[DEVELOPMENT.md](../DEVELOPMENT.md)、[.env.example](../.env.example)、[ADR-0004](decisions/ADR-0004-engineering-baseline.md)、[docs/03](03-architecture.md)、[ModuleArchitectureTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/architecture/ModuleArchitectureTest.java)、[V1__baseline.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V1__baseline.sql)、[V2__baseline_comments.sql](../open-kindle-rss-backend/src/main/resources/db/migration/V2__baseline_comments.sql) | Compose/真实容器验证待做；其他 secret `_FILE` 随对应模块实现；原版行为仍 TBD |
-| 1 骨架与身份 | 进行中（1.1 统一 API 错误格式与请求关联 ID 已完成；1.2 magic link 请求与 SMTP 测试 sink 已完成；1.3 magic link 校验/一次性消费与会话 Cookie 已完成；1.4 会话校验/`/auth/me`/登出已完成；1.5 登录请求限流已完成） | [GlobalApiExceptionHandler.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/common/web/GlobalApiExceptionHandler.java)、[MagicLinkService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/MagicLinkService.java)、[LoginTokenVerificationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginTokenVerificationService.java)、[SessionAuthenticationService.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/SessionAuthenticationService.java)、[LoginRateLimiter.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginRateLimiter.java)、[MagicLinkRequestIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkRequestIntegrationTest.java)、[MagicLinkVerifyIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/MagicLinkVerifyIntegrationTest.java)、[SessionAuthIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/SessionAuthIntegrationTest.java)、[LoginRateLimitIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/LoginRateLimitIntegrationTest.java) | CSRF、前端页面待做；本地 Compose 待 Docker 环境验证 |
+| 1 骨架与身份 | 代码与自动化完成，运行验证阻塞（1.1–1.12 已完成；含 CSRF、默认认证拦截、前端登录/验证/受保护 SPA、两用户隔离测试、管理员语义文档、Compose/Dockerfile/nginx 基线） | [compose.yaml](../compose.yaml)、[AuthController.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/AuthController.java)、[IdentityWebConfiguration.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/IdentityWebConfiguration.java)、[CsrfTokens.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/CsrfTokens.java)、[AuthInterceptor.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/AuthInterceptor.java)、[CsrfInterceptor.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/adapter/web/CsrfInterceptor.java)、[TwoUserIsolationIntegrationTest.java](../open-kindle-rss-backend/src/test/java/com/openkindlerss/identity/TwoUserIsolationIntegrationTest.java)、[LoginRateLimiter.java](../open-kindle-rss-backend/src/main/java/com/openkindlerss/identity/application/LoginRateLimiter.java)、[App.tsx](../open-kindle-rss-frontend/src/App.tsx)、[LoginPage.tsx](../open-kindle-rss-frontend/src/pages/LoginPage.tsx)、[VerifyPage.tsx](../open-kindle-rss-frontend/src/pages/VerifyPage.tsx)、[App.test.tsx](../open-kindle-rss-frontend/src/App.test.tsx)、[docs/11](11-deployment-nas.md)、[docs/12](12-configuration-security.md)、[docs/16](16-acceptance.md) | 本机无 Docker：Compose/容器/独立 PostgreSQL/真实浏览器与 HTTPS 代理验证未执行；反向代理单 IP 限流限制见 docs/11；原版行为仍 TBD |
 | 2 目录与订阅 | 未开始 | TBD | 发现目录数据来源待验证 |
 | 3 轮询与条目 | 未开始 | TBD | — |
 | 4 正文/搜索/规则/收藏 | 未开始 | TBD | 过滤语义待验证 |
@@ -42,8 +42,51 @@
 | 2026-12-17 | magic link 校验原子消费 token；会话默认 30 天 TTL；Cookie 名 `okr_session`，HttpOnly/SameSite=Lax，HTTPS 公开地址自动加 Secure；只存会话令牌 SHA-256 | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`AppProperties`、`.env.example` |
 | 2026-12-17 | 会话校验统一返回 401 `UNAUTHENTICATED`；`/auth/me` 返回用户与会话过期时间并更新 `last_seen_at`；`/auth/logout` 仅撤销当前会话、幂等返回 204 并清除 Cookie | docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用/持久化/Web、`UserSessionRepository` |
 | 2026-12-18 | magic link 请求在允许列表判断前按 IP/邮箱/全局固定窗口限流；默认 15 分钟 10/3/100 次；429 `RATE_LIMITED` + `Retry-After`；计数为进程内、键只存哈希 | docs/02-functional-rules.md、docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity` 应用、`RateLimitProperties`、`application.yml`、`.env.example` |
+| 2026-12-18 | `/api/v1/**` 默认认证保护，公开端点显式白名单（magic-link/verify/logout）；CSRF 采用由会话令牌 HMAC-SHA256 派生的同步器令牌，只在 `/auth/verify` 与 `/auth/me` JSON 中返回并由 `X-CSRF-Token` 提交，不引入 `okr_csrf` Cookie 或数据库迁移 | docs/03-architecture.md、docs/06-api.md、docs/12-configuration-security.md（无新增 ADR） | `identity.adapter.web` 拦截器/参数解析/Web 配置、`SecurityHeadersFilter`、`AuthController` 响应结构、前端 API 客户端与 `AuthProvider` |
+| 2026-12-18 | 允许列表即管理员维护的登录边界；首版无管理员账户/角色、无匿名注册；允许邮箱首次登录自动创建 `ACTIVE` 用户；移除邮箱不立即撤销现有会话，立即撤销需将用户状态置 `DISABLED` | docs/02-functional-rules.md、docs/11-deployment-nas.md、docs/12-configuration-security.md（无新增 ADR） | 运维文档、`.env.example`、前端登录页提示 |
+| 2026-12-18 | Compose 基线采用 `web`（非 root nginx 同源托管 + 代理 `/api` 与两个健康端点，绑定 loopback:8080）+ `app`（非 root 后端，仅内部网络）+ `db`（PostgreSQL 17，仅内部网络）；数据卷 `postgres_data`/`app_data`，secret 文件挂载；未在本机 Docker 验证 | docs/11-deployment-nas.md（无新增 ADR） | `compose.yaml`、前后端 Dockerfile、`nginx.conf`、`.dockerignore`、`docs/14`、`docs/16` |
 
 ## 变更记录
+
+### 2026-12-18 — 阶段 1 收尾（1.6–1.12）：CSRF、受保护 SPA、两用户隔离、管理员语义与 Compose 基线
+
+**完成内容：**
+
+- **1.6 CSRF 防护与安全头**：新增 `identity.adapter.web.CsrfTokens`（由原始会话令牌对固定标签做 HMAC-SHA256，派生稳定的 `csrfToken`，常量时间比较）、`CsrfInterceptor`（对 `/api/v1/**` 的 POST/PUT/PATCH/DELETE，且在请求携带 `okr_session` Cookie 时校验 `X-CSRF-Token`，失败返回 403 `CSRF_FAILED`、`retryable=false`，错误包络带匹配 `X-Request-Id`）；`magic-link` 与 `verify` 显式豁免 CSRF。`/auth/verify` 与 `/auth/me` 的响应新增 `session.expiresAt`（verify）与 `csrfToken` 字段；`/auth/me` 仍不返回原始会话令牌或任何 secret。`LoginTokenVerificationService.VerifiedSession` 增加 `expiresAt` 并避免 `toString` 泄露原始令牌。新增 `common.web.SecurityHeadersFilter`，为所有后端响应附加 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`，为 `/api/**` 附加 `Cache-Control: no-store`。未新增数据库迁移或 `okr_csrf` Cookie。
+- **1.8 全局认证拦截与公开端点白名单**：新增 `AuthInterceptor`（默认保护 `/api/v1/**`，认证失败统一 401 `UNAUTHENTICATED` / `Authentication is required.`）、`CurrentSessionArgumentResolver`（把 `AuthenticatedSession` 注入控制器参数）与 `IdentityWebConfiguration`（按 auth 先于 csrf 的顺序注册拦截器；仅公开 `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/verify`、`POST /api/v1/auth/logout`）。`AuthController./auth/me` 改为使用拦截器注入的当前会话；`/auth/logout` 无 Cookie 时保持幂等 204 并清除 Cookie，携带 Cookie 时必须通过 CSRF 校验。
+- **1.9 两用户隔离与 CSRF 测试**：新增 `CsrfTokensTest`（派生确定性、会话绑定、空值拒绝）与 `TwoUserIsolationIntegrationTest`（默认受保护端点 401；A/B 各自 `/auth/me` 返回本人身份；写请求缺 CSRF/错误 CSRF/使用另一用户 CSRF 均 403 且不执行；有效 CSRF 命中受保护测试端点；logout 缺 CSRF 被拒绝且只撤销当前用户会话、不影响另一用户；公开 magic-link 端点无需会话/CSRF）。更新 `SessionAuthIntegrationTest`（logout CSRF 与安全头断言）、`MagicLinkVerifyIntegrationTest`（verify 返回 `csrfToken`）、`LoginTokenVerificationServiceTest`（`expiresAt`/`toString`）、`GlobalApiExceptionHandlerTest`（安全响应头）。
+- **1.7 前端登录/验证页面与受保护 SPA**：新增 `src/api/client.ts`（统一错误包络、`Retry-After`、CSRF 头、401 `UNAUTHENTICATED` 广播会话过期、网络错误分类）与 `src/api/auth.ts`；新增 `AuthProvider`/`context`/`useAuth`/`RequireAuth`，启动时读取 `/auth/me`，未登录或 401 时跳转 `/login`；新增 `LoginPage`（邮箱校验，展示 202 成功/400/429 含 `Retry-After` 提示，不开放匿名注册说明）、`VerifyPage`（读取 token 后立即 `history.replaceState` 清除 URL 参数，`StrictMode` 下只提交一次校验，失败展示重新获取登录链接入口）；`AppLayout` 顶栏显示当前用户邮箱并提供带 CSRF 的登出；`SystemStatusPage` 展示当前会话与 readiness；更新 `App.tsx`、`main.tsx`、`index.css`、`NotFoundPage.tsx`；`index.html` 增加 `meta referrer=no-referrer`，Vite 开发服务器附加基础安全头。
+- **前端测试基础设施**：接入 Vitest 5.1.2 + jsdom + Testing Library（`package.json` 增加 `test` 脚本与开发依赖、`vitest.config.ts`、`src/test/setup.ts`）；新增 `client.test.ts`（5 项）与 `App.test.tsx`（4 项：未登录重定向、429 等待提示、202 成功提示、验证页单次提交与地址栏清除）；CI 工作流增加 `npm run test`。
+- **1.10 管理员语义文档**：明确 `APP_ALLOWED_LOGIN_EMAILS` 为部署管理员维护的允许列表，首版无管理员账户/角色/管理 UI、无匿名注册、无默认密码或初始化令牌；允许邮箱首次请求自动创建 `ACTIVE` 用户；移除邮箱只阻止新登录，立即撤销已存在会话需由数据库管理员将 `app.app_user.status` 置为 `DISABLED` 并审计；同步 docs/02、docs/11、docs/12、docs/17、`.env.example`、`DEVELOPMENT.md`。
+- **1.11 Compose 基线**：新增根 `compose.yaml`（`web` + `app` + `db` 三服务；`db`/`app` 不映射主机端口；`web` 仅绑定 `127.0.0.1:8080`；`postgres_data`/`app_data` 持久卷；`secrets/db_password` 与 `secrets/smtp_password` 文件挂载；健康检查）；新增 `open-kindle-rss-backend/Dockerfile`（JDK 25 构建 + JRE 25 运行、非 root UID 10001、curl 健康检查）、`open-kindle-rss-frontend/Dockerfile`（Node 22 构建 + nginx-unprivileged 运行）、`open-kindle-rss-frontend/nginx.conf`（SPA 回退、仅代理 `/api/` 与两个健康端点、CSP/Referrer-Policy/X-Content-Type-Options/X-Frame-Options/Permissions-Policy 等安全头）与前后端 `.dockerignore`。
+- **1.12 文档与配置同步**：更新 `docs/02`、`docs/03`、`docs/06`、`docs/11`、`docs/12`、`docs/14`、`docs/16`、`docs/17`、`README.md`、`DEVELOPMENT.md`、`.env.example`，记录 CSRF/认证实现、管理员语义、Compose 拓扑及其未验证阻塞；所有新增 Java/TS/配置/容器注释使用中文。根 `.gitignore` 增加对前端 `package.json`、`package-lock.json`、`tsconfig*.json`、`.oxlintrc.json`、`.prettierrc.json` 的显式反忽略规则，避免本机用户级 `*.json` 忽略导致前端基线与 lockfile 漏提交；`AGENTS.md` 仍命中用户级全局忽略规则（既有状态，未改动）。
+
+**验收 ID 映射：**
+
+- AC-01：magic link 请求/校验/一次性消费/过期/重放/禁用用户集成测试、GreenMail 本地 sink、前端登录/验证组件测试通过；真实浏览器手工闭环与真实 SMTP 未执行。
+- SEC-01：身份会话隔离与跨用户 CSRF 隔离自动化通过；业务资源（subscription/entry/favorite/batch/artifact）越权隔离随阶段 2–6 实现并补测试。
+- SEC-04：secret `_FILE` 白名单与不回显、token 仅存哈希、API 不返回原始会话令牌/secret、统一 202 防枚举、限流及错误包络测试通过；未进行独立日志审查与真实 SMTP 验证。
+- SEC-05：防枚举、IP/邮箱/全局限流、Cookie 属性、默认认证拦截、CSRF 同步器令牌与安全响应头自动化覆盖通过；真实 HTTPS/浏览器行为、反向代理后单 IP 限流行为未验证。
+- AC-12 / SEC-06：Compose 静态配置检查显示 db/app 无主机端口、web 仅 loopback、持久卷与 secrets 文件完整；尚未执行 Docker/Compose 运行验证。
+- OPS-04：liveness/readiness 与 Actuator 限制已有测试；nginx 不代理其他 Actuator 端点，容器健康检查运行未验证。
+
+**实际执行的验证：**
+
+- `cd open-kindle-rss-backend && JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B clean verify` → `Tests run: 101, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。其中与本次相关：`CsrfTokensTest` 3 项、`TwoUserIsolationIntegrationTest` 4 项、`SessionAuthIntegrationTest` 6 项、`MagicLinkVerifyIntegrationTest` 3 项、`LoginTokenVerificationServiceTest` 5 项、`GlobalApiExceptionHandlerTest` 10 项、`ModuleArchitectureTest` 7 项均通过；集成测试使用嵌入式 PostgreSQL 17.12.0。
+- `cd open-kindle-rss-frontend && npm run format:check` → 所有文件符合 Prettier；`npm run lint` → 无报错/警告；`npm test` → `Test Files 2 passed (2)`、`Tests 9 passed (9)`；`npm run build` → `tsc -b && vite build` 成功（Vite 8.4.4，3113 modules transformed，产物输出至 `dist/`）。
+- 静态检查：使用 Python `yaml.safe_load` 解析 `compose.yaml` 成功，services 为 `app/db/web`，`db` 与 `app` 无 `ports`，`web` 端口为 `127.0.0.1:8080:8080`，volumes 为 `app_data/postgres_data`，secrets 为 `db_password/smtp_password`；`git diff --check` 无输出；旧项目名扫描未发现历史名称残留（仅 docs/17 历史记录中的说明性文字命中扫描词）。
+- 说明：上述静态 YAML 解析不能替代 `docker compose config`、镜像构建、容器启动或健康检查验证。
+
+**未验证或阻塞：**
+
+- 本机无 Docker：`docker compose config`、`docker compose build`、`docker compose up`、容器健康检查、容器网络隔离、独立 PostgreSQL 17、真实 SMTP/TLS 与 NAS 部署均未执行；阶段 1 退出条件中的“本地 Compose 可启动”仍为阻塞，AC-12/SEC-06/OPS-04 的运行层证据缺失。
+- 未在真实浏览器手工验证登录/验证/登出/CSRF/限流交互，未验证 HTTPS 反向代理后的 Cookie `Secure`/SameSite、CSRF 头与单 IP 限流；经 `web` nginx 代理时后端看到的是代理容器 IP，所有客户端共享单 IP 桶，当前未实现可信转发头解析。
+- 登录限流计数仍为进程内 Guava Cache，重启清空且不跨实例共享；Compose 镜像使用主/次版本 tag，尚未固定 patch 版本或 digest；Compose 的 secrets 文件需部署方手工创建。
+- 未执行远程 GitHub Actions CI（工作流已更新为前端 lint/test/build 与后端 verify）、Linux/macOS x86_64 profile、Windows 覆盖；原版行为 V-01 至 V-10 保持 TBD。
+
+**TBD/ADR 变化：** 无新增 ADR；CSRF 同步器令牌与认证白名单、管理员/允许列表语义、Compose 三服务拓扑作为本项目候选实现记录在 docs/06、docs/11、docs/12；V-01 至 V-10 无变化。
+
+**下一步入口条件：** 阶段 1 自动化与文档已完成，但本机无 Docker 导致 Compose 启动、容器健康检查、真实浏览器与 HTTPS 代理验证阻塞。请在有 Docker 的环境按 docs/11 准备 `secrets/db_password`、`secrets/smtp_password` 与变量后执行 `docker compose config`/`build`/`up`，完成浏览器登录/验证/登出/CSRF 与 SMTP sink 手工检查，并固定镜像版本/digest；上述验证通过或用户明确接受阻塞后，方可宣告阶段 1 完成并进入阶段 2（Feed 目录、发现与订阅）。
 
 ### 2026-12-18 — 阶段 1.5 magic link 登录请求限流
 
