@@ -34,11 +34,11 @@ id UUID PK；user_id FK；feed_source_id FK；enabled BOOLEAN；display_name nul
 
 ### feed_entry
 
-id UUID PK；feed_source_id FK；dedupe_key TEXT NOT NULL；external_id TEXT；canonical_url TEXT；title TEXT NOT NULL；author TEXT；summary TEXT；published_at timestamptz；updated_at_source timestamptz；first_seen_at timestamptz NOT NULL；last_seen_at timestamptz NOT NULL；content_hash BYTEA；raw_metadata JSONB（限制字段及大小）；UNIQUE(feed_source_id, dedupe_key)。索引(feed_source_id, published_at DESC)、first_seen_at DESC；canonical_url 可建非唯一索引。阶段 3 通过 `JdbcFeedEntryStore` 批量 `INSERT ... ON CONFLICT (feed_source_id, dedupe_key) DO NOTHING` 并按去重键更新最近可见时间与可变元数据；`content_hash` 与 `raw_metadata` 保持 null，留待正文/扩展处理阶段。
+id UUID PK；feed_source_id FK；dedupe_key TEXT NOT NULL；external_id TEXT；canonical_url TEXT；title TEXT NOT NULL；author TEXT；summary TEXT；published_at timestamptz；updated_at_source timestamptz；first_seen_at timestamptz NOT NULL；last_seen_at timestamptz NOT NULL；content_hash BYTEA；raw_metadata JSONB（限制字段及大小）；UNIQUE(feed_source_id, dedupe_key)。索引(feed_source_id, published_at DESC)、first_seen_at DESC；canonical_url 可建非唯一索引。阶段 3 通过 `JdbcFeedEntryStore` 批量 `INSERT ... ON CONFLICT (feed_source_id, dedupe_key) DO NOTHING` 并按去重键更新最近可见时间与可变元数据；`raw_metadata` 仍保持 null。阶段 4.1 在正文进入 `READY` 时将净化前纯文本的 SHA-256 写入 `content_hash`，手动重试重置正文时清空为 null。
 
 ### article_content
 
-feed_entry_id UUID PK/FK；status PENDING/FETCHING/READY/UNAVAILABLE/RETRY_WAIT；sanitized_html TEXT；plain_text TEXT；extractor_name TEXT；processor_version TEXT；fetched_at；attempt_count INT；next_attempt_at；last_error_code TEXT；lease_owner/lease_until（抓取租约）；updated_at。全文索引由 PostgreSQL tsvector 列或生成列实现，迁移方案需验证语言配置。限制正文最大字节数。
+feed_entry_id UUID PK/FK；status PENDING/FETCHING/READY/UNAVAILABLE/RETRY_WAIT；sanitized_html TEXT；plain_text TEXT；extractor_name TEXT；processor_version TEXT；fetched_at；attempt_count INT；next_attempt_at；last_error_code TEXT；lease_owner/lease_until（抓取租约）；updated_at。阶段 4.1 通过 `JdbcArticleContentStore` 写入该表：自动任务为尚无正文记录的 `feed_entry` 补建 `PENDING` 并按 `idx_article_content_fetch` 与 `FOR UPDATE SKIP LOCKED` 原子领取到期/过期租约任务；抓取/提取在事务外完成后在短事务内回写 `READY`（`extractor_name=readability4j+jsoup`、`processor_version=v1`）、`RETRY_WAIT` 或 `UNAVAILABLE`，所有回写以 `lease_owner` 与 `FETCHING` 条件保护。阶段 4.1 未新增迁移；全文索引仍待搜索切片设计，限制正文最大字节数由应用配置 `max-sanitized-chars`/`max-plain-text-chars` 与抓取响应体上限共同控制。
 
 ### filter_rule
 

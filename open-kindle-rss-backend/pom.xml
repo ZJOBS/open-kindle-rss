@@ -79,6 +79,12 @@
       <artifactId>jsoup</artifactId>
       <version>1.21.1</version>
     </dependency>
+    <!-- 正文可读性提取：配合 Jsoup 做 allowlist 净化与纯文本保存。 -->
+    <dependency>
+      <groupId>net.dankito.readability4j</groupId>
+      <artifactId>readability4j</artifactId>
+      <version>1.0.8</version>
+    </dependency>
     <!-- 支持自定义 DnsResolver 的 HTTP 客户端，用于连接时校验目标地址并防 SSRF。 -->
     <dependency>
       <groupId>org.apache.httpcomponents.client5</groupId>

@@ -69,3 +69,9 @@ PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用
 - **租约与恢复**：`JdbcFeedSourcePollStore` 以条件 `UPDATE` 写入 `poll_status=POLLING`、`lease_owner`、`lease_until`；租约过期（包括进程崩溃遗留的 `POLLING`）可被下一次自动运行重新领取。完成时清除租约，成功/304 重置失败计数并设置 `next_poll_at=now+schedule-interval`；可重试失败设置 `poll_status=RETRY_WAIT` 与指数退避（`polling.retry-base` 默认 5m、`polling.retry-max` 默认 6h、`polling.jitter-ratio` 默认 0.2）；永久失败标记源 `INVALID`。当前未实现独立 `RecoveryJob`，过期租约由轮询查询直接回收；崩溃中断的 `poll_run` 占位记录保持 `FAILED`。
 - **配置边界**：`PollingProperties` 启动时校验：`schedule-interval` 10s–24h、`initial-delay` 0–1h、`batch-size` 1–500、`lease-duration` 10s–1h、`retry-base` ≥1s、`retry-max` ≥ `retry-base`、`jitter-ratio` 0–0.5。默认值均为本项目候选配置。
 - **验证现状**：`QuartzSchedulingIntegrationTest` 验证启用自动轮询时作业/触发器写入并可从 `quartz.qrtz_*` 读取；`PollingIntegrationTest` 验证租约并发阻断、过期租约恢复与重复轮询幂等。尚未执行真实进程在抓取中退出的故障注入、Quartz misfire 实测、集群模式或多副本验证；多实例部署前必须单独验证集群锁语义（当前默认单实例）。
+
+## 10. 阶段 4.1 已实现范围（正文抓取调度）
+
+- `ContentScheduleConfiguration` 注册持久化作业 `content/article-fetch-job` 与固定间隔触发器 `content/article-fetch-trigger`（相对启动延迟 `content.fetch.initial-delay`，间隔 `content.fetch.schedule-interval`，misfire 使用 `NEXT_WITH_REMAINING_COUNT`），由 `content.fetch.enabled` 控制是否登记；作业带 `@DisallowConcurrentExecution`，只调用 `ArticleContentService.fetchDue()`。
+- `JdbcArticleContentStore` 为尚无记录的 `feed_entry` 补建 `PENDING`，以 `FOR UPDATE SKIP LOCKED` 原子领取到期 `PENDING`/`RETRY_WAIT` 或租约过期 `FETCHING` 任务并更新 `lease_owner`/`lease_until`/`attempt_count`；抓取、提取与净化在数据库事务外执行，完成后以 `lease_owner` + `FETCHING` 条件更新回写。每次自动运行生成独立租约持有者 ID，手动重试清空租约后旧任务不能覆盖结果。
+- 可重试失败按 `content.fetch.retry-base` 指数退避、`retry-max` 封顶并加抖动，达到 `max-attempts` 后进入 `UNAVAILABLE`；永久失败与无原文 URL 直接 `UNAVAILABLE`。当前未实现独立恢复作业或按来源并发限流；多实例前仍需单独验证调度锁语义（当前默认单实例）。

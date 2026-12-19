@@ -32,7 +32,11 @@
 | POLLING_LEASE_DURATION | 单源轮询租约有效期，默认 2m，范围 10s–1h | 否 |
 | POLLING_RETRY_BASE / RETRY_MAX / JITTER_RATIO | 失败指数退避基础默认 5m、上限默认 6h（≥ base）、抖动比例默认 0.2（0–0.5） | 否 |
 | FETCH_MAX_CONCURRENCY / PER_HOST_DELAY | 抓取并发与每主机频率限制（尚未实现，当前通过 `POLLING_BATCH_SIZE`/间隔做粗粒度上限） | 否 |
-| CONTENT_MAX_BYTES / CONTENT_RETRY_LIMIT | 正文上限和重试 | 否 |
+| CONTENT_FETCH_ENABLED | 是否启用 Quartz 自动正文抓取；默认 `true`，关闭后手动重试端点仍可用 | 否 |
+| CONTENT_FETCH_SCHEDULE_INTERVAL / INITIAL_DELAY | 自动正文抓取间隔默认 1m（10s–24h）；首次延迟默认 30s（0–1h） | 否 |
+| CONTENT_FETCH_BATCH_SIZE / LEASE_DURATION / MAX_ATTEMPTS | 单次自动任务最多领取正文数默认 5（1–100）；单篇租约默认 2m（10s–1h）；最大尝试次数默认 3（1–10） | 否 |
+| CONTENT_FETCH_RETRY_BASE / RETRY_MAX / JITTER_RATIO | 正文抓取指数退避基础默认 5m、上限默认 1h（≥ base）、抖动比例默认 0.2（0–0.5） | 否 |
+| CONTENT_FETCH_MIN_TEXT_LENGTH / MAX_DOM_NODES / MAX_SANITIZED_CHARS / MAX_PLAIN_TEXT_CHARS | 最短正文默认 200 字符（1–100000）；DOM 节点上限默认 50000（100–1000000）；净化 HTML 上限默认 500000 字符（1000–5000000）；纯文本上限默认 500000 字符（1000–5000000） | 否 |
 | DELIVERY_MAX_EPUB_BYTES / MAX_ITEMS | 投递上限 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
 | RATE_LIMIT_LOGIN_PER_IP / PER_EMAIL / GLOBAL / WINDOW | magic link 请求固定窗口限流；默认每 15 分钟单 IP 10、单邮箱 3、全局 100 次，窗口 1s–24h | 否 |
@@ -60,7 +64,7 @@
 
 当前实现（阶段 3，轮询）：`SafeFeedFetcher` 新增 ETag/Last-Modified 条件请求并保留 SSRF/重定向/超时/大小限制；轮询沿用同一 `FeedFetcher` 端口与 `FeedUrlPolicy`/`PublicAddressPolicy`，条目链接经 `FeedUrlPolicy.validateInput` 规范化后入库，后续正文抓取阶段仍须在抓取前执行完整公网校验。Quartz 使用独立 `quartz` schema 的 JDBC JobStore，默认不启用集群；`polling.*` 参数在启动时做范围校验，默认值为本项目候选配置。`poll_run` 与日志仅记录错误码/异常类型/HTTP 状态，不记录远端响应体或堆栈；JSON 错误响应不包含远端内容。
 
-当前实现（阶段 2，手动 Feed 发现）：`FeedUrlPolicy` 做 URL 语法/规范化与初始 DNS 公网校验；`SafeFeedFetcher` 使用 Apache HttpClient 5，禁用自动重定向/重试/Cookie，手动跟随重定向并逐个重新校验目标、禁止 HTTPS→HTTP 降级；`ValidatingDnsResolver` 在实际建立连接时再次执行 `PublicAddressPolicy` 公网校验，以缓解预校验与连接之间的 DNS rebinding。`PublicAddressPolicy` 默认拒绝 loopback、私网、CGNAT、链路本地/metadata、组播、保留/文档网段、IPv6 ULA/link-local/multicast/Teredo/6to4/NAT64 和 IPv4-mapped IPv6。默认限制为响应体 2 MiB、重定向 3 次、连接 5s、读取 10s、HTML 候选 5 个（`FEED_FETCH_*`，本项目候选配置）；TLS 校验保持开启。当前未抓取真实公网 Feed 做集成验证；阶段 4 正文抓取将复用同一策略并补充内容类型/DOM 限制。
+当前实现（阶段 2，手动 Feed 发现）：`FeedUrlPolicy` 做 URL 语法/规范化与初始 DNS 公网校验；`SafeFeedFetcher` 使用 Apache HttpClient 5，禁用自动重定向/重试/Cookie，手动跟随重定向并逐个重新校验目标、禁止 HTTPS→HTTP 降级；`ValidatingDnsResolver` 在实际建立连接时再次执行 `PublicAddressPolicy` 公网校验，以缓解预校验与连接之间的 DNS rebinding。`PublicAddressPolicy` 默认拒绝 loopback、私网、CGNAT、链路本地/metadata、组播、保留/文档网段、IPv6 ULA/link-local/multicast/Teredo/6to4/NAT64 和 IPv4-mapped IPv6。默认限制为响应体 2 MiB、重定向 3 次、连接 5s、读取 10s、HTML 候选 5 个（`FEED_FETCH_*`，本项目候选配置）；TLS 校验保持开启。当前未抓取真实公网 Feed 做集成验证。阶段 4.1 正文抓取通过 `SafeArticleFetcher` 委托同一 `FeedFetcher`/`SafeFeedFetcher` 复用上述 URL/DNS/重定向/超时/响应体限制，仅接受 `text/html`/`application/xhtml+xml`，并新增 Readability4J + Jsoup allowlist 净化、DOM 节点上限与净化 HTML/纯文本长度上限（`CONTENT_FETCH_*`，本项目候选配置）。正文响应体、解析堆栈与完整敏感 URL 不进入日志或 API 错误；`article_content.last_error_code` 仅保存稳定错误码。真实公网文章页面抓取与恶意超大页面实测仍未执行。
 
 不能允许抓取响应自动访问任意 CSS、脚本、iframe 或外部字体。不要使用浏览器自动化加载内容页。请求头不转发用户 cookie、Authorization 或本机内部凭据。当前 `SafeFeedFetcher` 仅发送固定 User-Agent/Accept/Accept-Encoding，不转发调用方凭据或 Cookie。
 

@@ -72,8 +72,12 @@
   - `PollingIntegrationTest`（6 项，嵌入式 PostgreSQL 17.12.0 + 假抓取器）：首次轮询写入 2 条有效条目并把 1 条无效条目计入 `entries_seen`；重复手动刷新不重复插入且发送上次 ETag；304 `NOT_MODIFIED` 记录 poll_run 且不变更条目；可重试超时进入 `RETRY_WAIT`、设置退避 `next_poll_at` 且不阻塞同批其他源；永久 404 标记 `INVALID`、保留上次结果并拒绝后续刷新；租约有效时自动/手动均不重复抓取，租约过期后可恢复；refresh 端点未认证 401、缺失 CSRF 403、他人订阅 404、成功返回轮询摘要并更新 status `entryCount`。
   - `QuartzSchedulingIntegrationTest`（1 项）：启用自动轮询的 Spring 上下文中，持久化作业与触发器存在并写入 `quartz.qrtz_job_details`/`quartz.qrtz_triggers`。
   - `PollingIntegrationTest` 未覆盖真实网络条件请求/ETag 与真实 Quartz misfire/进程中断；`QuartzSchedulingIntegrationTest` 未执行多实例集群模式。
-- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流。
-- 正文含脚本、事件属性、恶意 URL、表格、图片、中文和长文章；清理后不可执行。
+- 当前阶段 4.1 覆盖（正文抓取与净化）：
+  - `ReadabilityArticleExtractorTest`（4 项）：Readability4J 提取中文正文，清理 script/style/nav/form/iframe/input、事件属性 `onclick`/`onerror`、`javascript:` 链接与内联样式；相对链接/图片转为绝对地址并给链接加 `rel="nofollow noopener noreferrer"`；空/过短内容返回空；净化 HTML 超长与 DOM 节点超限均抛出 `ARTICLE_TOO_LARGE`。
+  - `SafeArticleFetcherTest`（3 项）：HTML 内容类型通过且 `toString` 不泄露响应体；PDF 等不支持类型返回 `ARTICLE_UNSUPPORTED_TYPE`（不可重试）；Feed 错误码映射为正文错误码并保留可重试标记。
+  - `ArticleContentIntegrationTest`（5 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + `@Primary` 假正文抓取器，不访问外网）：自动抓取净化后写入 `READY` 与 `feed_entry.content_hash`；`GET /entries/{id}` 未认证 401、订阅可见、未订阅且未收藏 404、收藏后可见；`POST /entries/{id}/content/retry` 缺 CSRF 403、成功后重置 `PENDING` 并可再次抓取；可重试超时进入 `RETRY_WAIT` 退避且未到期不重复领取、第二次失败达到最大尝试次数进入 `UNAVAILABLE`、手动重试恢复 `READY`；不支持类型与无原文 URL 不重试进入 `UNAVAILABLE`；过期 `FETCHING` 租约被回收；第二用户不能重试不可见条目；抓取进行中手动重试后旧租约任务回写被拒绝、条目不残留旧正文。
+  - 说明：真实公网文章抓取、真实 HTTP 客户端正文端到端、图片内嵌、超大恶意页面压力样本与浏览器渲染验证未执行；搜索、过滤、收藏 CRUD 留待后续切片。
+- 后续待覆盖（阶段 4 后续切片及阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；搜索与过滤语义一致性、收藏幂等与用户隔离。
 
 ### 过滤、搜索和收藏
 

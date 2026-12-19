@@ -38,6 +38,7 @@
 - Jsoup 解析，Readability4J 提取正文；移除脚本、表单、事件属性、危险 URL、嵌入框等主动内容。将图片重写/内嵌策略独立配置。
 - ArticleContent 保存可读正文及处理版本。正文不可用是合法终态，不得伪装成功。
 - 单来源可配置启用/禁用正文抓取。默认候选实现启用，但只能访问公网 HTTP(S)，禁止访问私网、回环、链路本地和云元数据地址。
+- 本项目候选实现（2026-12-19，阶段 4.1 后端，非原版事实）：正文抓取复用阶段 2/3 的 `FeedFetcher` 公网地址策略、连接时 DNS 二次校验、逐跳重定向校验、HTTPS→HTTP 降级拒绝、超时与 2 MiB 响应体上限，仅接受 `text/html` 与 `application/xhtml+xml`（其他类型/无原文 URL/提取为空/达到最大尝试次数标记 `UNAVAILABLE`，保留 feed 摘要与原文链接）。提取使用 Readability4J + Jsoup，净化采用 allowlist（仅保留标题、段落、列表、引用、表格、代码、强调、链接、图片等语义元素；移除 script/style/form/iframe/object/embed/svg/math/base 等，拒绝事件属性、内联样式与 `javascript:`/`data:` 协议，链接转为绝对 HTTP(S) 并加 `rel="nofollow noopener noreferrer"`）。默认最短纯文本 200 字符、DOM 节点上限 50,000、净化 HTML 最大 500,000 字符、纯文本最大 500,000 字符（超出 HTML 大小/DOM 限制标记 `ARTICLE_TOO_LARGE`，超长纯文本截断保存）。`article_content` 状态按 `PENDING → FETCHING → READY/UNAVAILABLE/RETRY_WAIT` 流转，租约过期自动回收；可重试网络/HTTP 错误最多尝试 3 次（指数退避 5m 起、1h 封顶、0.2 抖动），永久错误不重试；手动重试将正文重置为 `PENDING`。当前未实现单来源独立开关、图片下载/内嵌、站点级选择器或 robots.txt 策略。
 - TBD：付费墙判定、文章正文完整度标准、图片是否嵌入 EPUB、站点级选择器、附件和评论处理。
 
 ## 5. 过滤和收藏

@@ -114,6 +114,23 @@ polling:
   retry-max: ${POLLING_RETRY_MAX:6h}
   jitter-ratio: ${POLLING_JITTER_RATIO:0.2}
 
+# 正文抓取、提取与重试调度；网络限制与 feed-fetch.* 共享，默认值为本项目候选配置。
+content:
+  fetch:
+    enabled: ${CONTENT_FETCH_ENABLED:true}
+    schedule-interval: ${CONTENT_FETCH_SCHEDULE_INTERVAL:1m}
+    initial-delay: ${CONTENT_FETCH_INITIAL_DELAY:30s}
+    batch-size: ${CONTENT_FETCH_BATCH_SIZE:5}
+    lease-duration: ${CONTENT_FETCH_LEASE_DURATION:2m}
+    max-attempts: ${CONTENT_FETCH_MAX_ATTEMPTS:3}
+    retry-base: ${CONTENT_FETCH_RETRY_BASE:5m}
+    retry-max: ${CONTENT_FETCH_RETRY_MAX:1h}
+    jitter-ratio: ${CONTENT_FETCH_JITTER_RATIO:0.2}
+    min-text-length: ${CONTENT_FETCH_MIN_TEXT_LENGTH:200}
+    max-dom-nodes: ${CONTENT_FETCH_MAX_DOM_NODES:50000}
+    max-sanitized-chars: ${CONTENT_FETCH_MAX_SANITIZED_CHARS:500000}
+    max-plain-text-chars: ${CONTENT_FETCH_MAX_PLAIN_TEXT_CHARS:500000}
+
 management:
   endpoints:
     web:

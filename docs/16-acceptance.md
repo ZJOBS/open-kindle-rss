@@ -58,7 +58,17 @@
 
 首版只有在 AC-01 至 AC-12、SEC-01 至 SEC-06、OPS-01 至 OPS-05 的适用项目有证据，性能 TBD 已明确接受或定量化，部署文档和实际版本一致，且所有未完成项已转入 docs/17 后，才能声明“首版验收”。
 
-## 8. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
+## 8. 阶段 4.1 当前覆盖（截至 2026-12-19，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-04 | 后端净化正文与失败状态自动化通过；前端展示与手工验收未执行 | `ReadabilityArticleExtractorTest`（4 项）覆盖中文正文提取与恶意 HTML 净化；`SafeArticleFetcherTest`（3 项）覆盖内容类型/错误映射；`ArticleContentIntegrationTest`（5 项）覆盖 `READY` 净化文本、`GET /api/v1/entries/{id}` 返回元数据/正文状态/原文链接与 feed 摘要、失败状态 `RETRY_WAIT`/`UNAVAILABLE` 与手动重试；前端页面与手工浏览器验证未执行，真实公网文章抓取未执行（docs/17） |
+| SEC-01 | 条目详情/正文重试授权自动化通过；搜索/收藏/批次/附件资源待后续阶段 | `ArticleContentIntegrationTest` 验证未认证 401、订阅或收藏关系可见、未订阅且未收藏的他人条目 `GET` 与重试均返回 404 `ENTRY_NOT_FOUND`；搜索、收藏 CRUD、批次与 EPUB 下载授权待阶段 4 后续切片与阶段 5 |
+| SEC-02 | 正文抓取复用 SSRF 策略并有单元/模拟集成覆盖；真实网络验证未执行 | `SafeArticleFetcherTest` 验证正文委托 `FeedFetcher` 且类型受限；SSRF/重定向/超时/大小限制由阶段 2/3 的 `FeedUrlPolicyTest`、`SafeFeedFetcherTest`、`ValidatingDnsResolverTest` 覆盖并被正文抓取复用；真实公网文章抓取、DNS rebinding 与容器出站策略未验证 |
+| SEC-03 | 净化器自动化覆盖脚本/危险 URL/嵌入内容；前端渲染与 EPUB 未验证 | `ReadabilityArticleExtractorTest` 与 `ArticleContentIntegrationTest` 验证 script/style/form/iframe/input、`onclick`/`onerror`、`javascript:` 链接与内联样式被移除，相对链接绝对化，`plainText` 不含脚本；前端未渲染该 API，EPUB 输出待阶段 5 |
+| SEC-04 | 正文错误不返回远端响应体或解析堆栈；独立日志审计未执行 | `ArticleContentService` 日志仅记录条目 UUID 与异常类名，`article_content.last_error_code` 仅稳定错误码，`SafeArticleFetcher` 错误消息通用化；真实公网响应/日志审查未执行 |
+
+## 9. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|

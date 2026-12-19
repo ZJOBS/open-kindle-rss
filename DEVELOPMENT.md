@@ -189,6 +189,26 @@ POLLING_JITTER_RATIO=0.2
 
 `POLLING_SCHEDULE_INTERVAL` 范围 10s–24h，`POLLING_INITIAL_DELAY` 0–1h，`POLLING_BATCH_SIZE` 1–500，`POLLING_LEASE_DURATION` 10s–1h，`POLLING_RETRY_MAX` 不小于 `POLLING_RETRY_BASE`，`POLLING_JITTER_RATIO` 0–0.5。Quartz 使用 JDBC JobStore 并依赖 `V3` 迁移后的 `quartz` schema；`POLLING_ENABLED=false` 时不登记自动任务，手动刷新端点仍可用。手动刷新当前为同步受限执行并返回 `{ "poll": ... }` 摘要，不是后台 202 排队。
 
+阶段 4.1 正文抓取与净化配置（默认值为本项目候选配置，启动时校验范围；网络限制沿用 `FEED_FETCH_*`）：
+
+```bash
+CONTENT_FETCH_ENABLED=true
+CONTENT_FETCH_SCHEDULE_INTERVAL=1m
+CONTENT_FETCH_INITIAL_DELAY=30s
+CONTENT_FETCH_BATCH_SIZE=5
+CONTENT_FETCH_LEASE_DURATION=2m
+CONTENT_FETCH_MAX_ATTEMPTS=3
+CONTENT_FETCH_RETRY_BASE=5m
+CONTENT_FETCH_RETRY_MAX=1h
+CONTENT_FETCH_JITTER_RATIO=0.2
+CONTENT_FETCH_MIN_TEXT_LENGTH=200
+CONTENT_FETCH_MAX_DOM_NODES=50000
+CONTENT_FETCH_MAX_SANITIZED_CHARS=500000
+CONTENT_FETCH_MAX_PLAIN_TEXT_CHARS=500000
+```
+
+`CONTENT_FETCH_SCHEDULE_INTERVAL` 范围 10s–24h，`INITIAL_DELAY` 0–1h，`BATCH_SIZE` 1–100，`LEASE_DURATION` 10s–1h，`MAX_ATTEMPTS` 1–10，`RETRY_MAX` 不小于 `RETRY_BASE`，`JITTER_RATIO` 0–0.5，`MIN_TEXT_LENGTH` 1–100000，`MAX_DOM_NODES` 100–1000000，`MAX_SANITIZED_CHARS`/`MAX_PLAIN_TEXT_CHARS` 1000–5000000。`CONTENT_FETCH_ENABLED=false` 时不登记自动正文抓取任务，手动重试端点仍可用；正文抓取仅接受 `text/html`/`application/xhtml+xml`，由 Readability4J + Jsoup allowlist 净化后写入 `article_content`。条目详情 `GET /api/v1/entries/{id}` 与正文重试 `POST /api/v1/entries/{id}/content/retry` 要求有效会话，写请求需要 `X-CSRF-Token`。
+
 ## Compose 基线（未在本机验证）
 
 仓库根目录 `compose.yaml` 定义 `web + app + db` 三服务：`web` 仅在 `127.0.0.1:8080` 暴露并托管 SPA/同源代理 `/api`，`app` 与 `db` 不映射主机端口，秘密通过 `secrets/db_password` 与 `secrets/smtp_password` 文件注入，数据保存在 `postgres_data` 与 `app_data` 卷。当前开发机无 Docker，尚未执行 `docker compose build`/`up` 或容器健康检查；使用前请按 docs/11 创建 secrets、准备 PostgreSQL 17 并固定基础镜像版本/digest。前端和后端 Dockerfile 均使用多阶段构建与非 root 运行用户，nginx 附加 CSP 与 `Referrer-Policy: no-referrer`。

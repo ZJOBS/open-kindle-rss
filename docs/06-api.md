@@ -75,6 +75,12 @@
 
 搜索不透露其他用户的条目关系；无正文条目仍可按元数据搜索。查询语法仅开放明确列出的参数，不拼接 SQL。
 
+阶段 4.1 已实现（后端，均需有效会话；`POST` 需 `X-CSRF-Token`；当前未修改前端）：
+
+- `GET /api/v1/entries/{id}`：返回 200 `{ "entry": { "id", "feedSourceId", "sourceTitle", "sourceSiteUrl", "title", "author", "summary", "canonicalUrl", "publishedAt", "firstSeenAt", "lastSeenAt", "favorite", "content": { "status", "sanitizedHtml", "plainText", "extractorName", "processorVersion", "fetchedAt", "attemptCount", "nextAttemptAt", "lastErrorCode", "retryable" } } }`。授权要求当前用户存在该条目所属源的订阅关系或已收藏该条目（当前包含已禁用的订阅关系，属本项目候选语义，是否排除禁用订阅待确认）；不存在或无权查看统一返回 404 `ENTRY_NOT_FOUND`，不泄露条目是否存在。仅 `content.status=READY` 时返回 `sanitizedHtml`/`plainText`，其他状态这两个字段为 `null`（JSON 中仍存在），仍返回 feed 元数据与摘要；尚无正文记录时按 `PENDING`、`attemptCount=0` 返回。`retryable` 在 `FETCHING` 时为 false，其他状态为 true。
+- `POST /api/v1/entries/{id}/content/retry`：按同一可见性校验后把条目的正文状态重置为 `PENDING`（清空旧净化正文、提取器信息、错误码与尝试次数并清除 `feed_entry.content_hash`），返回 200 `{ "content": { ... } }` 重置后的状态；不存在或无权返回 404 `ENTRY_NOT_FOUND`。当前重试由后续自动正文抓取任务执行（`content.fetch.enabled=true` 时），不是同步抓取；进行中的旧抓取任务因租约已清空不能回写覆盖结果。
+- `GET /api/v1/entries` 列表、搜索、收藏与过滤规则仍未实现（后续阶段 4 切片）。
+
 ## 5. 规则
 
 | 方法 | 路径 | 用途 |

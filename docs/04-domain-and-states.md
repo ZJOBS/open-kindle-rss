@@ -64,6 +64,8 @@ PENDING → FETCHING → READY
 
 READY 表示已保存经过净化的可读内容；UNAVAILABLE 表示本轮策略已确认无法提取或到达最大尝试次数，可仍使用 FeedEntry 摘要/原文链接。临时超时用 RETRY_WAIT。过滤是对用户与 FeedEntry 的计算结果，不是正文状态。
 
+阶段 4.1 已实现语义（本项目候选）：无原文 URL 或 URL 非法时直接 `UNAVAILABLE`（`ENTRY_NO_URL`/`INVALID_ARTICLE_URL`）；抓取与提取在数据库事务外执行，单篇异常隔离；可重试错误（超时、DNS/TLS、网络失败、5xx/429、一般抓取异常）在未达 `content.fetch.max-attempts` 时进入 `RETRY_WAIT` 并按 `retry-base` 指数退避、`retry-max` 封顶、`jitter-ratio` 抖动；不可重试错误（不支持内容类型、永久 HTTP 错误、被 SSRF 策略阻断、重定向非法/超限、正文过大、提取为空或提取异常）及达到最大尝试次数进入 `UNAVAILABLE`。每次领取使用独立租约持有者 ID 与条件更新回写，过期 `FETCHING` 租约可被后续任务回收；手动重试重置为 `PENDING`、清空旧正文/错误/尝试次数并清除 `feed_entry.content_hash`，进行中的旧任务不能覆盖重置后的状态。当前无自动重处理历史 READY 正文的任务。
+
 ### DeliveryBatch.status
 
 ~~~text
