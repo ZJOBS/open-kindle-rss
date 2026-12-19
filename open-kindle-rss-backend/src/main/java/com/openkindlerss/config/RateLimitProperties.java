@@ -5,7 +5,7 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 登录请求限流配置，对应 {@code application.yml} 中的 {@code rate-limit.login.*}。
+ * 登录请求限流配置，对应 {@code application.yaml} 中的 {@code rate-limit.login.*}。
  *
  * <p>默认值为本项目候选配置，可按部署环境调整；所有阈值必须为正数。
  *

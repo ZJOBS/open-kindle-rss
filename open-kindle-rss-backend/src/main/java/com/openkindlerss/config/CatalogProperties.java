@@ -3,7 +3,7 @@ package com.openkindlerss.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * 来源目录与批量订阅的分页/数量限制，对应 {@code application.yml} 中的 {@code catalog.*}。
+ * 来源目录与批量订阅的分页/数量限制，对应 {@code application.yaml} 中的 {@code catalog.*}。
  *
  * <p>默认值为本项目候选配置；所有上限由服务端强制执行，客户端不能覆盖。
  *

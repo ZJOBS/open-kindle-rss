@@ -7,7 +7,7 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Feed 轮询调度、租约与失败退避配置，对应 {@code application.yml} 中的 {@code polling.*}。
+ * Feed 轮询调度、租约与失败退避配置，对应 {@code application.yaml} 中的 {@code polling.*}。
  *
  * <p>默认值为本项目候选配置；所有范围在启动时校验，避免错误配置导致过频轮询或永久占用租约。
  *

@@ -5,7 +5,7 @@ import java.time.Duration;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Feed 发现与抓取配置，对应 {@code application.yml} 中的 {@code feed-fetch.*}。
+ * Feed 发现与抓取配置，对应 {@code application.yaml} 中的 {@code feed-fetch.*}。
  *
  * <p>所有默认值为本项目候选配置，部署方可根据 NAS 网络和站点要求调整。
  * 这些限制是 SSRF 与资源耗尽防护的一部分，生产环境不得关闭。
