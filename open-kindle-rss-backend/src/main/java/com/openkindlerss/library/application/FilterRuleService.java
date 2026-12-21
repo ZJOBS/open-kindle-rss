@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -152,32 +153,52 @@ public class FilterRuleService {
     }
 
     /**
-     * 对近期订阅可见条目预览当前启用规则的命中结果，不持久化任何变更。
+     * 批量评估当前用户启用规则对给定候选条目的排除结果，不读写规则或条目状态。
+     *
+     * <p>供过滤规则预览与投递候选预览共同调用，确保两者复用同一 {@link FilterRuleEvaluator}
+     * 与同一规则顺序/作用域语义。
      */
-    public FilterPreviewView preview(UUID userId, Integer limit) {
-        int entryLimit = previewLimit(limit);
+    public FilterEvaluation evaluate(UUID userId, List<FilterCandidate> candidates) {
         List<FilterRule> userRules = rules.listForUser(userId);
-        List<FilterRule> enabledRules = userRules.stream().filter(FilterRule::enabled).toList();
+        int enabledRuleCount = (int) userRules.stream().filter(FilterRule::enabled).count();
         Map<UUID, UUID> sourceBySubscription = subscriptions.list(userId).stream()
             .collect(Collectors.toMap(
                 SubscriptionView::id,
                 SubscriptionView::feedSourceId,
                 (first, second) -> first));
-        List<FilterCandidate> candidates = rules.listRecentVisible(userId, entryLimit);
-        List<FilterPreviewItem> items = candidates.stream()
+        List<FilterCandidateEvaluation> evaluations = candidates.stream()
             .map(candidate -> {
                 List<FilterRule> matched = evaluator.matchingRules(
                     userRules, candidate, sourceBySubscription);
-                return new FilterPreviewItem(
-                    candidate.entry(),
+                return new FilterCandidateEvaluation(
                     !matched.isEmpty(),
                     matched.stream().map(FilterRule::id).toList());
+            })
+            .toList();
+        return new FilterEvaluation(enabledRuleCount, evaluations);
+    }
+
+    /**
+     * 对近期订阅可见条目预览当前启用规则的命中结果，不持久化任何变更。
+     */
+    public FilterPreviewView preview(UUID userId, Integer limit) {
+        int entryLimit = previewLimit(limit);
+        List<FilterCandidate> candidates = rules.listRecentVisible(userId, entryLimit);
+        FilterEvaluation evaluation = evaluate(userId, candidates);
+        List<FilterPreviewItem> items = IntStream.range(0, candidates.size())
+            .mapToObj(index -> {
+                FilterCandidateEvaluation candidateEvaluation =
+                    evaluation.candidateEvaluations().get(index);
+                return new FilterPreviewItem(
+                    candidates.get(index).entry(),
+                    candidateEvaluation.excluded(),
+                    candidateEvaluation.matchedRuleIds());
             })
             .toList();
         int excluded = (int) items.stream().filter(FilterPreviewItem::excluded).count();
         FilterPreviewSummary summary = new FilterPreviewSummary(
             items.size(), excluded, items.size() - excluded);
-        return new FilterPreviewView(enabledRules.size(), items, summary);
+        return new FilterPreviewView(evaluation.enabledRuleCount(), items, summary);
     }
 
     private void requireOwnedSubscriptionIfPresent(UUID userId, UUID subscriptionId) {

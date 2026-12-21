@@ -82,6 +82,16 @@
 | AC-06 | 规则 CRUD、校验、作用域与预览后端自动化通过；实际投递候选一致性与前端说明未完成 | `FilterRuleEvaluatorTest`（3 项）+ `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0）验证规则字段/操作符说明与 REGEX 拒绝、启用/禁用/position 排序、订阅作用域与用户级规则、规则间 OR 排除、空字段及 READY 正文边界、预览近期条目命中规则 ID/汇总且不落库、订阅删除时由业务层同事务清理限定规则并保留用户级规则；投递批次尚未实现，预览与实际投递候选一致性需阶段 5 复用同一 `FilterRuleEvaluator` 后验收；前端界面与浏览器验证未执行；V-04 原版规则语义仍 TBD |
 | SEC-01 | 过滤规则读写、预览与作用域按用户隔离自动化通过；批次/附件资源待后续阶段 | `FilterRuleIntegrationTest` 验证未认证 401、CSRF 403、两用户规则列表隔离、越权 PATCH/DELETE 404 `FILTER_RULE_NOT_FOUND`、使用他人订阅作为作用域 404 `SUBSCRIPTION_NOT_FOUND`、预览只返回当前用户订阅可见条目并只评估本人规则；批次/附件授权待阶段 5–6 |
 
+## 10.1 阶段 5.1 当前覆盖（截至 2026-12-21，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-06 | 投递只读候选预览复用规则评估自动化通过；实际批次快照尚未实现 | `DeliveryIntegrationTest` 验证投递候选预览与 `FilterRuleService.evaluate`/`FilterRuleEvaluator` 共用启用规则、作用域与 OR 排除语义，`enabledRuleCount`/排除条目与规则预览语义一致；候选范围只含启用订阅（与规则预览包含禁用订阅的差异已在 docs/02/docs/06 说明）；批次选择与快照尚未实现，规则预览与最终批次项一致性待 5.2 批次快照验证；前端未接入；V-04/V-06 仍 TBD |
+| AC-07 | 窗口候选、估算大小与“不发送邮件”后端自动化通过；真实 EPUB/UI 未验证 | `DeliveryIntegrationTest` 与 `DeliveryPreviewLimitsIntegrationTest` 验证窗口 `[start, end)`、排序、规则排除、`max-items`/`max-candidates`/`max-epub-bytes` 截断与超限标志、空窗口估算 0、不写入批次/计划且 mock `MailSender` 无交互；估算为粗估，实际 EPUB 构建与 EPUBCheck 待 5.3；前端预览 UI 与浏览器 E2E 未执行；V-08 仍 TBD |
+| AC-08 | 数据库部分唯一键已由既有迁移覆盖；批次创建/快照稳定性未实现 | `DatabaseMigrationIntegrationTest` 既有断言覆盖自动批次部分唯一索引与手动批次幂等约束；阶段 5.1 不创建批次，并发创建与快照稳定性待 5.2 集成测试 |
+| SEC-01 | 投递计划与预览按用户隔离自动化通过；批次/附件资源待后续阶段 | `DeliveryIntegrationTest` 验证未认证 401、缺失 CSRF 403、两用户计划独立保存互不可见、预览只读取本人启用订阅与本人规则且不暴露他人条目；批次/EPUB 下载授权待 5.2/5.3 |
+| SEC-04 | 脱敏邮箱与 secret 边界后端自动化部分通过；独立日志审查未执行 | `DeliveryIntegrationTest` 断言响应与错误不包含完整 Kindle 邮箱或 SMTP 字样的凭据字段，计划表只存用户配置、`POST /preview` 不调用 `MailSender`；`DeliveryPlanTest` 验证 `toString()` 隐藏邮箱；`DeliveryPropertiesTest` 验证上限配置；独立日志/SMTP 实发审查未执行 |
+
 ## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |

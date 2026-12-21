@@ -121,6 +121,12 @@ library:
   search-query-max: ${LIBRARY_SEARCH_QUERY_MAX:200}
   filter-value-max: ${LIBRARY_FILTER_VALUE_MAX:500}
 
+# 投递计划与 EPUB 生成上限；默认值为本项目候选配置，待目标设备/邮箱限制实测后调整。
+delivery:
+  max-items: ${DELIVERY_MAX_ITEMS:20}
+  max-candidates: ${DELIVERY_MAX_CANDIDATES:500}
+  max-epub-bytes: ${DELIVERY_MAX_EPUB_BYTES:26214400}
+
 # 正文抓取、提取与重试调度；网络限制与 feed-fetch.* 共享，默认值为本项目候选配置。
 content:
   fetch:

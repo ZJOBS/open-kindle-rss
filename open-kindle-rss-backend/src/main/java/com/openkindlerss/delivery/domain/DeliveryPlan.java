@@ -1,0 +1,51 @@
+package com.openkindlerss.delivery.domain;
+
+import java.time.Instant;
+import java.time.LocalTime;
+import java.util.UUID;
+
+/**
+ * 当前用户的投递计划快照，映射 {@code app.delivery_plan}。
+ *
+ * <p>每个用户最多一条计划记录；{@code planVersion} 每次保存递增，{@code ruleVersion}
+ * 记录窗口规则版本。SMTP 凭据属于实例级部署配置，不进入本领域对象。
+ *
+ * @param id           计划主键
+ * @param userId       所属用户
+ * @param enabled      是否启用自动计划（不表示允许直接发送真实邮件）
+ * @param kindleEmail  规范化后的 Kindle 收件邮箱
+ * @param timezone     IANA 时区标识
+ * @param localTime    计划时区内的本地投递时间
+ * @param windowPolicy 版本化窗口规则
+ * @param ruleVersion  窗口规则版本号
+ * @param planVersion  计划版本号，每次保存递增
+ * @param updatedAt    最近更新时间（UTC）
+ * @author zhangjie
+ */
+public record DeliveryPlan(
+    UUID id,
+    UUID userId,
+    boolean enabled,
+    String kindleEmail,
+    String timezone,
+    LocalTime localTime,
+    DeliveryWindowPolicy windowPolicy,
+    int ruleVersion,
+    int planVersion,
+    Instant updatedAt) {
+
+    @Override
+    public String toString() {
+        // 收件邮箱属于敏感配置，日志中不输出完整值。
+        return "DeliveryPlan[id=" + id
+            + ", userId=" + userId
+            + ", enabled=" + enabled
+            + ", kindleEmail=<redacted>"
+            + ", timezone=" + timezone
+            + ", localTime=" + localTime
+            + ", windowPolicy=" + windowPolicy
+            + ", ruleVersion=" + ruleVersion
+            + ", planVersion=" + planVersion
+            + ", updatedAt=" + updatedAt + "]";
+    }
+}

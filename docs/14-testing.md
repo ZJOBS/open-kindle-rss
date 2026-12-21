@@ -85,7 +85,13 @@
   - `FilterRuleEvaluatorTest`（3 项）：CONTAINS/NOT_CONTAINS/EQUALS 大小写不敏感匹配、空/null 字段按空字符串、BODY 不回退摘要/不可用正文、启用/作用域/顺序过滤、REGEX 返回 400 `UNSUPPORTED_FILTER_OPERATOR`。
   - `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc，不访问外网）：全部规则端点未认证 401 与写端点 CSRF 403；CRUD 201/200/204、默认 enabled=true 与 position 追加排序、大小写无关字段/操作符归一化、显式 `subscriptionId: null` 清除作用域、未提交字段保留、空 PATCH 400 `NO_CHANGES`；两用户规则/订阅作用域隔离、越权 PATCH/DELETE/作用域引用统一 404；非法 name/field/operator/REGEX/value/position、类型错误与未知规则/订阅错误码；预览对近期订阅条目按生效时间倒序与 limit 评估启用规则，覆盖标题/作者/摘要/READY 正文、禁用规则忽略、订阅级规则仅作用对应来源、非 READY 正文不读取、匹配规则顺序与汇总统计、预览不写入规则、第二用户只评估自己的可见条目与规则；删除订阅时由 Java 业务层在同一事务内删除当前用户限定到该订阅的规则并保留用户级规则（数据库外键保持 NO ACTION）。
   - 说明：当前匹配规则组合为规则间 OR，不支持 AND/OR 表达式或临时草稿规则预览；`REGEX` 不支持；预览与实际投递批次候选的一致性待阶段 5 投递实现后验证；原版过滤语义 V-04 仍 TBD；前端规则页面与浏览器 E2E 未执行。
-- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；规则预览与实际批次命中一致性（阶段 5）。
+- 当前阶段 5.1 覆盖（投递计划与只读候选预览）：
+  - `DeliveryWindowPolicyTest`（7 项）：`DAILY_V1` 普通日与跨午夜窗口、夏令时跳时（23 小时、缺口时间顺延）、夏令时重叠（取较早偏移、回拨后的 25 小时窗口）、`nextWindowAt` 在当天边界前/恰在边界/跨 UTC 日期时区的选择、未知策略版本与非法窗口参数拒绝。
+  - `DeliveryPlanTest`（1 项）：`DeliveryPlan.toString()` 隐藏完整 Kindle 邮箱；`DeliveryPropertiesTest`（2 项）：默认值、上下界通过，非法 `max-items`/`max-candidates`/`max-epub-bytes` 及 `max-candidates < max-items` 启动校验拒绝。
+  - `DeliveryIntegrationTest`（2 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：计划/预览端点未认证 401、缺失 CSRF 403、未配置计划 404 `DELIVERY_PLAN_NOT_FOUND`；Kindle 邮箱/IANA 时区/本地时间/白名单 `scheduleConfig`/畸形 JSON 错误码与错误不包含原始邮箱；首次保存默认 `enabled=false`、`DAILY_V1`、`planVersion=1`，响应仅脱敏邮箱并格式化为 `HH:mm:ss`，再次保存保持主键并递增版本；两用户计划隔离；预览窗口边界（含起点不含终点）、`COALESCE(published_at, first_seen_at)`、启用订阅过滤（排除禁用订阅与跨用户条目）、启用/禁用/订阅作用域规则排除、`READY` 净化 HTML 优先与安全摘要回退（不读取非 READY 正文）、条目顺序与估算字节、汇总统计、预览不修改计划/表行数且不调用 `MailSender`；非法预览时间与畸形 JSON 400。
+  - `DeliveryPreviewLimitsIntegrationTest`（2 项）：以 `max-items=2`、`max-candidates=3`、`max-epub-bytes=1024` 启动上下文，验证扫描上限 `scanTruncated`、条目上限 `truncated`、超限估算标志、空窗口估算 0，以及不创建批次、不调用邮件发送。
+  - 说明：预览复用 `FilterRuleService.evaluate`/`FilterRuleEvaluator`，但实际投递批次尚未实现，因此“规则预览与实际投递候选一致”只验证到投递只读候选预览阶段，完整 AC-06/AC-08 仍需批次快照实现后验收；估算不是实际 EPUB 大小；真实定时触发、Quartz misfire、EPUBCheck 与邮件投递未执行；原版 V-06/V-08 仍 TBD。
+- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；规则预览与实际批次命中一致性（阶段 5）；批次唯一键并发、内容快照稳定性与 EPUB 结构/EPUBCheck（阶段 5 后续）。
 
 ### 过滤、搜索和收藏
 

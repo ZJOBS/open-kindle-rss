@@ -40,7 +40,7 @@
 | CONTENT_FETCH_BATCH_SIZE / LEASE_DURATION / MAX_ATTEMPTS | 单次自动任务最多领取正文数默认 5（1–100）；单篇租约默认 2m（10s–1h）；最大尝试次数默认 3（1–10） | 否 |
 | CONTENT_FETCH_RETRY_BASE / RETRY_MAX / JITTER_RATIO | 正文抓取指数退避基础默认 5m、上限默认 1h（≥ base）、抖动比例默认 0.2（0–0.5） | 否 |
 | CONTENT_FETCH_MIN_TEXT_LENGTH / MAX_DOM_NODES / MAX_SANITIZED_CHARS / MAX_PLAIN_TEXT_CHARS | 最短正文默认 200 字符（1–100000）；DOM 节点上限默认 50000（100–1000000）；净化 HTML 上限默认 500000 字符（1000–5000000）；纯文本上限默认 500000 字符（1000–5000000） | 否 |
-| DELIVERY_MAX_EPUB_BYTES / MAX_ITEMS | 投递上限 | 否 |
+| DELIVERY_MAX_ITEMS / MAX_CANDIDATES / MAX_EPUB_BYTES | 单批最多条目数默认 20（1–100）；单次预览最多扫描候选数默认 500（1–5000 且 ≥ `DELIVERY_MAX_ITEMS`）；单个 EPUB 最大字节估算/校验上限默认 26214400（25 MiB，范围 1024–104857600）；启动时校验 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
 | RATE_LIMIT_LOGIN_PER_IP / PER_EMAIL / GLOBAL / WINDOW | magic link 请求固定窗口限流；默认每 15 分钟单 IP 10、单邮箱 3、全局 100 次，窗口 1s–24h | 否 |
 | DATA_RETENTION_DAYS | 数据清理策略 | 否 |
@@ -75,6 +75,7 @@
 
 - HTML 按 allowlist 清理；页面 CSP 限制脚本和远程源；EPUB 内容不带可执行脚本。
 - 使用参数化 SQL/ORM；分页和排序字段白名单化；过滤规则正则默认禁用，避免 ReDoS。
+- 当前实现（阶段 5.1）：`GET/PUT /api/v1/delivery-plan` 与 `POST /api/v1/delivery/preview` 均由全局认证拦截器保护，写端点校验 `X-CSRF-Token`；计划读写始终按会话 `user_id`，用户只能读写自己的唯一计划；`kindleEmail` 在服务端规范化后保存，API 仅返回脱敏值（`X***@domain`），错误消息不包含原值，`DeliveryPlan.toString()` 输出 `<redacted>`；`schedule_config` 仅接受白名单 `windowPolicy`（`DAILY_V1`），不接受 cron 或任意表达式；SMTP secret 不进入用户 API 或计划表；`delivery.max-items/max-candidates/max-epub-bytes` 启动时校验范围；预览只读当前用户启用订阅与启用规则覆盖的窗口候选，复用参数化 JDBC 查询，不写入计划/批次/规则/正文，不触发任何邮件发送。
 - 当前实现（阶段 4.3）：`GET/POST/PATCH/DELETE /api/v1/filter-rules` 与 `POST /api/v1/filter-rules/preview` 全部要求有效会话，写端点校验 `X-CSRF-Token`；规则读写 SQL 始终带当前会话 `user_id`，未知或他人规则统一 404，作用域订阅也校验当前用户归属；`REGEX` 在创建/更新/预览阶段明确拒绝（400 `UNSUPPORTED_FILTER_OPERATOR`），不执行用户提供的正则；规则名称与匹配值去首尾空白后限制长度，`library.filter-value-max` 默认 500；预览使用参数化 JDBC 与 `LIMIT` 读取当前用户订阅可见条目，不读取原始 HTML 或跨用户条目，不持久化任何变更。
 - 当前实现（阶段 4.2）：`GET /api/v1/entries` 的来源/收藏/时间/关键词过滤与 `GET /api/v1/favorites` 分页均为参数化 JDBC SQL，游标由服务端编码并校验格式；关键词使用 `ILIKE` 时转义 `%`/`_`/`\`，不拼接用户输入；条目可见性与收藏状态始终限定当前会话 `user_id`，不存在或不可见条目统一 404 避免枚举。
 - 文件名清理路径遍历；ZIP 解压功能（如导入时实现）限制路径、文件数和展开大小。

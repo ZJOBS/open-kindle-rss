@@ -50,7 +50,7 @@ user_id FK；feed_entry_id FK；created_at；PRIMARY KEY(user_id, feed_entry_id)
 
 ### delivery_plan
 
-id UUID PK；user_id FK UNIQUE；enabled BOOLEAN；kindle_email TEXT；timezone TEXT NOT NULL；local_time TIME NOT NULL；schedule_config JSONB（受服务端 schema 验证）；rule_version INT；plan_version INT；updated_at。SMTP 凭据不放在此用户表，单实例部署凭据从 secret 配置读取。
+id UUID PK；user_id FK UNIQUE；enabled BOOLEAN；kindle_email TEXT；timezone TEXT NOT NULL；local_time TIME NOT NULL；schedule_config JSONB（受服务端 schema 验证）；rule_version INT；plan_version INT；updated_at。SMTP 凭据不放在此用户表，单实例部署凭据从 secret 配置读取。阶段 5.1 通过 `JdbcDeliveryPlanStore` 使用该表：每用户最多一条，`INSERT ... ON CONFLICT (user_id) DO UPDATE` 保留原主键并原子递增 `plan_version`（首次为 1），`schedule_config` 仅由服务端写入规范化 `{"windowPolicy":"DAILY_V1"}`，`rule_version` 写入策略版本 1；`kindle_email` 存储规范化邮箱但 API 只返回脱敏值，`toString()` 不输出完整邮箱；不保存 SMTP secret，未新增数据库迁移（V1–V3 保持不变）。
 
 ### delivery_batch
 

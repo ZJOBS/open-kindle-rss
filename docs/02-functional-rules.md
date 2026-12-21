@@ -65,6 +65,7 @@
 - 用户可预览候选项并手动触发。真实邮件为外部副作用，首次上线默认不启用自动投递。
 - 建议每个窗口最多一个自动批次；批次创建具唯一键。部分发送结果和不确定 SMTP 结果必须显示，禁止无记录重试。
 - TBD：每天投递的具体时刻、当天定义及延迟到达处理、无内容时是否发送、收藏/过滤内容是否强制包含、每批最大篇数与大小、主题与文件名、自动重试/人工重发的原版规则。
+- 本项目候选实现（2026-12-21，阶段 5.1 后端，非原版事实）：实现每用户一条 `delivery_plan` 的读取/保存与只读候选预览。`PUT /api/v1/delivery-plan` 服务端校验 Kindle 收件邮箱（去首尾空白、域名小写、ASCII 本地部分与多标签域名、总长 ≤ 320）、IANA 时区（仅接受 JDK 可用 IANA ID，拒绝固定偏移）、ISO 本地时间（整秒，响应统一 `HH:mm:ss`）与白名单 `scheduleConfig`（首版仅允许 `windowPolicy=DAILY_V1`，不接受任意 cron）；`enabled` 缺省为 false。首次保存 `plan_version=1`，之后每次保存递增并保留同一主键；`rule_version` 由服务端按窗口策略写入（`DAILY_V1` 为 1）。API 只返回脱敏邮箱（首字符 + `***@domain`，单字符本地部分为 `***@domain`），错误和 `DeliveryPlan.toString()` 不包含原始邮箱。窗口策略 `DAILY_V1` 以计划时区本地 `localTime` 为日界，窗口是相邻两个本地日边界的半开区间 `[start, end)`；夏令时重叠取较早一次出现时间，跳过的本地时间按缺口顺延（JDK `ZonedDateTime.ofLocal` 语义），切换日可为 23 或 25 小时；给定时刻早于当天边界时结束于当天，否则取次日。`POST /api/v1/delivery/preview` 只读计算指定时刻（可选带偏移 ISO-8601）或当前时刻对应窗口的候选：只取当前用户 `enabled=true` 订阅关系覆盖的来源条目，窗口归属按 `COALESCE(published_at, first_seen_at) ∈ [windowStart, windowEnd)`，复用阶段 4.3 `FilterRuleService.evaluate`/`FilterRuleEvaluator` 对启用规则（用户级与订阅作用域、规则间 OR）排除；在按生效时间倒序并受 `max-candidates` 扫描上限的候选中过滤后取前 `max-items` 条。正文来源优先 `article_content.status=READY` 的净化 HTML（`FULL_TEXT`），否则以安全摘要回退（`SUMMARY`），不读取原始抓取 HTML；返回每篇内容来源、字符数、UTF-8 粗估字节与是否被规则排除的汇总、截断/扫描截断标志和是否超过 `max-epub-bytes`。预览不写入计划、批次、规则或正文，不发送邮件。当前候选语义与 `/filter-rules/preview` 的可见范围差异：规则预览包含禁用订阅关系，投递候选只包含启用订阅；过滤规则与匹配语义共用同一评估实现。原版窗口/执行时刻/空包/迟到内容语义 V-06 与每批容量/主题 V-08 仍 TBD。
 
 ## 8. 删除与保留
 

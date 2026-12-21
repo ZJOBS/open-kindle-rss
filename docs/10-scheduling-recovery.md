@@ -21,6 +21,12 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 - 允许手动 preview 使用相同规则计算候选集合，但标记为预览，不创建投递记录。
 - 每用户每窗口的自动批次由唯一键保证；计划重复触发或应用重启后，不创建重复邮件。
 
+### 阶段 5.1 已实现范围（投递计划与窗口预览）
+
+- 窗口策略集中于 `delivery.domain.DeliveryWindowPolicy`（版本化枚举，当前仅 `DAILY_V1`，`rule_version=1`），不散落在控制器或未来 Job 中。`DAILY_V1` 以计划时区本地 `local_time` 为日界，窗口为相邻本地日边界的半开区间 `[start, end)`；DST 重叠取较早偏移，跳空按缺口顺延；`nextWindowAt(at, localTime, zone)` 在 `at` 早于当天边界时窗口结束于当天，否则次日，恰在边界时取下一日。单元测试覆盖普通日、跨午夜、夏令时跳时/重叠与边界时刻。
+- 候选归属时间当前候选取 `COALESCE(published_at, first_seen_at)`；只扫描当前用户启用订阅关系覆盖的来源条目。只读预览复用 `FilterRuleService.evaluate`（内部共用 `FilterRuleEvaluator`）与 `EntryWindowQueryStore`（library 适配器），不写入计划/批次/规则/正文，不发送邮件。
+- 尚未实现 `DeliveryPlanJob`、批次创建/唯一键落库、自动调度、misfire 补救或实际投递；`DAILY_V1`/归属时间/迟到内容/空窗口是否发送与 V-06 原版语义仍为 TBD，后续 5.2/阶段 7 不得改变已保存计划版本语义。
+
 ## 3. Misfire 与时钟
 
 数据库时间作为租约和状态时间比较基准，Java `Clock` 可注入以便确定性验证。设备/NAS 主机应启用时间同步。Quartz misfire 策略须按 job 类型区分：抓取任务可以运行过期工作但按并发上限节流；每日投递需要恢复原计划窗口或按明确补发策略执行，不能悄悄跳过或把窗口改成当前日。

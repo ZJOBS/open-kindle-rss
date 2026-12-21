@@ -17,6 +17,8 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 
 阶段 4.3 已实现语义（本项目候选）：FilterRule 归属于用户，可按可选订阅限定作用域；用户级规则（`subscription_id=null`）对所有订阅来源生效，订阅级规则仅作用于该订阅对应的 `feed_source_id`。规则按 `position ASC, created_at ASC, id ASC` 稳定排序，创建时追加到末尾；启用规则独立匹配、任意一条命中即排除条目，字段为空按空字符串处理，`BODY` 仅使用 `READY` 正文纯文本。`REGEX` 由 API 拒绝。预览只读取当前用户订阅可见的近期条目，不改变任何持久化状态。删除订阅时由业务层在同一事务内通过 `SubscriptionDeletionHandler` 端口清理限定到该订阅的规则，再删除订阅记录，用户级规则保留；不使用数据库外键级联删除。
 
+阶段 5.1 已实现语义（本项目候选）：DeliveryPlan 每用户至多一条，保存启用状态、规范化 Kindle 收件邮箱、IANA 时区、本地时间、白名单 `schedule_config`（当前仅 `{"windowPolicy":"DAILY_V1"}`）、窗口规则版本与计划版本；`rule_version` 同时标识窗口策略版本。每次保存递增 `plan_version` 并保留同一行主键，旧批次将保存各自 `plan_version`/窗口；当前尚未创建批次。窗口规则 `DAILY_V1` 定义相邻本地日边界 `[start, end)`，DST 重叠取较早偏移、跳空向后顺延；预览候选只包含当前用户启用订阅关系覆盖的来源条目，并复用启用过滤规则评估结果。预览不持久化任何状态、不发送邮件。SMTP 凭据和发件地址属于实例部署配置，不进入 DeliveryPlan 或用户 API。
+
 ## 2. 核心实体
 
 | 实体 | 标识及关键字段 | 说明 |
@@ -30,7 +32,7 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 | ArticleContent | feed_entry_id、status、text/html sanitized、processor_version、attempt_count | 可读正文及其处理状态 |
 | FilterRule | UUID、user_id、subscription_id nullable、name、field、operator、value、enabled、position | 用户的规则；字段/操作符经 API 验证，REGEX 明确拒绝 |
 | Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
-| DeliveryPlan | UUID、user_id、timezone、local_time、enabled、rule_version | 用户投递设置；具体窗口候选规则待确认 |
+| DeliveryPlan | UUID、user_id、enabled、kindle_email、timezone、local_time、schedule_config、rule_version、plan_version、updated_at | 用户投递设置；当前窗口策略 `DAILY_V1`，每次保存递增 plan_version |
 | DeliveryBatch | UUID、user_id、window_start/end、status、epub_hash、created_at | 固定内容快照的投递批次 |
 | BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、url_snapshot | 批次中不可变的文章序列/快照 |
 | DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、error_code | 每次发送结果；保留不确定状态 |
@@ -107,7 +109,8 @@ CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN。仅 ACCEPTED 对应批�
 - 数据库事件时间以 UTC timestamptz 存储。
 - 计划采用用户 IANA timezone 解释本地日历窗口和 local_time。夏令时无效/重复时间点的处理需固定 Java 策略并覆盖测试。
 - 批次保存实际 window_start、window_end、timezone、plan_version；重试沿用原窗口，不能重新计算成当前窗口。
-- “当天”具体用发布时间还是首次发现时间作为归属，属于 TBD。数据模型同时保留 published_at、first_seen_at，批次规则版本决定取舍。
+- “当天”具体用发布时间还是首次发现时间作为归属，属于 TBD。数据模型同时保留 published_at、first_seen_at，批次规则版本决定取舍。阶段 5.1 候选实现以 `COALESCE(published_at, first_seen_at)` 归属窗口。
+- 阶段 5.1 候选窗口策略 `DAILY_V1`（版本 1）：以计划时区本地 `local_time` 为日界，窗口为相邻两个本地日边界的半开区间 `[start, end)`；夏令时重叠取较早偏移，DST 跳空按缺口顺延（`ZonedDateTime.ofLocal(..., null)`）；给定时刻早于当天边界时窗口结束于当天，否则结束于次日，恰在边界时取下一日。单元测试覆盖普通日、跨午夜、DST 跳时/重叠与边界判定；真实设备与 Quartz 触发时刻仍未验证（V-06 TBD）。
 
 ## 6. 不变量
 

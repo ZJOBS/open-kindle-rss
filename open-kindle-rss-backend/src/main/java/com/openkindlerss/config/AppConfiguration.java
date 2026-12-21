@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Configuration;
     CatalogProperties.class,
     PollingProperties.class,
     ContentFetchProperties.class,
-    LibraryProperties.class
+    LibraryProperties.class,
+    DeliveryProperties.class
 })
 public class AppConfiguration {
 

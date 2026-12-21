@@ -1,0 +1,57 @@
+package com.openkindlerss.config;
+
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * 投递配置启动范围校验单元测试。
+ */
+class DeliveryPropertiesTest {
+
+    @Test
+    void defaultAndBoundaryValuesPassValidation() {
+        DeliveryProperties defaults = new DeliveryProperties();
+        assertThatCode(defaults::validate).doesNotThrowAnyException();
+
+        DeliveryProperties lower = properties(1, 1, 1024L);
+        assertThatCode(lower::validate).doesNotThrowAnyException();
+
+        DeliveryProperties upper = properties(100, 5000, 104_857_600L);
+        assertThatCode(upper::validate).doesNotThrowAnyException();
+    }
+
+    @Test
+    void invalidValuesAreRejected() {
+        assertThatThrownBy(() -> properties(0, 500, 1024L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-items");
+        assertThatThrownBy(() -> properties(101, 500, 1024L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-items");
+        assertThatThrownBy(() -> properties(20, 0, 1024L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-candidates");
+        assertThatThrownBy(() -> properties(20, 5001, 1024L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-candidates");
+        assertThatThrownBy(() -> properties(20, 19, 1024L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-candidates");
+        assertThatThrownBy(() -> properties(20, 500, 1023L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-epub-bytes");
+        assertThatThrownBy(() -> properties(20, 500, 104_857_601L).validate())
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-epub-bytes");
+    }
+
+    private static DeliveryProperties properties(int maxItems, int maxCandidates, long maxEpubBytes) {
+        DeliveryProperties properties = new DeliveryProperties();
+        properties.setMaxItems(maxItems);
+        properties.setMaxCandidates(maxCandidates);
+        properties.setMaxEpubBytes(maxEpubBytes);
+        return properties;
+    }
+}
