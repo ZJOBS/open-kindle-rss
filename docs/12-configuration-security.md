@@ -25,6 +25,8 @@
 | FEED_FETCH_USER_AGENT | Feed 请求 User-Agent，默认 `open-kindle-rss/0.1`，非空且不超过 200 字符 | 否 |
 | CATALOG_PAGE_SIZE_DEFAULT / PAGE_SIZE_MAX | 来源目录默认分页 20、最大 100 | 否 |
 | CATALOG_BULK_MAX | 批量订阅单次最大操作数默认 50（范围 1–500） | 否 |
+| LIBRARY_PAGE_SIZE_DEFAULT / LIBRARY_PAGE_SIZE_MAX | 条目与收藏列表默认分页 20、最大 100 | 否 |
+| LIBRARY_SEARCH_QUERY_MAX | 条目搜索关键词最大长度默认 200 字符 | 否 |
 | POLLING_ENABLED | 是否启用 Quartz 自动轮询；默认 `true`，关闭后手动刷新仍可用 | 否 |
 | POLLING_SCHEDULE_INTERVAL | 自动轮询间隔，默认 5m，范围 10s–24h | 否 |
 | POLLING_INITIAL_DELAY | 启动后首次自动轮询延迟，默认 30s，范围 0–1h | 否 |
@@ -72,6 +74,7 @@
 
 - HTML 按 allowlist 清理；页面 CSP 限制脚本和远程源；EPUB 内容不带可执行脚本。
 - 使用参数化 SQL/ORM；分页和排序字段白名单化；过滤规则正则默认禁用，避免 ReDoS。
+- 当前实现（阶段 4.2）：`GET /api/v1/entries` 的来源/收藏/时间/关键词过滤与 `GET /api/v1/favorites` 分页均为参数化 JDBC SQL，游标由服务端编码并校验格式；关键词使用 `ILIKE` 时转义 `%`/`_`/`\`，不拼接用户输入；条目可见性与收藏状态始终限定当前会话 `user_id`，不存在或不可见条目统一 404 避免枚举。
 - 文件名清理路径遍历；ZIP 解压功能（如导入时实现）限制路径、文件数和展开大小。
 - 对用户邮箱、SMTP 主机、源 URL、异常文本在日志中脱敏；全文和 SMTP payload 不记日志。
 - TLS 用于浏览器和反向代理；DB 内部网络访问。用户自管 NAS 磁盘加密由部署环境决定，文档需说明备份文件可能含正文和邮箱。

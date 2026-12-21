@@ -46,7 +46,7 @@ id UUID PK；user_id FK；subscription_id nullable FK；name TEXT；field TITLE/
 
 ### favorite
 
-user_id FK；feed_entry_id FK；created_at；PRIMARY KEY(user_id, feed_entry_id)。按 user_id + created_at 建索引。
+user_id FK；feed_entry_id FK；created_at；PRIMARY KEY(user_id, feed_entry_id)。按 user_id + created_at 建索引。阶段 4.2 通过 `JdbcFavoriteStore` 使用该表：收藏写入 `INSERT ... ON CONFLICT (user_id, feed_entry_id) DO NOTHING` 幂等，取消收藏按 `user_id + feed_entry_id` 删除，收藏列表按 `(created_at DESC, feed_entry_id DESC)` 结合 `idx_favorite_user_created` 游标分页；读取条目的 `favorite` 标记与收藏状态过滤使用 `EXISTS`/`NOT EXISTS` 相关子查询且始终带当前 `user_id`。阶段 4.2 未新增迁移。
 
 ### delivery_plan
 
@@ -74,9 +74,9 @@ id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_M
 
 ## 3. 索引和检索
 
-- Feed 条目列表：feed_source_id + published_at；用户列表通过 subscription join 后按 published_at/first_seen_at 排序。
-- 收藏列表：favorite(user_id, created_at DESC)。
-- 文章检索：tsvector GIN 索引覆盖 title、author、summary、plain_text；使用配置可调整，具体分词效果阶段 1 测试。
+- Feed 条目列表：现有索引覆盖 `(feed_source_id, published_at DESC)` 与 `first_seen_at DESC`；阶段 4.2 当前以 `EXISTS` 过滤当前用户订阅来源并按 `(COALESCE(published_at, first_seen_at) DESC, id DESC)` 游标分页，未新增表达式索引；真实数据规模下的查询计划与专用索引待验证。
+- 收藏列表：favorite(user_id, created_at DESC)；阶段 4.2 收藏列表按 `(created_at DESC, feed_entry_id DESC)` 游标分页。
+- 文章检索：tsvector GIN 索引覆盖 title、author、summary、plain_text 仍是后续候选设计（语言配置、分词与相关度需实测后定值）；阶段 4.2 当前使用参数化 `ILIKE`（转义 `%`/`_`/`\`）在 `feed_entry.title/author/summary` 与 `article_content.status='READY'` 的 `plain_text` 上做子串搜索，未新增扩展、生成列或 GIN 索引。
 - 过滤规则文本匹配首版应用层执行，批量候选数受限；不得逐篇 N+1 查询。
 - Quartz 查询索引由官方 schema 脚本创建，不随意手工删改。
 
@@ -96,5 +96,5 @@ id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_M
 
 - Flyway 已定案并在阶段 0.2 落地为纯 SQL `V1__baseline.sql`。
 - CITEXT 扩展不启用；`app_user.email_normalized` 首版用应用规范化后的 `VARCHAR(320)` 唯一约束，若后续需要数据库级大小写不敏感比较再评估。
-- 全文检索配置和正文上限：用目标语言文章样本及 NAS 资源测试后定值。
+- 全文检索配置和正文上限：用目标语言文章样本及 NAS 资源测试后定值；当前阶段 4.2 搜索为参数化 `ILIKE` 子串匹配，`tsvector`/GIN 是否启用及使用哪种语言配置仍待定。
 - 是否支持订阅分组、正文快照历史、多用户注册：结合原版验证，不隐含为首版要求。

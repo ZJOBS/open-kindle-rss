@@ -79,7 +79,13 @@
 
 - `GET /api/v1/entries/{id}`：返回 200 `{ "entry": { "id", "feedSourceId", "sourceTitle", "sourceSiteUrl", "title", "author", "summary", "canonicalUrl", "publishedAt", "firstSeenAt", "lastSeenAt", "favorite", "content": { "status", "sanitizedHtml", "plainText", "extractorName", "processorVersion", "fetchedAt", "attemptCount", "nextAttemptAt", "lastErrorCode", "retryable" } } }`。授权要求当前用户存在该条目所属源的订阅关系或已收藏该条目（当前包含已禁用的订阅关系，属本项目候选语义，是否排除禁用订阅待确认）；不存在或无权查看统一返回 404 `ENTRY_NOT_FOUND`，不泄露条目是否存在。仅 `content.status=READY` 时返回 `sanitizedHtml`/`plainText`，其他状态这两个字段为 `null`（JSON 中仍存在），仍返回 feed 元数据与摘要；尚无正文记录时按 `PENDING`、`attemptCount=0` 返回。`retryable` 在 `FETCHING` 时为 false，其他状态为 true。
 - `POST /api/v1/entries/{id}/content/retry`：按同一可见性校验后把条目的正文状态重置为 `PENDING`（清空旧净化正文、提取器信息、错误码与尝试次数并清除 `feed_entry.content_hash`），返回 200 `{ "content": { ... } }` 重置后的状态；不存在或无权返回 404 `ENTRY_NOT_FOUND`。当前重试由后续自动正文抓取任务执行（`content.fetch.enabled=true` 时），不是同步抓取；进行中的旧抓取任务因租约已清空不能回写覆盖结果。
-- `GET /api/v1/entries` 列表、搜索、收藏与过滤规则仍未实现（后续阶段 4 切片）。
+阶段 4.2 已实现（后端，均需有效会话；`PUT`/`DELETE` 需 `X-CSRF-Token`；当前未修改前端）：
+
+- `GET /api/v1/entries`：可选查询参数 `query`（最长 200 字符，去首尾空白后对标题、作者、摘要与 `READY` 正文纯文本做参数化 `ILIKE` 子串搜索，转义 `%`/`_`/`\`，不搜索原始 HTML）、`feedSourceId`（UUID）、`from`/`to`（ISO-8601 带偏移时间戳，`from` 含、`to` 不含，作用于 `COALESCE(published_at, first_seen_at)`）、`favorite`（`true`/`false`）、`limit`（默认 `LIBRARY_PAGE_SIZE_DEFAULT=20`，范围 1–`LIBRARY_PAGE_SIZE_MAX=100`）、`cursor`（opaque 游标）。仅返回当前用户存在订阅关系（当前包含已禁用的订阅，候选语义待确认）的来源条目，按 `COALESCE(published_at, first_seen_at) DESC, id DESC` 稳定排序；收藏列表或已收藏关系不会使条目进入本列表（`GET /favorites` 负责收藏列表）。成功返回 200 `{ "items": [ { "id", "feedSourceId", "sourceTitle", "sourceSiteUrl", "title", "author", "summary", "canonicalUrl", "publishedAt", "firstSeenAt", "lastSeenAt", "favorite" } ], "nextCursor": "..." | null }`；不存在正文记录的条目仍按元数据返回和命中。错误码：未认证 401 `UNAUTHENTICATED`；`limit` 非法 400 `INVALID_PAGE_SIZE`；`query` 超长 400 `INVALID_QUERY`；时间格式非法或 `from >= to` 400 `INVALID_TIME_RANGE`；游标非法 400 `INVALID_CURSOR`；`feedSourceId`/`favorite`/`limit` 类型错误 400 `INVALID_REQUEST`。
+- `PUT /api/v1/entries/{id}/favorite`：要求条目对当前用户可见（当前订阅关系或已有收藏），不存在或不可见统一返回 404 `ENTRY_NOT_FOUND`；幂等写入收藏关系，成功返回 200 `{ "entryId": "uuid", "favorite": true }`；缺少/错误 `X-CSRF-Token` 返回 403 `CSRF_FAILED`。
+- `DELETE /api/v1/entries/{id}/favorite`：按同一可见性校验后幂等删除当前用户收藏关系，成功返回 204；条目不存在或不可见返回 404 `ENTRY_NOT_FOUND`；缺少/错误 `X-CSRF-Token` 返回 403 `CSRF_FAILED`。只删除当前用户自己的收藏关系，不影响其他用户或共享条目。
+- `GET /api/v1/favorites`：可选 `limit`、`cursor`（校验与错误码同上）；仅返回当前用户自己的收藏条目，按 `favorite.created_at DESC, feed_entry_id DESC` 稳定排序，返回 200 `{ "items": [ 同 GET /entries 条目结构且 favorite=true ], "nextCursor": "..." | null }`。取消订阅不会删除已有收藏；收藏条目仍保留在此列表并可通过 `GET /entries/{id}` 访问，但在 `GET /entries` 中不再出现。
+- 过滤规则 CRUD/预览仍未实现（后续阶段 4 切片）。
 
 ## 5. 规则
 

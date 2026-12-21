@@ -46,12 +46,14 @@
 - 规则按用户和可选订阅范围生效；支持规则启停和优先级。初始建议提供标题、作者、正文关键词的包含/排除匹配。
 - 建议文本比较默认大小写不敏感；语言分词、正则支持、规则组合 AND/OR、空字段语义和冲突优先级均 TBD，应在 API/UI 明确显示。
 - 收藏是用户对条目的关系，不改变 FeedEntry 全局属性，也不等价于推送规则。
+- 本项目候选实现（2026-12-21，阶段 4.2 后端，非原版事实）：`PUT/DELETE /api/v1/entries/{id}/favorite` 幂等设置/取消当前用户收藏，`GET /api/v1/favorites` 按 `favorite.created_at DESC, feed_entry_id DESC` 游标分页返回当前用户收藏的条目。写入收藏或取消收藏前要求条目对当前用户可见（当前订阅关系或已有收藏），不存在或不可见统一返回 404 `ENTRY_NOT_FOUND`；收藏写入使用复合主键与 `ON CONFLICT DO NOTHING` 幂等。收藏独立于订阅：取消订阅后已收藏条目仍保留在收藏列表并可通过详情访问，但不再出现在仅按订阅关系计算的 `/entries` 列表。所有收藏读写按会话用户 ID 隔离。过滤规则 CRUD/预览仍未实现。
 - 规则配置改变后，对已发现旧条目的回算范围为 TBD；建议默认仅对之后新进入投递窗口的内容生效，可提供明确的重新计算操作。
 
 ## 6. 搜索与阅读
 
 - 支持查询标题、作者、摘要与正文可用文本，并按订阅/来源、时间范围、收藏状态过滤。
 - 初版可以使用 PostgreSQL 全文检索；语言配置需以实测决定。返回分页、稳定排序，并明确无正文条目只可按其元数据命中。
+- 本项目候选实现（2026-12-21，阶段 4.2 后端，非原版事实）：`GET /api/v1/entries` 对当前用户订阅关系覆盖的条目分页（当前包含禁用订阅关系，待产品确认），稳定排序键为 `(COALESCE(published_at, first_seen_at), id)` 倒序，使用 `limit` + opaque cursor（默认 20、最大 100，可配置 `library.page-size-default/max`）。过滤参数 `feedSourceId`、`from`（含）/`to`（不含，作用于 `COALESCE(published_at, first_seen_at)`）、`favorite`、`query` 均服务端校验；`query` 最长 200 字符，去首尾空白后对标题、作者、摘要与 `article_content.status=READY` 的 `plain_text` 做参数化 `ILIKE` 大小写不敏感子串匹配（转义 `%`/`_`/`\`），不搜索原始 HTML 或不可用正文，无正文条目仍可按元数据命中。当前未使用 PostgreSQL `tsvector`/GIN 全文索引，搜索相关度与默认排序语义 V-05 仍 TBD。
 - 用户可查看文章处理状态和原文链接；原始 HTML 不直接注入页面。
 - TBD：搜索相关度权重、默认排序、精确匹配及阅读已读状态是否属于原版核心范围。
 

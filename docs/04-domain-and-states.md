@@ -13,6 +13,8 @@ User 1──N Subscription N──1 FeedSource 1──N FeedEntry 1──0..1 Ar
 
 FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可由多个用户订阅的来源共享，因此收藏、过滤、送入批次均通过 user_id 关系计算，不在 FeedEntry 上保存单用户字段。若首版确认采用严格单用户，仍保持用户外键以免未来迁移困难。
 
+阶段 4.2 已实现语义（本项目候选）：Favorite 是 `(user_id, feed_entry_id)` 关系，幂等创建/删除不改变 FeedEntry 或共享 FeedSource，也不等价于订阅或推送规则。条目详情与正文重试的可见性来源为当前用户订阅关系（当前包含禁用订阅，待确认）或已有收藏；收藏/取消收藏写入前按同一可见性校验，不存在或不可见统一 404。条目列表仅按当前用户订阅关系计算，收藏列表仅按当前用户收藏关系计算；因此取消订阅后已收藏条目仍保留在收藏列表与详情访问中，但不再出现在 `/entries` 列表。条目列表按 `(COALESCE(published_at, first_seen_at), id)` 倒序，收藏列表按 `(favorite.created_at, feed_entry_id)` 倒序，均使用 opaque 游标分页。
+
 ## 2. 核心实体
 
 | 实体 | 标识及关键字段 | 说明 |
