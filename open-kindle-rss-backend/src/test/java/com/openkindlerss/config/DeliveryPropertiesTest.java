@@ -3,6 +3,8 @@ package com.openkindlerss.config;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
+
 import org.junit.jupiter.api.Test;
 
 /**
@@ -45,6 +47,46 @@ class DeliveryPropertiesTest {
         assertThatThrownBy(() -> properties(20, 500, 104_857_601L).validate())
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("max-epub-bytes");
+    }
+
+    @Test
+    void batchPaginationAndLeaseValuesAreValidated() {
+        DeliveryProperties zeroDefault = new DeliveryProperties();
+        zeroDefault.setBatchPageSizeDefault(0);
+        assertThatThrownBy(zeroDefault::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("batch-page-size-default");
+
+        DeliveryProperties zeroMax = new DeliveryProperties();
+        zeroMax.setBatchPageSizeMax(0);
+        assertThatThrownBy(zeroMax::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("batch-page-size-max");
+
+        DeliveryProperties defaultExceedsMax = new DeliveryProperties();
+        defaultExceedsMax.setBatchPageSizeDefault(50);
+        defaultExceedsMax.setBatchPageSizeMax(20);
+        assertThatThrownBy(defaultExceedsMax::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("batch-page-size-default");
+
+        DeliveryProperties tooShortLease = new DeliveryProperties();
+        tooShortLease.setBuildLeaseDuration(Duration.ofSeconds(9));
+        assertThatThrownBy(tooShortLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("build-lease-duration");
+
+        DeliveryProperties tooLongLease = new DeliveryProperties();
+        tooLongLease.setBuildLeaseDuration(Duration.ofHours(2));
+        assertThatThrownBy(tooLongLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("build-lease-duration");
+
+        DeliveryProperties nullLease = new DeliveryProperties();
+        nullLease.setBuildLeaseDuration(null);
+        assertThatThrownBy(nullLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("build-lease-duration");
     }
 
     private static DeliveryProperties properties(int maxItems, int maxCandidates, long maxEpubBytes) {

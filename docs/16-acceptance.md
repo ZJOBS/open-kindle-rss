@@ -92,6 +92,16 @@
 | SEC-01 | 投递计划与预览按用户隔离自动化通过；批次/附件资源待后续阶段 | `DeliveryIntegrationTest` 验证未认证 401、缺失 CSRF 403、两用户计划独立保存互不可见、预览只读取本人启用订阅与本人规则且不暴露他人条目；批次/EPUB 下载授权待 5.2/5.3 |
 | SEC-04 | 脱敏邮箱与 secret 边界后端自动化部分通过；独立日志审查未执行 | `DeliveryIntegrationTest` 断言响应与错误不包含完整 Kindle 邮箱或 SMTP 字样的凭据字段，计划表只存用户配置、`POST /preview` 不调用 `MailSender`；`DeliveryPlanTest` 验证 `toString()` 隐藏邮箱；`DeliveryPropertiesTest` 验证上限配置；独立日志/SMTP 实发审查未执行 |
 
+## 10.2 阶段 5.2 当前覆盖（截至 2026-12-21，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-06 | 批次快照与预览复用规则评估自动化通过；前端未接入 | `DeliveryBatchIntegrationTest` 先调用 `POST /delivery/preview` 再创建手动批次，逐项断言候选条目顺序、`contentSource` 与 `contentChars` 一致，覆盖启用规则排除、订阅作用域规则、`READY` 净化 HTML→`FULL_TEXT`、非 `READY`/摘要→`SUMMARY`、禁用订阅与跨用户条目排除；`FilterRuleEvaluatorTest`/`FilterRuleIntegrationTest` 既有规则语义保持通过；前端未接入；V-04 仍 TBD |
+| AC-08 | 手动幂等、自动批次唯一键并发、快照不可变性自动化通过 | `DeliveryBatchIntegrationTest` 验证手动 `Idempotency-Key` 重放返回 200 同一批次且不重算，计划更新/时间变化/源条目与正文更新不改写历史快照；自动批次同窗口/计划版本重复与两线程并发只落一个批次与一套条目快照，计划版本升级建立新批次；`DatabaseMigrationIntegrationTest` 断言部分唯一索引与 `V4` `content_source` 列/CHECK/中文注释；`DeliveryBatchTest`/`DeliveryBatchCursorTest` 覆盖状态机/领域校验/游标；无 `MailSender` 交互 |
+| AC-07 | 批次登记/取消/状态机后端部分通过；实际 EPUB/EPUBCheck/发送未验证 | `DeliveryBatchIntegrationTest` 验证手动创建 201/重放 200、空窗口 409 不落库、批次列表分页与非法参数、详情快照/脱敏 attempts、取消幂等/不可取消 409/清除租约、租约领取与过期回收/续租/完成/失败条件更新；尚不生成 EPUB、不写 `READY` 产物；实际 EPUB 3/EPUBCheck/自动调度/真实邮件与设备阅读未执行；V-06/V-08/V-10 仍 TBD |
+| SEC-01 | 批次列表/详情/取消与创建用户隔离自动化通过；EPUB 下载待 5.3 | `DeliveryBatchIntegrationTest` 验证四个批次端点未认证 401、POST 缺失 CSRF 403、两用户同幂等键互不影响、两用户列表/详情/取消隔离、越权与未知批次统一 404 `DELIVERY_BATCH_NOT_FOUND`，响应不暴露其他用户条目/完整正文/`recipient_hash`/完整邮箱/artifact 位置；EPUB 下载授权待 5.3 |
+| SEC-04 | 批次响应脱敏与无邮件发送边界自动化通过；独立日志审查未执行 | `DeliveryBatchIntegrationTest` 断言创建/详情响应不含完整正文快照、`recipient_hash`、完整 Kindle 邮箱，`MailSender` 无任何交互；`DeliveryPropertiesTest` 覆盖新增分页/租约范围校验；独立日志审查与真实 SMTP 实发未执行 |
+
 ## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |

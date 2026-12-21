@@ -126,6 +126,9 @@ delivery:
   max-items: ${DELIVERY_MAX_ITEMS:20}
   max-candidates: ${DELIVERY_MAX_CANDIDATES:500}
   max-epub-bytes: ${DELIVERY_MAX_EPUB_BYTES:26214400}
+  batch-page-size-default: ${DELIVERY_BATCH_PAGE_SIZE_DEFAULT:20}
+  batch-page-size-max: ${DELIVERY_BATCH_PAGE_SIZE_MAX:100}
+  build-lease-duration: ${DELIVERY_BUILD_LEASE_DURATION:2m}
 
 # 正文抓取、提取与重试调度；网络限制与 feed-fetch.* 共享，默认值为本项目候选配置。
 content:

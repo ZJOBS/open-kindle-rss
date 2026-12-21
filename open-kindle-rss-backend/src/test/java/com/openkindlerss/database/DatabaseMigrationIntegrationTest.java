@@ -38,11 +38,37 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3");
+        assertThat(applied).containsExactly("1", "2", "3", "4");
+    }
+
+    @Test
+    void deliveryBatchItemContentSourceColumnHasConstraintAndComment() {
+        String dataType = jdbcTemplate.queryForObject(
+            "SELECT data_type FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_batch_item' "
+                + "AND column_name = 'content_source'",
+            String.class);
+        assertThat(dataType).isEqualTo("character varying");
+
+        String comment = jdbcTemplate.queryForObject(
+            "SELECT col_description(c.oid, a.attnum) "
+                + "FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'delivery_batch_item' "
+                + "AND a.attname = 'content_source'",
+            String.class);
+        assertThat(comment).contains("FULL_TEXT").contains("SUMMARY");
+
+        String definition = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'ck_delivery_batch_item_content_source'",
+            String.class);
+        assertThat(definition).contains("FULL_TEXT").contains("SUMMARY");
     }
 
     @Test

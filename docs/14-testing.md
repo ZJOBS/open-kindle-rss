@@ -84,14 +84,21 @@
 - 当前阶段 4.3 覆盖（过滤规则 CRUD 与预览）：
   - `FilterRuleEvaluatorTest`（3 项）：CONTAINS/NOT_CONTAINS/EQUALS 大小写不敏感匹配、空/null 字段按空字符串、BODY 不回退摘要/不可用正文、启用/作用域/顺序过滤、REGEX 返回 400 `UNSUPPORTED_FILTER_OPERATOR`。
   - `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc，不访问外网）：全部规则端点未认证 401 与写端点 CSRF 403；CRUD 201/200/204、默认 enabled=true 与 position 追加排序、大小写无关字段/操作符归一化、显式 `subscriptionId: null` 清除作用域、未提交字段保留、空 PATCH 400 `NO_CHANGES`；两用户规则/订阅作用域隔离、越权 PATCH/DELETE/作用域引用统一 404；非法 name/field/operator/REGEX/value/position、类型错误与未知规则/订阅错误码；预览对近期订阅条目按生效时间倒序与 limit 评估启用规则，覆盖标题/作者/摘要/READY 正文、禁用规则忽略、订阅级规则仅作用对应来源、非 READY 正文不读取、匹配规则顺序与汇总统计、预览不写入规则、第二用户只评估自己的可见条目与规则；删除订阅时由 Java 业务层在同一事务内删除当前用户限定到该订阅的规则并保留用户级规则（数据库外键保持 NO ACTION）。
-  - 说明：当前匹配规则组合为规则间 OR，不支持 AND/OR 表达式或临时草稿规则预览；`REGEX` 不支持；预览与实际投递批次候选的一致性待阶段 5 投递实现后验证；原版过滤语义 V-04 仍 TBD；前端规则页面与浏览器 E2E 未执行。
+  - 说明：当前匹配规则组合为规则间 OR，不支持 AND/OR 表达式或临时草稿规则预览；`REGEX` 不支持；阶段 5.2 `DeliveryBatchIntegrationTest` 已覆盖投递批次快照复用同一评估语义及规则排除；原版过滤语义 V-04 仍 TBD；前端规则页面与浏览器 E2E 未执行。
 - 当前阶段 5.1 覆盖（投递计划与只读候选预览）：
   - `DeliveryWindowPolicyTest`（7 项）：`DAILY_V1` 普通日与跨午夜窗口、夏令时跳时（23 小时、缺口时间顺延）、夏令时重叠（取较早偏移、回拨后的 25 小时窗口）、`nextWindowAt` 在当天边界前/恰在边界/跨 UTC 日期时区的选择、未知策略版本与非法窗口参数拒绝。
   - `DeliveryPlanTest`（1 项）：`DeliveryPlan.toString()` 隐藏完整 Kindle 邮箱；`DeliveryPropertiesTest`（2 项）：默认值、上下界通过，非法 `max-items`/`max-candidates`/`max-epub-bytes` 及 `max-candidates < max-items` 启动校验拒绝。
   - `DeliveryIntegrationTest`（2 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：计划/预览端点未认证 401、缺失 CSRF 403、未配置计划 404 `DELIVERY_PLAN_NOT_FOUND`；Kindle 邮箱/IANA 时区/本地时间/白名单 `scheduleConfig`/畸形 JSON 错误码与错误不包含原始邮箱；首次保存默认 `enabled=false`、`DAILY_V1`、`planVersion=1`，响应仅脱敏邮箱并格式化为 `HH:mm:ss`，再次保存保持主键并递增版本；两用户计划隔离；预览窗口边界（含起点不含终点）、`COALESCE(published_at, first_seen_at)`、启用订阅过滤（排除禁用订阅与跨用户条目）、启用/禁用/订阅作用域规则排除、`READY` 净化 HTML 优先与安全摘要回退（不读取非 READY 正文）、条目顺序与估算字节、汇总统计、预览不修改计划/表行数且不调用 `MailSender`；非法预览时间与畸形 JSON 400。
   - `DeliveryPreviewLimitsIntegrationTest`（2 项）：以 `max-items=2`、`max-candidates=3`、`max-epub-bytes=1024` 启动上下文，验证扫描上限 `scanTruncated`、条目上限 `truncated`、超限估算标志、空窗口估算 0，以及不创建批次、不调用邮件发送。
-  - 说明：预览复用 `FilterRuleService.evaluate`/`FilterRuleEvaluator`，但实际投递批次尚未实现，因此“规则预览与实际投递候选一致”只验证到投递只读候选预览阶段，完整 AC-06/AC-08 仍需批次快照实现后验收；估算不是实际 EPUB 大小；真实定时触发、Quartz misfire、EPUBCheck 与邮件投递未执行；原版 V-06/V-08 仍 TBD。
-- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；规则预览与实际批次命中一致性（阶段 5）；批次唯一键并发、内容快照稳定性与 EPUB 结构/EPUBCheck（阶段 5 后续）。
+  - 说明：预览复用 `FilterRuleService.evaluate`/`FilterRuleEvaluator`，实际批次快照在阶段 5.2 继续复用同一候选选择语义；估算不是实际 EPUB 大小；真实定时触发、Quartz misfire、EPUBCheck 与邮件投递未执行；原版 V-06/V-08 仍 TBD。
+- 当前阶段 5.2 覆盖（批次登记、不可变快照、唯一键幂等、租约与状态机、列表/详情/取消）：
+  - `DeliveryBatchTest`（3 项）：批次必填字段/窗口顺序/`plan_version`/手动 `trigger_request_id` 校验；`toString()` 不输出 `artifact_location` 与完整哈希；状态机合法迁移与 `PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` 可取消、`SENDING`/`SENT`/`UNCERTAIN` 不可取消。
+  - `DeliveryBatchCursorTest`（1 项）：`(created_at, id)` 游标往返；空值、畸形 Base64、超长与非法格式统一 400 `INVALID_CURSOR`。
+  - `DeliveryPropertiesTest`（3 项，阶段 5.2 由 2 项扩展）：默认值/上下界通过；非法 `max-items`/`max-candidates`/`max-epub-bytes` 与 `max-candidates < max-items` 拒绝；批次分页默认/最大范围、默认大于最大与构建租约 `10s`–`1h`/空值拒绝。
+  - `DatabaseMigrationIntegrationTest`（7 项，阶段 5.2 由 6 项扩展）：Flyway 版本断言更新为 `1,2,3,4`；新增断言 `delivery_batch_item.content_source` 为 `character varying`、含 `FULL_TEXT`/`SUMMARY` 中文列注释与 `ck_delivery_batch_item_content_source` CHECK；既有全部业务表/列中文注释与无数据库级联删除断言保持通过。
+  - `DeliveryBatchIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：（1）手动批次未认证 401、缺失 CSRF 403、未配置计划 404、非法/缺失 `Idempotency-Key` 400、非法时间/畸形 JSON 400；候选条目/顺序/`FULL_TEXT` 与 `SUMMARY` 回退/排除规则/禁用订阅与跨用户条目过滤/边界时间与预览逐项一致；201 新建 `PLANNED` 批次与不可变快照，重放相同幂等键返回 200 既有批次且计划更新或时间变化不重算；源条目与 READY 正文变化不改写历史快照；空窗口 409 `DELIVERY_BATCH_EMPTY` 不落库；响应不含完整正文或违规条目 ID；无 `MailSender` 交互。（2）批次列表按 `(created_at DESC, id DESC)` 游标分页与默认 `limit`、非法 `limit`/`cursor`/类型错误错误码；详情包含按 `ordinal` 排序条目与脱敏 `attempts`（不含 `recipient_hash`/完整邮箱）；两用户列表/详情/取消隔离统一 404；取消幂等、`SENT` 不可取消 409、`BUILDING` 可取消并清除租约；无 `MailSender` 交互。（3）自动批次按窗口/计划版本唯一，重复与并发触发只落一个批次和一套快照；计划升级递增 `plan_version` 后建立新批次；禁用计划或空窗口不创建；无 `MailSender` 交互。（4）构建租约领取 `PLANNED` → `BUILDING`、有效期内不可重复领取、非持有者续租/完成/失败失败、持有者续租/完成转 `READY` 并记录 EPUB 元数据/哈希/清租约、过期 `BUILDING` 被新持有者回收且旧持有者不能回写、持有者失败转 `FAILED` 后不再领取、已取消批次不被领取；无 `MailSender` 交互。
+  - 说明：批次仅登记快照与 `PLANNED` 状态，实际 EPUB 生成、`READY` 产物与 EPUBCheck 在 5.3 验证；自动 Quartz 调度/misfire 与真实 SMTP/Kindle 投递未执行；原版 V-06/V-10 仍 TBD。
+- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；EPUB 结构/OPF/nav/安全校验与 EPUBCheck、真实邮件发送/不确定结果恢复（阶段 5.3/6）。
 
 ### 过滤、搜索和收藏
 

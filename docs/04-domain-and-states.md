@@ -17,7 +17,9 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 
 阶段 4.3 已实现语义（本项目候选）：FilterRule 归属于用户，可按可选订阅限定作用域；用户级规则（`subscription_id=null`）对所有订阅来源生效，订阅级规则仅作用于该订阅对应的 `feed_source_id`。规则按 `position ASC, created_at ASC, id ASC` 稳定排序，创建时追加到末尾；启用规则独立匹配、任意一条命中即排除条目，字段为空按空字符串处理，`BODY` 仅使用 `READY` 正文纯文本。`REGEX` 由 API 拒绝。预览只读取当前用户订阅可见的近期条目，不改变任何持久化状态。删除订阅时由业务层在同一事务内通过 `SubscriptionDeletionHandler` 端口清理限定到该订阅的规则，再删除订阅记录，用户级规则保留；不使用数据库外键级联删除。
 
-阶段 5.1 已实现语义（本项目候选）：DeliveryPlan 每用户至多一条，保存启用状态、规范化 Kindle 收件邮箱、IANA 时区、本地时间、白名单 `schedule_config`（当前仅 `{"windowPolicy":"DAILY_V1"}`）、窗口规则版本与计划版本；`rule_version` 同时标识窗口策略版本。每次保存递增 `plan_version` 并保留同一行主键，旧批次将保存各自 `plan_version`/窗口；当前尚未创建批次。窗口规则 `DAILY_V1` 定义相邻本地日边界 `[start, end)`，DST 重叠取较早偏移、跳空向后顺延；预览候选只包含当前用户启用订阅关系覆盖的来源条目，并复用启用过滤规则评估结果。预览不持久化任何状态、不发送邮件。SMTP 凭据和发件地址属于实例部署配置，不进入 DeliveryPlan 或用户 API。
+阶段 5.1 已实现语义（本项目候选）：DeliveryPlan 每用户至多一条，保存启用状态、规范化 Kindle 收件邮箱、IANA 时区、本地时间、白名单 `schedule_config`（当前仅 `{"windowPolicy":"DAILY_V1"}`）、窗口规则版本与计划版本；`rule_version` 同时标识窗口策略版本。每次保存递增 `plan_version` 并保留同一行主键，旧批次保存各自 `plan_version`/窗口。窗口规则 `DAILY_V1` 定义相邻本地日边界 `[start, end)`，DST 重叠取较早偏移、跳空向后顺延；预览候选只包含当前用户启用订阅关系覆盖的来源条目，并复用启用过滤规则评估结果。预览不持久化任何状态、不发送邮件。SMTP 凭据和发件地址属于实例部署配置，不进入 DeliveryPlan 或用户 API。
+
+阶段 5.2 已实现语义（本项目后端候选）：批次创建时在同一事务内写入 `delivery_batch` 与不可变 `delivery_batch_item` 快照（含标题/作者/来源标题/URL/发布时间与内容快照、`content_source`），状态为 `PLANNED`（快照已登记，EPUB 尚未构建）；此时尚不生成 EPUB，也不进入 `READY`。手动批次以 `Idempotency-Key`（UUID）映射 `trigger_request_id`，相同用户重复请求返回既有批次且不重算/改写快照，命中数据库部分唯一键 `(user_id, trigger_request_id) WHERE trigger_type='MANUAL'`；自动批次按 `(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'` 唯一，并发触发只落一个批次。候选选择复用预览相同的 `DeliveryCandidateSelector`、`EntryWindowQueryStore`、`FilterRuleService.evaluate` 与 `DeliverySelectedContent`：只取当前用户启用订阅来源、`COALESCE(published_at, first_seen_at) ∈ [windowStart, windowEnd)`、规则排除后按时间倒序取前 `max-items` 条；内容 `READY` 且净化 HTML 非空白为 `FULL_TEXT`，否则安全摘要 `SUMMARY`。构建任务以 `FOR UPDATE SKIP LOCKED` 领取 `PLANNED` 或租约过期的 `BUILDING` 批次并写入租约，续租/完成/失败均按当前 `lease_owner` 条件更新；阶段 5.2 仅提供状态转换原语，生产路径不伪造 `READY`，EPUB 生成后由后续阶段调用。取消命令由当前用户发起，`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` 可转为 `CANCELLED` 并清除租约，`SENDING`/`SENT`/`UNCERTAIN` 拒绝取消，已 `CANCELLED` 幂等返回。删除批次/用户清理仍由 Java 业务层处理，不依赖数据库级联删除。
 
 ## 2. 核心实体
 
@@ -33,8 +35,8 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 | FilterRule | UUID、user_id、subscription_id nullable、name、field、operator、value、enabled、position | 用户的规则；字段/操作符经 API 验证，REGEX 明确拒绝 |
 | Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
 | DeliveryPlan | UUID、user_id、enabled、kindle_email、timezone、local_time、schedule_config、rule_version、plan_version、updated_at | 用户投递设置；当前窗口策略 `DAILY_V1`，每次保存递增 plan_version |
-| DeliveryBatch | UUID、user_id、window_start/end、status、epub_hash、created_at | 固定内容快照的投递批次 |
-| BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、url_snapshot | 批次中不可变的文章序列/快照 |
+| DeliveryBatch | UUID、user_id、trigger_type/request_id、window_start/end、timezone、plan_version、status、epub_sha256、lease_owner/until、created_at | 固定窗口与条目快照的投递批次；状态机与租约字段 |
+| BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、author_snapshot、source_title_snapshot、url_snapshot、published_at_snapshot、sanitized_content_snapshot、content_source | 批次中不可变的文章快照序列；`content_source` 为 `FULL_TEXT` 或 `SUMMARY` |
 | DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、error_code | 每次发送结果；保留不确定状态 |
 | PollRun | feed_source_id、started_at、finished_at、status、http_status、error_code | 每次轮询的诊断记录 |
 
@@ -79,18 +81,21 @@ PLANNED → BUILDING → READY → SENDING → SENT
              └→ FAILED       ├→ PARTIAL
                              ├→ FAILED
                              └→ UNCERTAIN
-READY / FAILED / PARTIAL → CANCELLED 或按明确操作重新生成/重发
+PLANNED / BUILDING / READY / PARTIAL / FAILED → CANCELLED
+CANCELLED → CANCELLED（取消命令幂等）
 ~~~
 
-- PLANNED：候选窗口登记，尚未生成内容快照。
-- BUILDING：选择条目并生成 EPUB；可由租约过期后恢复。
-- READY：EPUB 和条目快照已持久记录/可重新生成，尚未投递。
-- SENDING：邮件调用进行中。
-- SENT：SMTP 接受了邮件；不表示 Kindle 已实际送达或下载。
+- PLANNED：窗口、计划版本与不可变条目快照已登记（含 `content_source`），尚未开始 EPUB 构建。
+- BUILDING：已领取构建租约并正在生成 EPUB；租约过期后可由新持有者回收并保持 `BUILDING`，`build_started_at` 保留首次开始时间。
+- READY：EPUB 与条目快照已持久记录/可重新生成，尚未投递；未持有构建租约。
+- SENDING：邮件调用进行中，不允许取消。
+- SENT：SMTP 接受了邮件；不表示 Kindle 已实际送达或下载，不允许取消。
 - PARTIAL：多封/多收件项场景下仅部分成功；首版单收件时通常不使用。
-- FAILED：明确失败且可判定没有被 SMTP 接受。
-- UNCERTAIN：请求可能已被 SMTP 接受，但确认结果缺失；需要人工核对或采用显式重发策略。
-- CANCELLED：用户显式取消，不代表已经撤回已发邮件。
+- FAILED：明确失败且可判定没有被 SMTP 接受或 EPUB 构建明确失败，保留稳定 `last_error_code`。
+- UNCERTAIN：请求可能已被 SMTP 接受，但确认结果缺失；需要人工核对或采用显式重发策略，不允许取消。
+- CANCELLED：用户显式取消，不代表已撤回已发邮件；取消会清除构建租约，之后不可再次被构建任务领取。
+
+阶段 5.2 已实现状态转换（本项目后端候选）：`claimNextBuildable` 通过 `FOR UPDATE SKIP LOCKED` 领取 `PLANNED` 或 `lease_until <= now` 的 `BUILDING`，写入 `lease_owner`（非空且不超过 128 字符）/`lease_until`，租约时长取 `delivery.build-lease-duration`（默认 2m，10s–1h）；`renewLease`、`markReady`、`markFailed` 必须匹配 `status='BUILDING'`、当前 `lease_owner` 且 `lease_until > now`，失败或完成清除租约；过期持有者无法续租或回写。`markReady` 记录 `ready_at`、`epub_filename`、`epub_sha256`、`artifact_location`；`markFailed` 记录 `last_error_code`。阶段 5.2 未实现实际 EPUB 构建器与 Quartz 自动调度，生产代码不伪造 `READY`。`cancelOwned` 行锁当前用户批次后按可取消状态条件更新并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 返回不可取消。
 
 ### DeliveryAttempt.status
 
@@ -103,6 +108,7 @@ CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN。仅 ACCEPTED 对应批�
 - 超时/进程退出后，恢复作业先检查租约和数据库状态，再决定重试；不得把 SENDING 直接认定失败。
 - 状态变化附带 changed_at 和 request/job correlation id。旧错误正文应脱敏。
 - API 不接受任意状态字段写入，只暴露“启用订阅”“重试抓取”“取消批次”等命令。
+- 阶段 5.2 批次的 `status` 由应用服务与条件 SQL 控制：手动/自动创建固定写 `PLANNED`；取消端点只能触发 `CANCELLED`；构建租约原语按持有者条件写 `BUILDING`/`READY`/`FAILED`，请求不能直接指定任意状态或租约字段。
 
 ## 5. 时间语义
 

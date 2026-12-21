@@ -1,0 +1,44 @@
+package com.openkindlerss.delivery.application;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/**
+ * 返回给 API 的投递批次摘要；不暴露内部 artifact 存储位置、租约持有者或完整收件邮箱。
+ *
+ * @param id               批次主键
+ * @param triggerType      触发类型 SCHEDULED/MANUAL
+ * @param status           批次状态
+ * @param windowStart      窗口起点（含，UTC）
+ * @param windowEnd        窗口终点（不含，UTC）
+ * @param timezone         计算窗口使用的 IANA 时区
+ * @param planVersion      创建批次时的计划版本
+ * @param createdAt        创建时间（UTC）
+ * @param buildStartedAt   构建开始时间（UTC），可空
+ * @param readyAt          EPUB 可下载时间（UTC），可空
+ * @param sentAt           SMTP 接受时间（UTC），可空
+ * @param itemCount        批次快照条目数
+ * @param epubFilename     EPUB 文件名，可空
+ * @param epubSha256       EPUB SHA-256 十六进制字符串，可空
+ * @param lastErrorCode    最近一次失败错误码，可空
+ * @param resentFromBatchId 显式重发来源批次 ID，可空
+ * @author zhangjie
+ */
+public record DeliveryBatchView(
+    UUID id,
+    String triggerType,
+    String status,
+    Instant windowStart,
+    Instant windowEnd,
+    String timezone,
+    int planVersion,
+    Instant createdAt,
+    Instant buildStartedAt,
+    Instant readyAt,
+    Instant sentAt,
+    int itemCount,
+    String epubFilename,
+    String epubSha256,
+    String lastErrorCode,
+    UUID resentFromBatchId) {
+}

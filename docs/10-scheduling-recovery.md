@@ -25,7 +25,16 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 
 - 窗口策略集中于 `delivery.domain.DeliveryWindowPolicy`（版本化枚举，当前仅 `DAILY_V1`，`rule_version=1`），不散落在控制器或未来 Job 中。`DAILY_V1` 以计划时区本地 `local_time` 为日界，窗口为相邻本地日边界的半开区间 `[start, end)`；DST 重叠取较早偏移，跳空按缺口顺延；`nextWindowAt(at, localTime, zone)` 在 `at` 早于当天边界时窗口结束于当天，否则次日，恰在边界时取下一日。单元测试覆盖普通日、跨午夜、夏令时跳时/重叠与边界时刻。
 - 候选归属时间当前候选取 `COALESCE(published_at, first_seen_at)`；只扫描当前用户启用订阅关系覆盖的来源条目。只读预览复用 `FilterRuleService.evaluate`（内部共用 `FilterRuleEvaluator`）与 `EntryWindowQueryStore`（library 适配器），不写入计划/批次/规则/正文，不发送邮件。
-- 尚未实现 `DeliveryPlanJob`、批次创建/唯一键落库、自动调度、misfire 补救或实际投递；`DAILY_V1`/归属时间/迟到内容/空窗口是否发送与 V-06 原版语义仍为 TBD，后续 5.2/阶段 7 不得改变已保存计划版本语义。
+- 尚未实现 `DeliveryPlanJob`、自动调度、misfire 补救或实际投递；`DAILY_V1`/归属时间/迟到内容/空窗口是否发送与 V-06 原版语义仍为 TBD，后续阶段不得改变已保存计划版本语义。
+
+### 阶段 5.2 已实现范围（批次登记、不可变快照与构建租约）
+
+- 应用服务 `DeliveryBatchService.createScheduled(userId, at)` 按已启用投递计划计算窗口与候选，空窗口或计划禁用不创建批次；同一用户、窗口、`plan_version` 重复或并发调用由部分唯一索引 `(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'` 保证只有一个批次，命中冲突返回既有批次且不重写条目快照。阶段 5.2 尚无 Quartz `DeliveryPlanJob` 调用该服务，自动触发与 misfire 策略留待阶段 7。
+- 手动 `POST /api/v1/delivery/batches` 以 `Idempotency-Key` UUID 映射 `trigger_request_id`，部分唯一索引 `(user_id, trigger_request_id) WHERE trigger_type='MANUAL'` 保证同用户幂等；首次 201、重放 200，既有批次窗口、`plan_version` 与快照不随计划更新或源条目变化重算。批次与条目快照在同一数据库事务内写入。
+- 快照候选复用 `DeliveryCandidateSelector`/`DeliverySelectedContent`（与只读预览同一套启用订阅、窗口、规则评估、排序和截断语义），内容来源写入 `delivery_batch_item.content_source`（`FULL_TEXT` 仅当 `article_content.status=READY` 且净化 HTML 非空白，否则 `SUMMARY` 安全摘要回退）。
+- 构建租约原语 `DeliveryBatchBuildService`/`JdbcDeliveryBatchStore`：`claimNextBuildable(owner, now, leaseDuration)` 以 `FOR UPDATE SKIP LOCKED` 原子领取最早的 `PLANNED` 或 `lease_until <= now` 的 `BUILDING`，写入 `status=BUILDING`、`lease_owner`、`lease_until` 并保留首个 `build_started_at`；`renewLease`、`markReady`、`markFailed` 均要求 `status='BUILDING'` 且 `lease_owner` 匹配当前持有者，完成/失败清除租约；过期持有者不能续租或回写。阶段 5.2 仅提供状态转换原语与租约恢复查询，生产路径不生成 EPUB、不写 `READY`。租约时长由 `delivery.build-lease-duration`（`DELIVERY_BUILD_LEASE_DURATION`，默认 `2m`，范围 `10s`–`1h`）配置。
+- 取消命令以当前用户 `user_id` 为边界并锁行后按状态条件更新：`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` → `CANCELLED` 并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 不可取消；已取消幂等。`FOR UPDATE SKIP LOCKED` 领取与取消行锁互斥，已取消批次不会被后续构建任务领取。
+- 本阶段仍未实现独立 `RecoveryJob`、Quartz 自动投递、实际 EPUB 生成与 `READY` 产物校验；租约恢复由领取查询直接回收过期 `BUILDING`。
 
 ## 3. Misfire 与时钟
 
