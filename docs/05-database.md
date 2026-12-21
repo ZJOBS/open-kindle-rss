@@ -10,7 +10,7 @@
 
 ## 2. 表结构建议
 
-阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前覆盖 `app_user`、`login_token`、`user_session`（阶段 1）以及 `feed_source`、`subscription`（阶段 2），对应实体类与字段均有中文 JavaDoc 备注；阶段 2 未新增迁移。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
+阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前覆盖 `app_user`、`login_token`、`user_session`（阶段 1）以及 `feed_source`、`subscription`（阶段 2），对应实体类与字段均有中文 JavaDoc 备注；阶段 2 未新增迁移。阶段 3 新增 `V3__quartz_schema.sql` 创建独立 `quartz` schema；阶段 4.3 未新增迁移，V1–V3 保持不变，业务层删除订阅时先清理限定规则（不使用数据库级联删除，外键保持默认 NO ACTION）。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
 
 ### app_user
 
@@ -42,7 +42,7 @@ feed_entry_id UUID PK/FK；status PENDING/FETCHING/READY/UNAVAILABLE/RETRY_WAIT�
 
 ### filter_rule
 
-id UUID PK；user_id FK；subscription_id nullable FK；name TEXT；field TITLE/AUTHOR/SUMMARY/BODY；operator CONTAINS/NOT_CONTAINS/EQUALS/REGEX（REGEX 只有明确安全评估后才启用）；value TEXT；enabled BOOLEAN；position INT；created_at；updated_at。按 user_id、enabled、position 索引。规则版本可用 updated_at 或显式 rule_version。
+id UUID PK；user_id FK；subscription_id nullable FK；name TEXT；field TITLE/AUTHOR/SUMMARY/BODY；operator CONTAINS/NOT_CONTAINS/EQUALS/REGEX（REGEX 只有明确安全评估后才启用）；value TEXT；enabled BOOLEAN；position INT；created_at；updated_at。按 user_id、enabled、position 索引。规则版本可用 updated_at 或显式 rule_version。阶段 4.3 通过 `JdbcFilterRuleStore` 使用该表：规则查询/更新/删除始终带当前 `user_id`，创建时按当前用户 `MAX(position)+1` 追加；删除订阅时由 `SubscriptionService.delete` 在同一事务内通过 `SubscriptionDeletionHandler` 调用业务层清理（`FilterRuleSubscriptionCleanup` → `JdbcFilterRuleStore.deleteScopedToSubscription`）删除该用户限定到该订阅的规则，再删除订阅记录；数据库外键保持默认 NO ACTION，不启用级联删除；用户级规则不受影响。`DatabaseMigrationIntegrationTest` 断言 `filter_rule_subscription_id_fkey` 删除动作为 NO ACTION。当前未新增规则版本列，`updated_at` 仅记录最近更新时间。
 
 ### favorite
 
@@ -77,7 +77,7 @@ id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_M
 - Feed 条目列表：现有索引覆盖 `(feed_source_id, published_at DESC)` 与 `first_seen_at DESC`；阶段 4.2 当前以 `EXISTS` 过滤当前用户订阅来源并按 `(COALESCE(published_at, first_seen_at) DESC, id DESC)` 游标分页，未新增表达式索引；真实数据规模下的查询计划与专用索引待验证。
 - 收藏列表：favorite(user_id, created_at DESC)；阶段 4.2 收藏列表按 `(created_at DESC, feed_entry_id DESC)` 游标分页。
 - 文章检索：tsvector GIN 索引覆盖 title、author、summary、plain_text 仍是后续候选设计（语言配置、分词与相关度需实测后定值）；阶段 4.2 当前使用参数化 `ILIKE`（转义 `%`/`_`/`\`）在 `feed_entry.title/author/summary` 与 `article_content.status='READY'` 的 `plain_text` 上做子串搜索，未新增扩展、生成列或 GIN 索引。
-- 过滤规则文本匹配首版应用层执行，批量候选数受限；不得逐篇 N+1 查询。
+- 过滤规则文本匹配首版应用层执行，预览用单条 SQL 读取受限数量的近期候选及 `READY` 正文纯文本后在内存评估，不对每篇条目发起额外查询；规则 CRUD 使用现有 `(user_id, enabled, position)` 与 `subscription_id` 索引。
 - Quartz 查询索引由官方 schema 脚本创建，不随意手工删改。
 
 ## 4. 并发与数据增长

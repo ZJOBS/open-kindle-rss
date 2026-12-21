@@ -97,7 +97,14 @@ URL 规范化只移除明确可安全忽略的片段；跟踪参数清理列表�
 - **收藏**：`JdbcFavoriteStore` 使用 `app.favorite` 复合主键与 `ON CONFLICT DO NOTHING` 实现幂等收藏/取消收藏，`GET /api/v1/favorites` 按 `(created_at DESC, feed_entry_id DESC)` 游标分页。收藏/取消收藏前由 `EntryListService` 校验条目对当前用户可见，未知或他人不可见条目统一 404 `ENTRY_NOT_FOUND`；收藏独立于订阅，取消订阅后仍保留收藏并在收藏列表/详情可见，但不再进入仅按订阅计算的 `/entries` 列表。
 - **测试覆盖**：`LibraryCursorTest`（2 项）验证游标编解码与非法输入；`EntryLibraryIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0 + MockMvc）覆盖未认证 401、订阅来源用户隔离、稳定分页不重不漏、来源/时间/收藏/关键词过滤、标题/作者/摘要/正文纯文本命中、无正文元数据命中、LIKE 通配符转义、收藏 CSRF 403/幂等/按用户隔离/分页/取消订阅保留收藏、未知条目 404 与全部参数校验错误码。前端页面与浏览器 E2E、真实数据规模查询计划与全文检索未验证。
 
-## 13. 待验证
+## 13. 阶段 4.3 已实现范围（过滤规则 CRUD 与预览）
+
+- **规则存储与校验**：`library` 模块新增 `FilterRule` 领域模型、`FilterRuleService`、`FilterRuleEvaluator` 与 `JdbcFilterRuleStore`；`app.filter_rule` 通过带当前 `user_id` 的 SQL 读写，所有规则查询/修改/删除按用户隔离，未知或他人规则统一 404 `FILTER_RULE_NOT_FOUND`；作用域订阅必须属于当前用户，否则 404 `SUBSCRIPTION_NOT_FOUND`。首版支持 `TITLE`/`AUTHOR`/`SUMMARY`/`BODY` 与 `CONTAINS`/`NOT_CONTAINS`/`EQUALS`，明确拒绝 `REGEX`；`name`/`value` 去首尾空白后校验非空与长度上限（`value` 受 `library.filter-value-max` 默认 500 限制），`position` 非负。
+- **预览评估边界**：`POST /api/v1/filter-rules/preview` 通过单条参数化 SQL 读取当前用户订阅可见的近期条目元数据及 `READY` 正文纯文本（不读取 `sanitized_html` 或原始 HTML，非 READY 正文视为空），按 `COALESCE(published_at, first_seen_at) DESC, id DESC` 限制 `limit`（默认 20、最大 100）；在内存中按启用规则与订阅作用域匹配并返回命中规则 ID/排除标记/汇总。预览不持久化任何规则或条目变更，不逐篇发起 N+1 查询；`FilterRuleEvaluator` 作为后续投递候选评估的共享语义入口。
+- **订阅删除业务层清理**：不新增数据库迁移，也不使用数据库外键级联删除（`app.filter_rule.subscription_id` 外键保持默认 NO ACTION）。`subscription.application.SubscriptionDeletionHandler` 定义为订阅删除前的业务层清理端口；`SubscriptionService.delete` 在 `@Transactional` 事务内先校验订阅归属，再调用所有清理端口（当前为 `library.application.FilterRuleSubscriptionCleanup`，调用 `JdbcFilterRuleStore.deleteScopedToSubscription` 仅删除当前用户限定到该订阅的规则），最后删除订阅记录；任一步失败整个事务回滚，用户级规则保留。
+- **测试覆盖**：`FilterRuleEvaluatorTest`（3 项）与 `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc）覆盖字段/操作符/作用域/顺序、空字段与 READY 正文边界、REGEX 拒绝、CRUD/CSRF/401/用户隔离、PATCH 显式清除作用域、参数校验、近期预览与 limit、预览不落库与订阅删除时由业务层清理限定规则（数据库外键非级联由 `DatabaseMigrationIntegrationTest` 断言）。真实投递候选一致性待阶段 5 实现后验证；原版过滤语义 V-04 仍为 TBD。
+
+## 14. 待验证
 
 - Rome 对目标 feed 扩展字段的覆盖；目标语言与正文长度分布。
 - 原版正文提取、图片、发布时间筛选和失败展示行为。

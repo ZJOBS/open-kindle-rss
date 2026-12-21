@@ -27,6 +27,11 @@ public class LibraryProperties {
      */
     private int searchQueryMax = 200;
 
+    /**
+     * 过滤规则匹配值允许的最大字符数。
+     */
+    private int filterValueMax = 500;
+
     public int getPageSizeDefault() {
         return pageSizeDefault;
     }
@@ -58,5 +63,16 @@ public class LibraryProperties {
             throw new IllegalArgumentException("library.search-query-max must be positive");
         }
         this.searchQueryMax = searchQueryMax;
+    }
+
+    public int getFilterValueMax() {
+        return filterValueMax;
+    }
+
+    public void setFilterValueMax(int filterValueMax) {
+        if (filterValueMax <= 0) {
+            throw new IllegalArgumentException("library.filter-value-max must be positive");
+        }
+        this.filterValueMax = filterValueMax;
     }
 }

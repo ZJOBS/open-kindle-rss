@@ -15,6 +15,8 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 
 阶段 4.2 已实现语义（本项目候选）：Favorite 是 `(user_id, feed_entry_id)` 关系，幂等创建/删除不改变 FeedEntry 或共享 FeedSource，也不等价于订阅或推送规则。条目详情与正文重试的可见性来源为当前用户订阅关系（当前包含禁用订阅，待确认）或已有收藏；收藏/取消收藏写入前按同一可见性校验，不存在或不可见统一 404。条目列表仅按当前用户订阅关系计算，收藏列表仅按当前用户收藏关系计算；因此取消订阅后已收藏条目仍保留在收藏列表与详情访问中，但不再出现在 `/entries` 列表。条目列表按 `(COALESCE(published_at, first_seen_at), id)` 倒序，收藏列表按 `(favorite.created_at, feed_entry_id)` 倒序，均使用 opaque 游标分页。
 
+阶段 4.3 已实现语义（本项目候选）：FilterRule 归属于用户，可按可选订阅限定作用域；用户级规则（`subscription_id=null`）对所有订阅来源生效，订阅级规则仅作用于该订阅对应的 `feed_source_id`。规则按 `position ASC, created_at ASC, id ASC` 稳定排序，创建时追加到末尾；启用规则独立匹配、任意一条命中即排除条目，字段为空按空字符串处理，`BODY` 仅使用 `READY` 正文纯文本。`REGEX` 由 API 拒绝。预览只读取当前用户订阅可见的近期条目，不改变任何持久化状态。删除订阅时由业务层在同一事务内通过 `SubscriptionDeletionHandler` 端口清理限定到该订阅的规则，再删除订阅记录，用户级规则保留；不使用数据库外键级联删除。
+
 ## 2. 核心实体
 
 | 实体 | 标识及关键字段 | 说明 |
@@ -26,7 +28,7 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 | Subscription | UUID、user_id、feed_source_id、enabled、group_id、created_at | 用户对源的关系及个性化轮询/展示设置 |
 | FeedEntry | UUID、feed_source_id、external_id、canonical_url、title、published_at、content_hash | 规范化 feed 条目；以 source + dedupe key 唯一 |
 | ArticleContent | feed_entry_id、status、text/html sanitized、processor_version、attempt_count | 可读正文及其处理状态 |
-| FilterRule | UUID、user_id、subscription_id nullable、kind、operator、value、enabled、position | 用户的规则；字段枚举须经 API 验证 |
+| FilterRule | UUID、user_id、subscription_id nullable、name、field、operator、value、enabled、position | 用户的规则；字段/操作符经 API 验证，REGEX 明确拒绝 |
 | Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
 | DeliveryPlan | UUID、user_id、timezone、local_time、enabled、rule_version | 用户投递设置；具体窗口候选规则待确认 |
 | DeliveryBatch | UUID、user_id、window_start/end、status、epub_hash、created_at | 固定内容快照的投递批次 |

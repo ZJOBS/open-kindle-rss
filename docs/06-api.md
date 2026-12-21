@@ -85,7 +85,6 @@
 - `PUT /api/v1/entries/{id}/favorite`：要求条目对当前用户可见（当前订阅关系或已有收藏），不存在或不可见统一返回 404 `ENTRY_NOT_FOUND`；幂等写入收藏关系，成功返回 200 `{ "entryId": "uuid", "favorite": true }`；缺少/错误 `X-CSRF-Token` 返回 403 `CSRF_FAILED`。
 - `DELETE /api/v1/entries/{id}/favorite`：按同一可见性校验后幂等删除当前用户收藏关系，成功返回 204；条目不存在或不可见返回 404 `ENTRY_NOT_FOUND`；缺少/错误 `X-CSRF-Token` 返回 403 `CSRF_FAILED`。只删除当前用户自己的收藏关系，不影响其他用户或共享条目。
 - `GET /api/v1/favorites`：可选 `limit`、`cursor`（校验与错误码同上）；仅返回当前用户自己的收藏条目，按 `favorite.created_at DESC, feed_entry_id DESC` 稳定排序，返回 200 `{ "items": [ 同 GET /entries 条目结构且 favorite=true ], "nextCursor": "..." | null }`。取消订阅不会删除已有收藏；收藏条目仍保留在此列表并可通过 `GET /entries/{id}` 访问，但在 `GET /entries` 中不再出现。
-- 过滤规则 CRUD/预览仍未实现（后续阶段 4 切片）。
 
 ## 5. 规则
 
@@ -98,6 +97,16 @@
 | POST | /filter-rules/preview | 对一组近期条目预览匹配结果，不持久化 |
 
 API 必须把规则应用范围、比较语义、错误正则策略明确化；首版如未支持 REGEX，必须拒绝，不可静默解释成普通文本。
+
+阶段 4.3 已实现（后端，均需有效会话；`POST`/`PATCH`/`DELETE` 需 `X-CSRF-Token`；当前未修改前端）：
+
+- 规则对象字段：`{ "id", "subscriptionId" | null, "name", "field", "operator", "value", "enabled", "position", "createdAt", "updatedAt" }`。`field` 枚举 `TITLE`/`AUTHOR`/`SUMMARY`/`BODY`；`operator` 首版仅开放 `CONTAINS`/`NOT_CONTAINS`/`EQUALS`，`REGEX` 明确返回 400 `UNSUPPORTED_FILTER_OPERATOR`，不静默降级。字段与操作符输入允许大小写差异，响应与存储统一为大写枚举名。文本比较使用 `Locale.ROOT` 小写后的大小写不敏感子串/整体匹配，空或 null 字段按空字符串处理，`BODY` 仅使用 `article_state=READY` 的正文纯文本、不回退到摘要或原始 HTML。启用规则按 `position ASC, created_at ASC, id ASC` 顺序独立匹配，任意一条命中即视为排除（规则间为 OR，不支持表达式分组）。
+- `GET /api/v1/filter-rules`：返回 200 `{ "items": [ 规则对象 ] }`，仅当前用户规则（含禁用），按 `position ASC, created_at ASC, id ASC` 排序。
+- `POST /api/v1/filter-rules`：请求体 `{ "subscriptionId": "uuid" | null?, "name", "field", "operator", "value", "enabled"?: true }`。`name` 去首尾空白后 1–200 字符；`value` 去首尾空白后 1–`LIBRARY_FILTER_VALUE_MAX`（默认 500）字符；`subscriptionId` 非空时必须属于当前用户（不存在/他人订阅 404 `SUBSCRIPTION_NOT_FOUND`，包含禁用订阅）；`enabled` 缺省 `true`；`position` 由服务端追加到当前用户末尾。成功返回 201 `{ "rule": 规则对象 }`。
+- `PATCH /api/v1/filter-rules/{id}`：请求体为上述可变字段的任意子集（至少一个字段，否则 400 `NO_CHANGES`）；未提供的字段保持不变，显式 `"subscriptionId": null` 清除订阅作用域；`position` 必须 ≥ 0；成功返回 200 `{ "rule": 规则对象 }`；不存在或属于他人统一 404 `FILTER_RULE_NOT_FOUND`。
+- `DELETE /api/v1/filter-rules/{id}`：删除当前用户规则并返回 204；不存在或属于他人返回 404 `FILTER_RULE_NOT_FOUND`。删除订阅时由服务端业务逻辑在同一事务内删除当前用户限定到该订阅的规则再删除订阅，用户级规则保留；不依赖数据库级联删除。
+- `POST /api/v1/filter-rules/preview`：可选请求体 `{ "limit": 20 }`（默认 `LIBRARY_PAGE_SIZE_DEFAULT=20`，范围 1–`LIBRARY_PAGE_SIZE_MAX=100`，非法返回 400 `INVALID_PAGE_SIZE`）。只读评估当前用户已保存的启用规则，对当前用户订阅关系可见的近期条目按 `COALESCE(published_at, first_seen_at) DESC, id DESC` 取最多 `limit` 条；订阅级规则仅适用于对应来源，禁用规则不参与。返回 200 `{ "enabledRuleCount": 0, "items": [ { "entry": { ...同 GET /entries 条目结构... }, "excluded": true | false, "matchedRuleIds": [ "uuid" ] } ], "summary": { "evaluated": 0, "excluded": 0, "included": 0 } }`；`matchedRuleIds` 按规则顺序排列。预览不持久化规则变更、不修改条目或正文状态；当前不接受未保存的临时规则草稿。
+- 错误码：未认证 401 `UNAUTHENTICATED`；CSRF 缺失/错误 403 `CSRF_FAILED`；400 `INVALID_FILTER_RULE_NAME`/`INVALID_FILTER_FIELD`/`INVALID_FILTER_OPERATOR`/`UNSUPPORTED_FILTER_OPERATOR`/`INVALID_FILTER_VALUE`/`INVALID_FILTER_POSITION`/`NO_CHANGES`/`INVALID_PAGE_SIZE`；404 `FILTER_RULE_NOT_FOUND`/`SUBSCRIPTION_NOT_FOUND`；字段类型或 JSON 格式错误 400 `INVALID_REQUEST`。原版规则字段、组合与优先级语义 V-04 保持 TBD。
 
 ## 6. 投递
 

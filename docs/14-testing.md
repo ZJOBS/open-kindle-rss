@@ -60,7 +60,7 @@
 
 ### 数据库迁移与备注
 
-- `DatabaseMigrationIntegrationTest` 断言 `V1__baseline.sql`、`V2__baseline_comments.sql`、`V3__quartz_schema.sql` 均成功应用；`app` schema 除 `flyway_schema_history` 外的所有业务表与列均存在非空 PostgreSQL 注释；`quartz` schema 的 11 张 Quartz 表及所有列存在非空注释。
+- `DatabaseMigrationIntegrationTest` 断言 `V1__baseline.sql`、`V2__baseline_comments.sql`、`V3__quartz_schema.sql` 均成功应用，并断言 `filter_rule_subscription_id_fkey` 的删除动作为 NO ACTION（不使用数据库级联删除）；`app` schema 除 `flyway_schema_history` 外的所有业务表与列均存在非空 PostgreSQL 注释；`quartz` schema 的 11 张 Quartz 表及所有列存在非空注释。
 - 已应用迁移不得改写；新增或修改表/列时通过新版本迁移同步数据库 `COMMENT`，并同步映射实体的类/字段备注。
 
 ### Feed 与正文
@@ -81,7 +81,11 @@
   - `LibraryCursorTest`（2 项）：游标编码/解码往返；空值、畸形 Base64、超长与非法格式统一返回 400 `INVALID_CURSOR`。
   - `EntryLibraryIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0 + MockMvc，不访问外网）：`GET /entries` 与 `GET /favorites`、`PUT/DELETE /entries/{id}/favorite` 未认证 401；仅返回当前用户订阅来源条目、两用户共享源与专属源隔离、按 `(COALESCE(published_at, first_seen_at) DESC, id DESC)` 稳定游标分页不重不漏；`feedSourceId`/`from`+`to`（含时区偏移）/`favorite=true|false` 过滤；`query` 命中标题/作者/摘要/`READY` 正文纯文本、无正文条目按元数据命中、非 `READY` 正文不命中、`%`/`_` 通配符按字面转义；收藏写端点 CSRF 缺失 403、`PUT` 幂等保留单条关系、`DELETE` 204 幂等；已收藏但不在订阅中的条目可见性、取消订阅后保留在收藏列表与详情但移出 `/entries`、取消收藏后不可见；跨用户收藏/取消收藏未知或不可见条目统一 404 `ENTRY_NOT_FOUND`；收藏列表按 `favorite.created_at DESC, feed_entry_id DESC` 分页且只返回本人收藏；`limit`/`cursor`/`query`/时间范围/`feedSourceId` 校验返回结构化错误码。
   - 说明：当前搜索为参数化 `ILIKE` 子串匹配并转义通配符，未建立 `tsvector`/GIN 索引；中文分词、相关度排序、默认排序语义 V-05 与禁用订阅是否可见仍 TBD；真实数据规模查询计划、前端页面与浏览器 E2E 未验证。
-- 后续待覆盖（阶段 4 过滤规则切片及阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；过滤规则 CRUD/预览与实际批次命中一致性。
+- 当前阶段 4.3 覆盖（过滤规则 CRUD 与预览）：
+  - `FilterRuleEvaluatorTest`（3 项）：CONTAINS/NOT_CONTAINS/EQUALS 大小写不敏感匹配、空/null 字段按空字符串、BODY 不回退摘要/不可用正文、启用/作用域/顺序过滤、REGEX 返回 400 `UNSUPPORTED_FILTER_OPERATOR`。
+  - `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc，不访问外网）：全部规则端点未认证 401 与写端点 CSRF 403；CRUD 201/200/204、默认 enabled=true 与 position 追加排序、大小写无关字段/操作符归一化、显式 `subscriptionId: null` 清除作用域、未提交字段保留、空 PATCH 400 `NO_CHANGES`；两用户规则/订阅作用域隔离、越权 PATCH/DELETE/作用域引用统一 404；非法 name/field/operator/REGEX/value/position、类型错误与未知规则/订阅错误码；预览对近期订阅条目按生效时间倒序与 limit 评估启用规则，覆盖标题/作者/摘要/READY 正文、禁用规则忽略、订阅级规则仅作用对应来源、非 READY 正文不读取、匹配规则顺序与汇总统计、预览不写入规则、第二用户只评估自己的可见条目与规则；删除订阅时由 Java 业务层在同一事务内删除当前用户限定到该订阅的规则并保留用户级规则（数据库外键保持 NO ACTION）。
+  - 说明：当前匹配规则组合为规则间 OR，不支持 AND/OR 表达式或临时草稿规则预览；`REGEX` 不支持；预览与实际投递批次候选的一致性待阶段 5 投递实现后验证；原版过滤语义 V-04 仍 TBD；前端规则页面与浏览器 E2E 未执行。
+- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；规则预览与实际批次命中一致性（阶段 5）。
 
 ### 过滤、搜索和收藏
 

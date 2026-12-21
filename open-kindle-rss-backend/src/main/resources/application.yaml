@@ -119,6 +119,7 @@ library:
   page-size-default: ${LIBRARY_PAGE_SIZE_DEFAULT:20}
   page-size-max: ${LIBRARY_PAGE_SIZE_MAX:100}
   search-query-max: ${LIBRARY_SEARCH_QUERY_MAX:200}
+  filter-value-max: ${LIBRARY_FILTER_VALUE_MAX:500}
 
 # 正文抓取、提取与重试调度；网络限制与 feed-fetch.* 共享，默认值为本项目候选配置。
 content:

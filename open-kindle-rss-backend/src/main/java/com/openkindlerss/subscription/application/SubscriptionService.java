@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 当前用户的订阅管理服务。
@@ -26,12 +27,17 @@ public class SubscriptionService {
 
     private final SubscriptionStore subscriptions;
     private final FeedSourceStore feedSources;
+    private final List<SubscriptionDeletionHandler> deletionHandlers;
     private final Clock clock;
 
     public SubscriptionService(
-        SubscriptionStore subscriptions, FeedSourceStore feedSources, Clock clock) {
+        SubscriptionStore subscriptions,
+        FeedSourceStore feedSources,
+        List<SubscriptionDeletionHandler> deletionHandlers,
+        Clock clock) {
         this.subscriptions = subscriptions;
         this.feedSources = feedSources;
+        this.deletionHandlers = deletionHandlers;
         this.clock = clock;
     }
 
@@ -107,8 +113,17 @@ public class SubscriptionService {
 
     /**
      * 取消当前用户订阅；不删除共享 FeedSource。
+     *
+     * <p>在同一事务内先通过业务层清理端口删除限定到该订阅的数据（例如订阅级过滤规则），
+     * 再删除订阅记录；不依赖数据库外键级联删除，任何清理失败都会回滚整个删除操作。
      */
+    @Transactional
     public void delete(UUID userId, UUID subscriptionId) {
+        subscriptions.findOwned(subscriptionId, userId)
+            .orElseThrow(SubscriptionService::subscriptionNotFound);
+        for (SubscriptionDeletionHandler handler : deletionHandlers) {
+            handler.deleteScopedData(userId, subscriptionId);
+        }
         if (!subscriptions.delete(subscriptionId, userId)) {
             throw subscriptionNotFound();
         }

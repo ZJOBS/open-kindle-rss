@@ -46,6 +46,18 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void filterRuleSubscriptionForeignKeyDoesNotCascadeDelete() {
+        // confdeltype: a = NO ACTION；订阅删除时的过滤规则清理必须由 Java 业务层在同一事务内完成。
+        String deleteAction = jdbcTemplate.queryForObject(
+            "SELECT c.confdeltype FROM pg_catalog.pg_constraint c "
+                + "WHERE c.conname = 'filter_rule_subscription_id_fkey' "
+                + "AND c.conrelid = 'app.filter_rule'::regclass",
+            String.class);
+
+        assertThat(deleteAction).isEqualTo("a");
+    }
+
+    @Test
     void quartzTablesExistAndHaveComments() {
         List<String> tables = jdbcTemplate.queryForList(
             "SELECT table_name FROM information_schema.tables "

@@ -68,14 +68,21 @@
 | SEC-03 | 净化器自动化覆盖脚本/危险 URL/嵌入内容；前端渲染与 EPUB 未验证 | `ReadabilityArticleExtractorTest` 与 `ArticleContentIntegrationTest` 验证 script/style/form/iframe/input、`onclick`/`onerror`、`javascript:` 链接与内联样式被移除，相对链接绝对化，`plainText` 不含脚本；前端未渲染该 API，EPUB 输出待阶段 5 |
 | SEC-04 | 正文错误不返回远端响应体或解析堆栈；独立日志审计未执行 | `ArticleContentService` 日志仅记录条目 UUID 与异常类名，`article_content.last_error_code` 仅稳定错误码，`SafeArticleFetcher` 错误消息通用化；真实公网响应/日志审查未执行 |
 
-## 10. 阶段 4.2 当前覆盖（截至 2026-12-21，不代表首版验收）
+## 9. 阶段 4.2 当前覆盖（截至 2026-12-21，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|
 | AC-05 | 搜索/过滤/收藏后端 API 与数据库自动化通过；UI 测试与前端接入未执行 | `LibraryCursorTest`（2 项）+ `EntryLibraryIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0）验证条目列表游标分页、来源/时间范围/收藏状态/关键词过滤、标题/作者/摘要/`READY` 正文纯文本搜索、无正文元数据命中、`%`/`_` 转义、收藏/取消收藏幂等、跨用户隔离与收藏列表分页；当前搜索为 `ILIKE` 子串匹配，相关度排序 V-05 仍 TBD；前端页面/UI 测试与真实数据规模查询计划未执行 |
 | SEC-01 | 条目列表、收藏列表与收藏写端点按用户隔离自动化通过；批次/附件资源待后续阶段 | `EntryLibraryIntegrationTest` 验证两用户订阅来源隔离、收藏关系隔离、未知或他人不可见条目收藏/取消收藏统一 404 `ENTRY_NOT_FOUND`、写端点未认证 401 与缺失 CSRF 403；批次/附件授权待阶段 5–6 |
 
-## 9. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
+## 10. 阶段 4.3 当前覆盖（截至 2026-12-21，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-06 | 规则 CRUD、校验、作用域与预览后端自动化通过；实际投递候选一致性与前端说明未完成 | `FilterRuleEvaluatorTest`（3 项）+ `FilterRuleIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0）验证规则字段/操作符说明与 REGEX 拒绝、启用/禁用/position 排序、订阅作用域与用户级规则、规则间 OR 排除、空字段及 READY 正文边界、预览近期条目命中规则 ID/汇总且不落库、订阅删除时由业务层同事务清理限定规则并保留用户级规则；投递批次尚未实现，预览与实际投递候选一致性需阶段 5 复用同一 `FilterRuleEvaluator` 后验收；前端界面与浏览器验证未执行；V-04 原版规则语义仍 TBD |
+| SEC-01 | 过滤规则读写、预览与作用域按用户隔离自动化通过；批次/附件资源待后续阶段 | `FilterRuleIntegrationTest` 验证未认证 401、CSRF 403、两用户规则列表隔离、越权 PATCH/DELETE 404 `FILTER_RULE_NOT_FOUND`、使用他人订阅作为作用域 404 `SUBSCRIPTION_NOT_FOUND`、预览只返回当前用户订阅可见条目并只评估本人规则；批次/附件授权待阶段 5–6 |
+
+## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|
@@ -84,7 +91,7 @@
 | AC-03 | RSS/Atom 解析与重复轮询幂等自动化通过；真实定时/重启验证部分阻塞 | 阶段 3 `PollingIntegrationTest`（6 项）覆盖首次入库、重复轮询不重复、条件请求/304、失败退避与单源隔离、永久失败 `/refresh` 拒绝/成功；`FeedEntryNormalizerTest`（5 项）、`RomeFeedParserTest`（5 项）覆盖去重键与条目字段；`QuartzSchedulingIntegrationTest` 验证 JDBC 持久化作业/触发器；真实公网 Feed 条件请求、进程重启故障注入未执行（docs/17） |
 | AC-11 | Quartz JDBC schema 与租约恢复部分通过；重启/misfire 故障注入未执行 | `DatabaseMigrationIntegrationTest` 验证 `quartz` schema 表与注释；`QuartzSchedulingIntegrationTest` 验证作业/触发器持久化；`PollingIntegrationTest` 验证过期租约回收；未执行应用进程中断、Quartz misfire、SMTP UNCERTAIN 恢复（后续阶段）（docs/17） |
 | AC-12 | 配置基线完成；运行验证阻塞 | `compose.yaml` 含 `postgres_data`/`app_data` 持久卷、db 不映射端口、app 仅内部网络、web 绑定 loopback；本机无 Docker，未执行 Compose 启动/NAS 部署记录 |
-| SEC-01 | 身份、订阅、条目详情/正文重试与搜索/收藏授权自动化通过；批次/附件资源待后续阶段 | 两用户 `/auth/me`、同用户其他会话、跨用户 CSRF 令牌隔离测试；阶段 2 两用户对 catalog 搜索、订阅列表、PATCH/DELETE/status/bulk 越权返回 404 或逐项 `SUBSCRIPTION_NOT_FOUND` 的集成测试通过；阶段 4.1/4.2 `ArticleContentIntegrationTest` 与 `EntryLibraryIntegrationTest` 验证条目详情/重试 404、条目列表/收藏列表与收藏写入按用户隔离、跨用户收藏不可见条目 404 `ENTRY_NOT_FOUND`；batch/artifact 授权测试待阶段 5–6 |
+| SEC-01 | 身份、订阅、条目详情/正文重试与搜索/收藏授权自动化通过；批次/附件资源待后续阶段 | 两用户 `/auth/me`、同用户其他会话、跨用户 CSRF 令牌隔离测试；阶段 2 两用户对 catalog 搜索、订阅列表、PATCH/DELETE/status/bulk 越权返回 404 或逐项 `SUBSCRIPTION_NOT_FOUND` 的集成测试通过；阶段 4.1/4.2 `ArticleContentIntegrationTest`、`EntryLibraryIntegrationTest` 与 `FilterRuleIntegrationTest` 验证条目详情/重试 404、条目列表/收藏列表与收藏写入按用户隔离、跨用户收藏不可见条目 404 `ENTRY_NOT_FOUND`、过滤规则 CRUD/作用域/预览越权 404；batch/artifact 授权测试待阶段 5–6 |
 | SEC-02 | 单元与模拟抓取自动化覆盖；真实网络/容器验证未执行 | `FeedUrlPolicyTest`、`SafeFeedFetcherTest`、`ValidatingDnsResolverTest`、`CatalogSubscriptionIntegrationTest` 覆盖 IPv4/IPv6、本机/私网/CGNAT/metadata/文档/组播/IPv4-mapped、HTTPS→HTTP 降级、私网重定向、重定向上限与连接时 DNS 二次校验；真实公网/DNS rebinding 服务器与容器出站策略未验证 |
 | SEC-04 | 阶段 1/2 范围自动化覆盖并通过；未做独立日志审计 | secret `_FILE` 白名单/错误不回显、token 仅存哈希、API 不返回原始 token/secret、登录限流与统一 202 防枚举测试；发现 API 错误不返回远端响应体，日志仅记录异常类/错误码；真实日志/SMTP/浏览器验证未执行 |
 | SEC-05 | 自动化测试覆盖；实机网络硬化待验证 | 统一 202 防枚举、IP/邮箱/全局限流、Cookie HttpOnly/Secure/SameSite、CSRF 同步器令牌、默认认证拦截、安全响应头与前端 token 清理测试；阶段 2 写端点均受认证与 CSRF 保护；反向代理后单 IP 限流、真实 HTTPS/浏览器行为未验证 |

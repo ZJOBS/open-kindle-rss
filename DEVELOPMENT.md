@@ -10,10 +10,10 @@
 - 阶段 2 后端 API：`GET /api/v1/catalog/feeds`（游标分页、搜索、按当前用户返回已订阅标记）；`POST /api/v1/catalog/discover`（手动 URL 的 SSRF 校验、受限重定向/超时/大小抓取、Rome RSS/RDF/Atom 解析、HTML 替代 feed 探测，仅 upsert 共享 `FeedSource`，不自动创建订阅）；`GET/POST /api/v1/subscriptions`、`PATCH/DELETE /api/v1/subscriptions/{id}`、`POST /api/v1/subscriptions/bulk`（逐项独立事务、部分成功回执）、`GET /api/v1/subscriptions/{id}/status`（轮询信息与共享源条目数）。所有订阅读写按会话用户隔离，他人资源返回 404。
 - 阶段 3 后端：新增 `V3__quartz_schema.sql`（独立 `quartz` schema 的 Quartz JDBC 表与中文注释）与 Spring Quartz JDBC 配置（`initialize-schema=never`、`tablePrefix=quartz.qrtz_`、单实例非集群）；`SourcePollJob` 固定间隔调用 `FeedPollService.pollDueSources()`，按条件更新租约领取到期 `ACTIVE` 源、在事务外执行受限条件请求、写入 `feed_entry` 与 `poll_run`、单源失败隔离并指数退避加抖动、永久错误标记源 `INVALID`、回收过期租约。`RomeFeedParser` 解析条目字段，`FeedEntryNormalizer` 生成带 `v1:` 前缀的去重键并以 `(feed_source_id, dedupe_key)` 幂等入库。实现 `POST /api/v1/subscriptions/{id}/refresh`：按当前用户校验订阅归属后同步执行一次受限轮询并返回结果摘要；源非 `ACTIVE` 409 `FEED_SOURCE_UNAVAILABLE`，租约占用 409 `FEED_POLL_IN_PROGRESS`。`polling.enabled=false` 可关闭自动任务而保留手动刷新。
 - 测试：仓库集成测试通过 Zonky `embedded-postgres` 启动临时 PostgreSQL 17.12.0，实例进程无需本机 Docker 或已安装的 PostgreSQL；登录邮件测试使用 GreenMail 2.1.18 动态端口本地 SMTP sink；阶段 2/3 集成测试使用假抓取器/DNS 解析器避免外网依赖；`QuartzSchedulingIntegrationTest` 使用独立嵌入式 PostgreSQL 实例验证启用自动轮询时的 Quartz 表持久化；前端使用 Vitest + Testing Library + jsdom。
-- 阶段 4.1/4.2 后端：`GET /api/v1/entries/{id}` 返回条目元数据、收藏标记、正文状态与 `READY` 净化正文；`POST /api/v1/entries/{id}/content/retry` 异步重置正文重试；`GET /api/v1/entries` 按当前用户订阅来源分页（`limit` + opaque cursor），支持 `feedSourceId`、`from`/`to`、`favorite`、`query`（标题/作者/摘要/`READY` 正文纯文本，参数化 `ILIKE` 并转义通配符）；`PUT/DELETE /api/v1/entries/{id}/favorite` 幂等收藏/取消收藏；`GET /api/v1/favorites` 按收藏时间倒序分页。条目详情/重试/收藏写入均按用户可见性（订阅或已有收藏）授权，未知或不可见统一 404 `ENTRY_NOT_FOUND`。过滤规则 CRUD/预览尚未实现。
+- 阶段 4.1/4.2 后端：`GET /api/v1/entries/{id}` 返回条目元数据、收藏标记、正文状态与 `READY` 净化正文；`POST /api/v1/entries/{id}/content/retry` 异步重置正文重试；`GET /api/v1/entries` 按当前用户订阅来源分页（`limit` + opaque cursor），支持 `feedSourceId`、`from`/`to`、`favorite`、`query`（标题/作者/摘要/`READY` 正文纯文本，参数化 `ILIKE` 并转义通配符）；`PUT/DELETE /api/v1/entries/{id}/favorite` 幂等收藏/取消收藏；`GET /api/v1/favorites` 按收藏时间倒序分页。条目详情/重试/收藏写入均按用户可见性（订阅或已有收藏）授权，未知或不可见统一 404 `ENTRY_NOT_FOUND`。阶段 4.3 新增 `GET/POST /api/v1/filter-rules`、`PATCH/DELETE /api/v1/filter-rules/{id}` 与 `POST /api/v1/filter-rules/preview`：规则读写按当前用户隔离，字段支持 `TITLE`/`AUTHOR`/`SUMMARY`/`BODY`，操作符仅开放 `CONTAINS`/`NOT_CONTAINS`/`EQUALS`（大小写不敏感，`REGEX` 明确拒绝）；支持可选订阅作用域、启停、position 排序与显式清除作用域；预览按生效时间取近期订阅可见条目并只读取 `READY` 正文纯文本，不落库；删除订阅时由 Java 业务层在同一事务内通过 `SubscriptionDeletionHandler` 清理限定到该订阅的规则后再删除订阅，不使用数据库外键级联删除（无新增迁移）。
 - 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2/3 按用户要求暂未修改前端，目录/发现/订阅页面仍待后续接入。
 - Compose 基线：仓库根目录 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `nginx.conf` 已提供 `web + app + db` 三容器结构和非 root 运行配置；本机无 Docker，尚未实际构建或启动验证。
-- 尚未实现：阶段 4.3 过滤规则 CRUD/预览与后续规则评估、阶段 5–8 的 EPUB、SMTP Kindle 投递、自动投递计划、其他领域模块的 JPA 映射与真实 NAS 部署验证；阶段 3 的真实公网条件请求、真实进程重启/Quartz misfire 故障注入也尚未执行。
+- 尚未实现：阶段 5–8 的 EPUB、SMTP Kindle 投递、自动投递计划、其他领域模块的 JPA 映射与真实 NAS 部署验证；阶段 4 中投递候选与规则预览一致性待阶段 5 实现后验证；阶段 3 的真实公网条件请求、真实进程重启/Quartz misfire 故障注入也尚未执行。
 
 ## 环境要求
 
@@ -209,6 +209,17 @@ CONTENT_FETCH_MAX_PLAIN_TEXT_CHARS=500000
 ```
 
 `CONTENT_FETCH_SCHEDULE_INTERVAL` 范围 10s–24h，`INITIAL_DELAY` 0–1h，`BATCH_SIZE` 1–100，`LEASE_DURATION` 10s–1h，`MAX_ATTEMPTS` 1–10，`RETRY_MAX` 不小于 `RETRY_BASE`，`JITTER_RATIO` 0–0.5，`MIN_TEXT_LENGTH` 1–100000，`MAX_DOM_NODES` 100–1000000，`MAX_SANITIZED_CHARS`/`MAX_PLAIN_TEXT_CHARS` 1000–5000000。`CONTENT_FETCH_ENABLED=false` 时不登记自动正文抓取任务，手动重试端点仍可用；正文抓取仅接受 `text/html`/`application/xhtml+xml`，由 Readability4J + Jsoup allowlist 净化后写入 `article_content`。条目详情 `GET /api/v1/entries/{id}` 与正文重试 `POST /api/v1/entries/{id}/content/retry` 要求有效会话，写请求需要 `X-CSRF-Token`。
+
+阶段 4.2/4.3 条目查询与规则配置（默认值为本项目候选配置，启动时校验范围）：
+
+```bash
+LIBRARY_PAGE_SIZE_DEFAULT=20
+LIBRARY_PAGE_SIZE_MAX=100
+LIBRARY_SEARCH_QUERY_MAX=200
+LIBRARY_FILTER_VALUE_MAX=500
+```
+
+`LIBRARY_PAGE_SIZE_DEFAULT` 1–`LIBRARY_PAGE_SIZE_MAX`，`LIBRARY_SEARCH_QUERY_MAX`、`LIBRARY_FILTER_VALUE_MAX` 为正数；分页最大值同时用于 `/entries`、`/favorites` 和 `/filter-rules/preview`。过滤规则字段/操作符、作用域与预览语义详见 docs/06 和 docs/17。
 
 ## Compose 基线（未在本机验证）
 

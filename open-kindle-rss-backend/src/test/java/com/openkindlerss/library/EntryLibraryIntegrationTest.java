@@ -63,6 +63,7 @@ class EntryLibraryIntegrationTest extends PostgresIntegrationTest {
 
     @BeforeEach
     void cleanTables() {
+        jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.favorite");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.subscription");

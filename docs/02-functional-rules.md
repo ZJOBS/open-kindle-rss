@@ -46,8 +46,9 @@
 - 规则按用户和可选订阅范围生效；支持规则启停和优先级。初始建议提供标题、作者、正文关键词的包含/排除匹配。
 - 建议文本比较默认大小写不敏感；语言分词、正则支持、规则组合 AND/OR、空字段语义和冲突优先级均 TBD，应在 API/UI 明确显示。
 - 收藏是用户对条目的关系，不改变 FeedEntry 全局属性，也不等价于推送规则。
-- 本项目候选实现（2026-12-21，阶段 4.2 后端，非原版事实）：`PUT/DELETE /api/v1/entries/{id}/favorite` 幂等设置/取消当前用户收藏，`GET /api/v1/favorites` 按 `favorite.created_at DESC, feed_entry_id DESC` 游标分页返回当前用户收藏的条目。写入收藏或取消收藏前要求条目对当前用户可见（当前订阅关系或已有收藏），不存在或不可见统一返回 404 `ENTRY_NOT_FOUND`；收藏写入使用复合主键与 `ON CONFLICT DO NOTHING` 幂等。收藏独立于订阅：取消订阅后已收藏条目仍保留在收藏列表并可通过详情访问，但不再出现在仅按订阅关系计算的 `/entries` 列表。所有收藏读写按会话用户 ID 隔离。过滤规则 CRUD/预览仍未实现。
-- 规则配置改变后，对已发现旧条目的回算范围为 TBD；建议默认仅对之后新进入投递窗口的内容生效，可提供明确的重新计算操作。
+- 本项目候选实现（2026-12-21，阶段 4.2 后端，非原版事实）：`PUT/DELETE /api/v1/entries/{id}/favorite` 幂等设置/取消当前用户收藏，`GET /api/v1/favorites` 按 `favorite.created_at DESC, feed_entry_id DESC` 游标分页返回当前用户收藏的条目。写入收藏或取消收藏前要求条目对当前用户可见（当前订阅关系或已有收藏），不存在或不可见统一返回 404 `ENTRY_NOT_FOUND`；收藏写入使用复合主键与 `ON CONFLICT DO NOTHING` 幂等。收藏独立于订阅：取消订阅后已收藏条目仍保留在收藏列表并可通过详情访问，但不再出现在仅按订阅关系计算的 `/entries` 列表。所有收藏读写按会话用户 ID 隔离。
+- 本项目候选实现（2026-12-21，阶段 4.3 后端，非原版事实）：`GET/POST /api/v1/filter-rules`、`PATCH/DELETE /api/v1/filter-rules/{id}`、`POST /api/v1/filter-rules/preview` 提供当前用户过滤规则 CRUD 与只读预览。规则字段支持 `TITLE`/`AUTHOR`/`SUMMARY`/`BODY`，操作符首版仅支持 `CONTAINS`/`NOT_CONTAINS`/`EQUALS`（大小写不敏感，`Locale.ROOT` 规范化），`REGEX` 明确拒绝返回 400 `UNSUPPORTED_FILTER_OPERATOR`，不静默降级为文本匹配。`subscriptionId` 可空：空为用户级全局规则，非空必须属于当前用户（未知或他人订阅返回 404 `SUBSCRIPTION_NOT_FOUND`），禁用订阅仍可作为作用域；规则按 `position ASC, created_at ASC, id ASC` 排序，创建时 position 追加到当前用户末尾，PATCH 可显式提交 `subscriptionId: null` 清除作用域。启用规则按顺序独立匹配，任意一条命中即排除该条目（当前候选组合为规则间 OR，不支持 AND/OR 表达式）；空或 null 字段按空字符串处理，`BODY` 仅匹配 `article_content.status=READY` 的 `plain_text`，不回退到摘要或原始 HTML。预览对当前用户订阅可见的近期条目按 `COALESCE(published_at, first_seen_at) DESC, id DESC` 取 `limit` 条（默认 `library.page-size-default=20`，最大 `library.page-size-max=100`）评估已保存的启用规则，不持久化任何规则或条目变更；返回每条是否排除、命中规则 ID 与汇总统计。删除订阅时由 Java 业务层在同一事务内先删除当前用户限定到该订阅的规则、再删除订阅记录，用户级规则保留；不使用数据库外键级联删除（V1 外键保持默认 NO ACTION）。`library.filter-value-max` 默认 500 字符限制匹配值长度。原版过滤规则语义与投递时生效范围仍属 V-04 TBD；规则配置改变后对旧条目的回算范围为 TBD，建议仅对之后新进入投递窗口的内容生效。
+
 
 ## 6. 搜索与阅读
 
