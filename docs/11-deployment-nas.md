@@ -72,7 +72,7 @@ secrets:
 ## 4. 持久化与权限
 
 - PostgreSQL 数据卷必须使用 NAS 持久化目录；升级/重建容器不得删除卷。
-- `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于应用需要保留的生成 EPUB（若启用归档）和必要本地状态；临时抓取/EPUB 工作目录单独放在可清理位置。
+- `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于保存已生成的 EPUB artifact（Compose 注入 `DELIVERY_ARTIFACT_DIR=/var/lib/open-kindle-rss/epubs`）和必要本地状态；阶段 5.3 每次构建尝试在 `<batchId>/<随机>.epub` 写入独立文件（同目录临时文件原子移动），失败/取消/租约丢失时由 Java 业务层清理本次产物，当前尚无自动保留/清理策略；临时抓取工作目录单独放在可清理位置。备份/恢复时需核对数据库记录的 `artifact_location`、大小与 SHA-256。
 - 后端镜像以非 root UID `10001` 运行并预创建 `/var/lib/open-kindle-rss`（目录权限 `0750`）；首次启动需在 NAS 确认卷所有者/权限，避免将数据卷设为全局可写。
 - NAS 快照不替代异机/异介质备份；见 docs/13。
 

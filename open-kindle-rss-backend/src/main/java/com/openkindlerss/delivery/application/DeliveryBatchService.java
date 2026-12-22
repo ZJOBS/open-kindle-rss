@@ -100,6 +100,9 @@ public class DeliveryBatchService {
             null,
             null,
             null,
+            null,
+            null,
+            null,
             null);
         List<DeliveryBatchItem> items = snapshotItems(batchId, selection.selectedCandidates());
         DeliveryBatchCreateOutcome outcome = batches.createManual(batch, items);
@@ -145,6 +148,9 @@ public class DeliveryBatchService {
             plan.planVersion(),
             DeliveryBatchStatus.PLANNED,
             clock.instant(),
+            null,
+            null,
+            null,
             null,
             null,
             null,
@@ -290,6 +296,9 @@ public class DeliveryBatchService {
             itemCount,
             batch.epubFilename(),
             batch.epubSha256() == null ? null : HexFormat.of().formatHex(batch.epubSha256()),
+            batch.epubSizeBytes(),
+            batch.epubGeneratorVersion(),
+            batch.epubTemplateVersion(),
             batch.lastErrorCode(),
             batch.resentFromBatchId());
     }

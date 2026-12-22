@@ -3,17 +3,23 @@ package com.openkindlerss.delivery.adapter.web;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.openkindlerss.delivery.application.DeliveryBatchCreationResult;
 import com.openkindlerss.delivery.application.DeliveryBatchDetailView;
+import com.openkindlerss.delivery.application.DeliveryBatchDownloadService;
 import com.openkindlerss.delivery.application.DeliveryBatchPageView;
 import com.openkindlerss.delivery.application.DeliveryBatchService;
+import com.openkindlerss.delivery.application.DeliveryEpubDownload;
 import com.openkindlerss.delivery.application.DeliveryPlanService;
 import com.openkindlerss.delivery.application.DeliveryPlanView;
 import com.openkindlerss.delivery.application.DeliveryPreviewService;
 import com.openkindlerss.delivery.application.DeliveryPreviewView;
 import com.openkindlerss.identity.application.AuthenticatedSession;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,17 +47,22 @@ public class DeliveryController {
     /** 手动创建批次的幂等请求头，值必须为 UUID，映射到 trigger_request_id。 */
     public static final String IDEMPOTENCY_KEY_HEADER = "Idempotency-Key";
 
+    private static final MediaType EPUB_MEDIA_TYPE = MediaType.parseMediaType("application/epub+zip");
+
     private final DeliveryPlanService planService;
     private final DeliveryPreviewService previewService;
     private final DeliveryBatchService batchService;
+    private final DeliveryBatchDownloadService downloadService;
 
     public DeliveryController(
         DeliveryPlanService planService,
         DeliveryPreviewService previewService,
-        DeliveryBatchService batchService) {
+        DeliveryBatchService batchService,
+        DeliveryBatchDownloadService downloadService) {
         this.planService = planService;
         this.previewService = previewService;
         this.batchService = batchService;
+        this.downloadService = downloadService;
     }
 
     @GetMapping("/delivery-plan")
@@ -110,6 +121,59 @@ public class DeliveryController {
     DeliveryBatchDetailView cancelBatch(
         AuthenticatedSession session, @PathVariable UUID id) {
         return batchService.cancel(session.userId(), id);
+    }
+
+    /**
+     * 受保护下载当前用户的已生成 EPUB；不暴露内部 artifact 路径，响应禁止缓存。
+     */
+    @GetMapping("/delivery/batches/{id}/download")
+    ResponseEntity<byte[]> downloadBatch(
+        AuthenticatedSession session, @PathVariable UUID id) {
+        DeliveryEpubDownload download = downloadService.download(session.userId(), id);
+        byte[] bytes = download.bytes();
+        // Cache-Control: private, no-store 由 SecurityHeadersFilter 对下载路径统一设置，避免重复响应头。
+        return ResponseEntity.ok()
+            .contentType(EPUB_MEDIA_TYPE)
+            .contentLength(bytes.length)
+            .header(HttpHeaders.CONTENT_DISPOSITION, contentDisposition(download.fileName()))
+            .body(bytes);
+    }
+
+    private static String contentDisposition(String rawFileName) {
+        String ascii = asciiSafeFileName(rawFileName);
+        String encoded = URLEncoder.encode(rawFileName, StandardCharsets.UTF_8)
+            .replace("+", "%20");
+        return "attachment; filename=\"" + ascii + "\"; filename*=UTF-8''" + encoded;
+    }
+
+    private static String asciiSafeFileName(String rawFileName) {
+        StringBuilder builder = new StringBuilder();
+        if (rawFileName != null) {
+            for (int index = 0; index < rawFileName.length() && builder.length() < 120; index++) {
+                char ch = rawFileName.charAt(index);
+                if ((ch >= 'a' && ch <= 'z')
+                    || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9')
+                    || ch == '.'
+                    || ch == '_'
+                    || ch == '-') {
+                    builder.append(ch);
+                } else {
+                    builder.append('_');
+                }
+            }
+        }
+        String candidate = builder.toString();
+        while (candidate.startsWith(".")) {
+            candidate = "_" + candidate.substring(1);
+        }
+        if (candidate.isBlank()) {
+            candidate = "book";
+        }
+        if (!candidate.endsWith(".epub")) {
+            candidate = candidate + ".epub";
+        }
+        return candidate;
     }
 
     public record PutPlanRequest(

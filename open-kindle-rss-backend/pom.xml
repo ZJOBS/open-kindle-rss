@@ -137,6 +137,20 @@
       <version>2.1.18</version>
       <scope>test</scope>
     </dependency>
+    <!-- EPUBCheck 仅用于测试/阶段验收，不作为运行时生成依赖。 -->
+    <dependency>
+      <groupId>org.w3c</groupId>
+      <artifactId>epubcheck</artifactId>
+      <version>5.4.0</version>
+      <scope>test</scope>
+      <exclusions>
+        <!-- 测试类路径已有 Spring Boot 的 Logback，排除 EpubCheck 自带的 NOP provider 避免多重绑定。 -->
+        <exclusion>
+          <groupId>org.slf4j</groupId>
+          <artifactId>slf4j-nop</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
   </dependencies>
 
   <profiles>

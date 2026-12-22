@@ -731,7 +731,7 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
         sha[0] = 7;
         assertThat(buildService.renew(scheduledBatchId, "owner-2", t0.plusSeconds(30))).isFalse();
         assertThat(buildService.complete(
-            scheduledBatchId, "owner-2", t0.plusSeconds(30), "book.epub", sha, "/data/book.epub"))
+            scheduledBatchId, "owner-2", t0.plusSeconds(30), "book.epub", sha, 123L, "epub3-java-1", "v1", "/data/book.epub"))
             .isFalse();
         assertThat(buildService.fail(
             scheduledBatchId, "owner-2", t0.plusSeconds(30), "EPUB_BUILD_FAILED")).isFalse();
@@ -740,7 +740,7 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
             .isEqualTo(t0.plusSeconds(150));
 
         assertThat(buildService.complete(
-            scheduledBatchId, "owner-1", t0.plusSeconds(60), "book.epub", sha, "/data/book.epub"))
+            scheduledBatchId, "owner-1", t0.plusSeconds(60), "book.epub", sha, 123L, "epub3-java-1", "v1", "/data/book.epub"))
             .isTrue();
         DeliveryBatch ready = batchStore.findOwned(scheduledBatchId, userId).orElseThrow();
         assertThat(ready.status()).isEqualTo(DeliveryBatchStatus.READY);
@@ -751,7 +751,7 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
         assertThat(ready.leaseOwner()).isNull();
         assertThat(ready.leaseUntil()).isNull();
         assertThat(buildService.complete(
-            scheduledBatchId, "owner-1", t0.plusSeconds(61), "book.epub", sha, "/data/book.epub"))
+            scheduledBatchId, "owner-1", t0.plusSeconds(61), "book.epub", sha, 123L, "epub3-java-1", "v1", "/data/book.epub"))
             .isFalse();
         assertThat(buildService.claimNext("owner-2", t0.plusSeconds(61))).isEmpty();
 
@@ -775,7 +775,7 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
         // 租约过期后、尚未被回收前，旧持有者也不能续租或完成/失败回写。
         assertThat(buildService.renew(expiringBatchId, "owner-a", t1.plusSeconds(121))).isFalse();
         assertThat(buildService.complete(
-            expiringBatchId, "owner-a", t1.plusSeconds(121), "book.epub", sha, "/data/book.epub"))
+            expiringBatchId, "owner-a", t1.plusSeconds(121), "book.epub", sha, 123L, "epub3-java-1", "v1", "/data/book.epub"))
             .isFalse();
         assertThat(buildService.fail(
             expiringBatchId, "owner-a", t1.plusSeconds(121), "EPUB_BUILD_FAILED")).isFalse();

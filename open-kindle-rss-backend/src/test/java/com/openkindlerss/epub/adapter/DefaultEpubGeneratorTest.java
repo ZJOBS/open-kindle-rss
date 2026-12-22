@@ -1,0 +1,340 @@
+package com.openkindlerss.epub.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.openkindlerss.config.DeliveryProperties;
+import com.openkindlerss.config.EpubProperties;
+import com.openkindlerss.epub.application.EpubArticle;
+import com.openkindlerss.epub.application.EpubArtifact;
+import com.openkindlerss.epub.application.EpubBook;
+import com.openkindlerss.epub.application.EpubBuildException;
+import com.openkindlerss.epub.application.EpubContentSource;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+import org.junit.jupiter.api.Test;
+
+/**
+ * EPUB 3 生成器单元测试：结构、元数据、安全净化、摘要回退、空标题、分章、限制与字节重现。
+ */
+class DefaultEpubGeneratorTest {
+
+    private static final UUID BATCH_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
+    private static final Instant CREATED_AT = Instant.parse("2026-06-21T08:30:15.987Z");
+    private static final Instant WINDOW_START = Instant.parse("2026-06-14T12:00:00Z");
+    private static final Instant WINDOW_END = Instant.parse("2026-06-15T12:00:00Z");
+    private static final LocalDateTime FIXED_ZIP_TIME = LocalDateTime.of(2000, 1, 1, 0, 0, 0);
+
+    @Test
+    void generatesDeterministicEpubWithSafeMetadataAndSanitizedChapters() throws IOException {
+        DeliveryProperties delivery = new DeliveryProperties();
+        EpubProperties epub = new EpubProperties();
+        DefaultEpubGenerator generator = new DefaultEpubGenerator(delivery, epub);
+
+        List<EpubArticle> articles = List.of(
+            new EpubArticle(
+                0,
+                "中文标题 <测试>",
+                "作者甲",
+                "来源 A",
+                "https://example.test/article?a=1&b=2",
+                Instant.parse("2026-06-15T10:00:00Z"),
+                "<h2 onclick=\"alert(1)\">小标题</h2>"
+                    + "<script>evil()</script>"
+                    + "<p style=\"color:red\">正文 "
+                    + "<a href=\"https://example.test/a?x=1&amp;y=2\" onmouseover=\"evil()\">链接</a> "
+                    + "<a href=\"javascript:alert(1)\">坏链接</a>"
+                    + "<img src=\"https://remote.test/x.png\" alt=\"远程图\" />"
+                    + "<iframe src=\"https://evil.test/\">嵌入</iframe>"
+                    + "<strong>加粗</strong>"
+                    + "</p><p>非法\u0001字符 &amp; 实体&nbsp;结束</p>",
+                EpubContentSource.FULL_TEXT),
+            new EpubArticle(
+                1,
+                " ",
+                null,
+                "来源 B",
+                null,
+                null,
+                "<p>摘要中的 <b>强调</b> 文本 &amp; 符号</p>",
+                EpubContentSource.SUMMARY));
+        EpubBook book = book(BATCH_ID, CREATED_AT, articles);
+
+        EpubArtifact first = generator.generate(book);
+        EpubArtifact second = generator.generate(book);
+
+        assertThat(first.fileName()).isEqualTo("open-kindle-rss-2026-06-14-11111111.epub");
+        assertThat(first.generatorVersion()).isEqualTo("epub3-java-1");
+        assertThat(first.templateVersion()).isEqualTo("v1");
+        assertThat(first.sizeBytes()).isEqualTo(first.bytes().length);
+        assertThat(first.sha256()).isEqualTo(second.sha256());
+        assertThat(first.bytes()).isEqualTo(second.bytes());
+
+        Map<String, byte[]> entries = readZip(first.bytes());
+        Map<String, ZipEntry> metadata = readZipEntries(first.bytes());
+        assertThat(entries.keySet()).containsExactly(
+            "mimetype",
+            "META-INF/container.xml",
+            "EPUB/package.opf",
+            "EPUB/nav.xhtml",
+            "EPUB/styles/book.css",
+            "EPUB/images/cover.svg",
+            "EPUB/text/cover.xhtml",
+            "EPUB/text/chapter-0001.xhtml",
+            "EPUB/text/chapter-0002.xhtml");
+        ZipEntry mimetype = metadata.get("mimetype");
+        assertThat(mimetype.getMethod()).isEqualTo(ZipEntry.STORED);
+        assertThat(mimetype.getExtra()).isNullOrEmpty();
+        assertThat(new String(entries.get("mimetype"), StandardCharsets.US_ASCII))
+            .isEqualTo("application/epub+zip");
+        assertThat(mimetype.getTimeLocal()).isEqualTo(FIXED_ZIP_TIME);
+        for (Map.Entry<String, ZipEntry> entry : metadata.entrySet()) {
+            assertThat(entry.getValue().getTimeLocal())
+                .as("ZIP entry timestamp %s", entry.getKey())
+                .isEqualTo(FIXED_ZIP_TIME);
+        }
+
+        String container = utf8(entries.get("META-INF/container.xml"));
+        assertThat(container).contains("full-path=\"EPUB/package.opf\"");
+        String opf = utf8(entries.get("EPUB/package.opf"));
+        assertThat(opf)
+            .contains("version=\"3.0\"")
+            .contains("<dc:identifier id=\"pub-id\">urn:uuid:" + BATCH_ID + "</dc:identifier>")
+            .contains("<dc:title>Open Kindle RSS - 2026-06-14</dc:title>")
+            .contains("<dc:language>und</dc:language>")
+            .contains("<dc:publisher>Open Kindle RSS personal edition</dc:publisher>")
+            .contains("<meta property=\"dcterms:modified\">2026-06-21T08:30:15Z</meta>")
+            .contains("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
+            .contains("<item id=\"cover-image\" href=\"images/cover.svg\" media-type=\"image/svg+xml\" properties=\"cover-image\"/>")
+            .contains("<itemref idref=\"cover\"/>")
+            .contains("<itemref idref=\"chapter-0001\"/>")
+            .contains("<itemref idref=\"chapter-0002\"/>");
+        String nav = utf8(entries.get("EPUB/nav.xhtml"));
+        assertThat(nav)
+            .contains("epub:type=\"toc\"")
+            .contains(">封面</a>")
+            .contains("中文标题 &lt;测试&gt;")
+            .contains(">无标题</a>")
+            .contains("href=\"text/chapter-0001.xhtml\"");
+
+        String chapter1 = utf8(entries.get("EPUB/text/chapter-0001.xhtml"));
+        assertThat(chapter1)
+            .contains("<h1 class=\"article-title\">中文标题 &lt;测试&gt;</h1>")
+            .contains("来源：来源 A")
+            .contains("作者：作者甲")
+            .contains("发布时间：2026-06-15 10:00 UTC")
+            .contains("<a href=\"https://example.test/article?a=1&amp;b=2\" rel=\"nofollow noopener noreferrer\">原文链接</a>")
+            .contains("<h2>小标题</h2>")
+            .contains("<a href=\"https://example.test/a?x=1&amp;y=2\" rel=\"nofollow noopener noreferrer\">链接</a>")
+            .contains("<span class=\"image-placeholder\">[图片：远程图]</span>")
+            .contains("<strong>加粗</strong>")
+            .contains("返回目录")
+            .doesNotContain("script")
+            .doesNotContain("evil()")
+            .doesNotContain("onclick")
+            .doesNotContain("style=")
+            .doesNotContain("iframe")
+            .doesNotContain("javascript:")
+            .doesNotContain("remote.test/x.png")
+            .doesNotContain("\u0001");
+        assertThat(chapter1).contains("坏链接");
+
+        String chapter2 = utf8(entries.get("EPUB/text/chapter-0002.xhtml"));
+        assertThat(chapter2)
+            .contains("<h1 class=\"article-title\">无标题</h1>")
+            .contains("来源：来源 B")
+            .contains("摘要（正文未取得）")
+            .contains("<p>摘要中的 强调 文本 &amp; 符号</p>")
+            .doesNotContain("原文链接")
+            .doesNotContain("作者：")
+            .doesNotContain("发布时间：");
+
+        String cover = utf8(entries.get("EPUB/text/cover.xhtml"));
+        assertThat(cover)
+            .contains("src=\"../images/cover.svg\"")
+            .contains("alt=\"Open Kindle RSS - 2026-06-14 封面\"");
+        String svg = utf8(entries.get("EPUB/images/cover.svg"));
+        assertThat(svg).contains("Open Kindle RSS").doesNotContain("<script");
+    }
+
+    @Test
+    void splitsOversizedArticleIntoSeveralChapterFilesWithinLimit() throws IOException {
+        DeliveryProperties delivery = new DeliveryProperties();
+        EpubProperties epub = new EpubProperties();
+        epub.setMaxChapterChars(4_096);
+        DefaultEpubGenerator generator = new DefaultEpubGenerator(delivery, epub);
+        String longText = "长文本内容与标点，".repeat(2_000);
+        EpubBook book = book(BATCH_ID, CREATED_AT, List.of(new EpubArticle(
+            0,
+            "长文章",
+            null,
+            "来源",
+            null,
+            null,
+            "<p>" + longText + "</p>",
+            EpubContentSource.FULL_TEXT)));
+
+        EpubArtifact artifact = generator.generate(book);
+        Map<String, byte[]> entries = readZip(artifact.bytes());
+        List<String> chapterNames = entries.keySet().stream()
+            .filter(name -> name.matches("EPUB/text/chapter-\\d{4}\\.xhtml"))
+            .toList();
+        assertThat(chapterNames.size()).isGreaterThan(1);
+        int totalChars = 0;
+        for (String name : chapterNames) {
+            String chapter = utf8(entries.get(name));
+            assertThat(chapter.length())
+                .as("chapter %s length", name)
+                .isLessThanOrEqualTo(4_096);
+            totalChars += chapter.length();
+        }
+        assertThat(totalChars).isGreaterThan(12_000);
+        String lastChapter = utf8(entries.get(chapterNames.get(chapterNames.size() - 1)));
+        assertThat(lastChapter).contains("返回目录");
+    }
+
+    @Test
+    void rejectsEmptyBatchExcessiveItemsZipEntriesAndOversizedArtifact() {
+        DeliveryProperties delivery = new DeliveryProperties();
+        EpubProperties epub = new EpubProperties();
+        DefaultEpubGenerator generator = new DefaultEpubGenerator(delivery, epub);
+
+        EpubBook emptyBook = book(BATCH_ID, CREATED_AT, List.of());
+        assertBuildError(generator, emptyBook, "EPUB_EMPTY_BATCH");
+
+        DeliveryProperties singleItem = new DeliveryProperties();
+        singleItem.setMaxItems(1);
+        DefaultEpubGenerator limitedGenerator = new DefaultEpubGenerator(singleItem, epub);
+        EpubBook twoArticles = book(BATCH_ID, CREATED_AT, List.of(
+            summaryArticle(0, "一"),
+            summaryArticle(1, "二")));
+        assertBuildError(limitedGenerator, twoArticles, "EPUB_LIMIT_EXCEEDED");
+
+        DeliveryProperties defaultDelivery = new DeliveryProperties();
+        EpubProperties limitedEntries = new EpubProperties();
+        limitedEntries.setMaxChapterChars(4_096);
+        limitedEntries.setMaxZipEntries(20);
+        DefaultEpubGenerator entryLimitedGenerator =
+            new DefaultEpubGenerator(defaultDelivery, limitedEntries);
+        EpubBook hugeBook = book(BATCH_ID, CREATED_AT, List.of(new EpubArticle(
+            0,
+            "超长文章",
+            null,
+            "来源",
+            null,
+            null,
+            "<p>" + "超长正文".repeat(25_000) + "</p>",
+            EpubContentSource.FULL_TEXT)));
+        assertBuildError(entryLimitedGenerator, hugeBook, "EPUB_LIMIT_EXCEEDED");
+
+        DeliveryProperties tinySize = new DeliveryProperties();
+        tinySize.setMaxEpubBytes(1_024L);
+        EpubProperties defaultEpub = new EpubProperties();
+        DefaultEpubGenerator sizeLimitedGenerator = new DefaultEpubGenerator(tinySize, defaultEpub);
+        StringBuilder incompressible = new StringBuilder();
+        for (int index = 0; index < 4_000; index++) {
+            incompressible.append((char) (0x4E00 + ((index * 37) % 20_000)));
+        }
+        EpubBook bigBook = book(BATCH_ID, CREATED_AT, List.of(new EpubArticle(
+            0,
+            "大文件",
+            null,
+            "来源",
+            null,
+            null,
+            "<p>" + incompressible + "</p>",
+            EpubContentSource.FULL_TEXT)));
+        assertBuildError(sizeLimitedGenerator, bigBook, "EPUB_TOO_LARGE");
+    }
+
+    @Test
+    void safeHttpUrlAcceptsOnlyHttpAndHttpsWithHost() {
+        assertThat(EpubHtmlRenderer.safeHttpUrl("https://example.test/a?b=1")).isNotNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("http://example.test/")).isNotNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("HTTP://EXAMPLE.TEST/")).isNotNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("javascript:alert(1)")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("ftp://example.test/file")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("mailto:user@example.test")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("//example.test/protocol-relative")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("/relative/path")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("https://example.test/has space")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("https://example.test/back\\slash")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("https:///missing-host")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl("https://example.test/\u0001")).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl(null)).isNull();
+        assertThat(EpubHtmlRenderer.safeHttpUrl(" ")).isNull();
+    }
+
+    private static void assertBuildError(
+        DefaultEpubGenerator generator, EpubBook book, String expectedCode) {
+        assertThatThrownBy(() -> generator.generate(book))
+            .isInstanceOf(EpubBuildException.class)
+            .satisfies(exception -> {
+                EpubBuildException buildException = (EpubBuildException) exception;
+                assertThat(buildException.errorCode()).isEqualTo(expectedCode);
+            });
+    }
+
+    private static EpubBook book(
+        UUID batchId, Instant createdAt, List<EpubArticle> articles) {
+        return new EpubBook(
+            batchId,
+            createdAt,
+            WINDOW_START,
+            WINDOW_END,
+            "America/New_York",
+            articles);
+    }
+
+    private static EpubArticle summaryArticle(int ordinal, String title) {
+        return new EpubArticle(
+            ordinal, title, null, "来源", null, null, "摘要内容", EpubContentSource.SUMMARY);
+    }
+
+    private static Map<String, byte[]> readZip(byte[] bytes) throws IOException {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        try (ZipInputStream zip = new ZipInputStream(
+            new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                files.put(entry.getName(), zip.readAllBytes());
+                zip.closeEntry();
+            }
+        }
+        return files;
+    }
+
+    private static Map<String, ZipEntry> readZipEntries(byte[] bytes) throws IOException {
+        Map<String, ZipEntry> entries = new LinkedHashMap<>();
+        try (ZipInputStream zip = new ZipInputStream(
+            new ByteArrayInputStream(bytes), StandardCharsets.UTF_8)) {
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                ZipEntry copy = new ZipEntry(entry.getName());
+                copy.setMethod(entry.getMethod());
+                copy.setExtra(entry.getExtra());
+                copy.setTimeLocal(entry.getTimeLocal());
+                entries.put(entry.getName(), copy);
+                zip.closeEntry();
+            }
+        }
+        return entries;
+    }
+
+    private static String utf8(byte[] bytes) {
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+}

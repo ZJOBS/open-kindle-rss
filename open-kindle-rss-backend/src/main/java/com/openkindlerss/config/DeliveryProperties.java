@@ -35,6 +35,9 @@ public class DeliveryProperties {
     /** 批次快照构建租约有效期；过期 BUILDING 批次可被后续任务回收。 */
     private Duration buildLeaseDuration = Duration.ofMinutes(2);
 
+    /** EPUB 产物持久化目录；存储位置由服务端生成相对路径，不通过 API 暴露。 */
+    private String artifactDirectory = "data/epubs";
+
     @PostConstruct
     void validate() {
         if (maxItems < 1 || maxItems > 100) {
@@ -67,6 +70,10 @@ public class DeliveryProperties {
             || buildLeaseDuration.compareTo(Duration.ofHours(1)) > 0) {
             throw new IllegalArgumentException(
                 "delivery.build-lease-duration must be between 10s and 1h");
+        }
+        if (artifactDirectory == null || artifactDirectory.isBlank()) {
+            throw new IllegalArgumentException(
+                "delivery.artifact-directory must not be blank");
         }
     }
 
@@ -116,5 +123,13 @@ public class DeliveryProperties {
 
     public void setBuildLeaseDuration(Duration buildLeaseDuration) {
         this.buildLeaseDuration = buildLeaseDuration;
+    }
+
+    public String getArtifactDirectory() {
+        return artifactDirectory;
+    }
+
+    public void setArtifactDirectory(String artifactDirectory) {
+        this.artifactDirectory = artifactDirectory;
     }
 }

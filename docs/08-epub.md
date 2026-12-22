@@ -9,17 +9,21 @@
 ~~~text
 book.epub (ZIP)
 ├── mimetype                         # 第一项，内容 application/epub+zip，STORED
+├── META-INF/
+│   └── container.xml                # 指向 EPUB/package.opf
 └── EPUB/
-    ├── container.xml
     ├── package.opf                  # EPUB 3 package document
     ├── nav.xhtml                    # TOC navigation document
     ├── styles/book.css
-    ├── images/cover.svg 或 cover.jpg
-    ├── images/...                   # 通过安全策略内嵌的正文图片
-    └── text/chapter-0001.xhtml ...
+    ├── images/cover.svg             # 纯净 SVG 封面图
+    └── text/
+        ├── cover.xhtml
+        └── chapter-0001.xhtml ...   # 按快照 ordinal 与分章顺序编号
 ~~~
 
 压缩文件路径使用 POSIX 分隔符、不含绝对路径或 `..`。OPF manifest/spine 中每个资源路径和媒体类型准确。`mimetype` 必须是 ZIP 第一项且不压缩；其他包结构遵循 EPUB 3 规范。
+
+阶段 5.3 已实现（本项目候选，非原版事实）：由 `epub.adapter.DefaultEpubGenerator` 使用 JDK `java.util.zip` 与 StAX 自行生成，顺序固定为 `mimetype`、`META-INF/container.xml`、`EPUB/package.opf`、`EPUB/nav.xhtml`、`EPUB/styles/book.css`、`EPUB/images/cover.svg`、`EPUB/text/cover.xhtml`、`EPUB/text/chapter-*.xhtml`。`mimetype` 预置大小、CRC 与 STORED，避免 data descriptor 与 extra field；其余条目使用 DEFLATED。EPUBCheck `5.4.0` 仅作为测试/验收依赖（`test` scope），不进入生产运行时。
 
 ## 3. 元数据
 
@@ -28,6 +32,8 @@ book.epub (ZIP)
 - modified 使用 EPUB 规范 UTC 时间格式；每篇文章可以有原文 URL、来源、发布时间和作者元数据。
 - 包含 `dcterms:modified`、唯一 identifier、required package properties 和 navigation manifest 项。
 - Cover 指向 manifest 中 cover-image 属性资源；封面样式与品牌素材可后续定制。
+
+阶段 5.3 实现细节：OPF 版本 `3.0`，唯一 identifier 为 `urn:uuid:{batchId}`，title 为 `Open Kindle RSS - {windowStart 在计划时区的本地日期}`，语言固定 `und`（不推断来源语言），publisher 为 `Open Kindle RSS personal edition`，`dcterms:modified` 取批次 `createdAt` 截断到 UTC 秒（`yyyy-MM-dd'T'HH:mm:ss'Z'`）。manifest 登记 `nav`（`properties="nav"`）、`css`、`cover-image`（`properties="cover-image"`）、`cover` 与各章节；spine 顺序为封面、`nav`（`linear="no"`，使章节“返回目录”链接符合 EPUB 3 引用约束）与全部章节。章节内的作者逐篇展示，不作为 package `dc:creator` 汇总。
 
 ## 4. 章节内容
 
@@ -38,6 +44,14 @@ book.epub (ZIP)
 - 页面布局保持可重排；避免固定像素宽高、横向滚动和小字号。CSS 仅使用本地静态样式，不引用外部 stylesheet/font。
 - 批次空内容时默认不生成可投递空书；是否发送空包为 TBD，API 应给出无内容状态。
 
+阶段 5.3 实现细节：
+
+- 每篇按快照 `title_snapshot`/`author_snapshot`/`source_title_snapshot`/`url_snapshot`/`published_at_snapshot` 渲染，标题为空或仅空白时回退为“无标题”，作者与来源缺失时不输出对应行，发布时间以 UTC 展示；原文链接仅在通过 http/https 且含主机名校验时输出，带 `rel="nofollow noopener noreferrer"`；每章末尾有“返回目录”链接指向 `EPUB/nav.xhtml`。
+- `FULL_TEXT` 将快照净化 HTML 作为不可信输入重新解析并输出平衡 XHTML：仅保留段落、标题、列表、引用、表格、代码、强调、链接、`div`/`span`、`figure`/`figcaption` 等语义元素，表格仅保留经校验的 `colspan`/`rowspan`；移除 `script`/`style`/`iframe`/`frame`/`object`/`embed`/`form`/`svg`/`math`/音视频等嵌入元素、事件属性、内联样式与远程资源，链接仅允许安全 http/https（拒绝控制字符、空白、反斜杠、相对地址、`javascript:`/`data:` 等），`<img>` 不下载远程图片，统一替换为含 `alt`/`title` 或默认文案的可读占位符 `[图片：...]`。
+- `SUMMARY` 先移除混入的脚本/嵌入类元素，再按纯文本段落输出，并在文章头部标明“摘要（正文未取得）”；正文为空时输出可读提示，不伪造内容。
+- 目录 `EPUB/nav.xhtml` 含“封面”与每篇文章标题（长文拆章只列首章链接）；单篇内容或单个顶级块超过 `epub.max-chapter-chars`（`EPUB_MAX_CHAPTER_CHARS`，默认 200000，范围 4096–1000000）时按完整块拆分到多个 `chapter-*.xhtml`，超长单块回退为按码点切分的纯文本段落；ZIP 条目数超过 `epub.max-zip-entries`（`EPUB_MAX_ZIP_ENTRIES`，默认 500，范围 20–10000）或总字节超过 `delivery.max-epub-bytes` 时明确失败（`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`），不生成可投递空书或静默截断。
+- 批次条目为空、条目数超过 `delivery.max-items`、生成异常或生成后内存结构自校验失败时，分别以稳定错误码 `EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_GENERATION_FAILED` 失败。
+
 ## 5. 图片与其他资源
 
 - 仅嵌入已通过 docs/07 的 URL、MIME、大小、像素和数量检查的图片；重新编码到安全的 JPEG/PNG/WebP（WebP 的 Kindle 兼容性需验证，保守默认转 JPEG/PNG）。
@@ -45,11 +59,15 @@ book.epub (ZIP)
 - 不允许脚本、远程资源、SVG 脚本或外部媒体。封面 SVG 若采用需净化；更稳妥的默认可用纯净 PNG/JPEG。
 - 限制文章数、总输出大小、单图大小、单章尺寸和 ZIP entry 数量。这些值为配置，实测后写入 docs/12 或部署配置文档。
 
+当前阶段 5.3 不下载也不内嵌正文图片：所有正文 `<img>` 统一替换为可读占位文本，封面使用生成器内置的纯净 SVG（仅背景矩形与两行文本，无脚本、无外链）。图片下载/编码/内嵌仍是后续候选能力，是否嵌入及 Kindle 兼容性（V-07/V-08）仍为 TBD。
+
 ## 6. 命名与重现
 
 - 文件名由日期窗口和短批次标识生成，并清理路径分隔、控制字符和用户输入；Content-Disposition 使用 ASCII fallback 与 UTF-8 filename*。
 - EPUB 只使用 BatchItem 快照和与批次绑定的正文版本生成；重复运行应得到语义相同的内容，容器时间戳可归一以便哈希稳定。
 - 记录 epub_sha256、文件大小、生成器版本和模板版本。下载和投递引用相同 artifact；如果不持久存文件，应能从稳定快照重新生成相同内容。
+
+阶段 5.3 实现细节：EPUB 文件名为 `open-kindle-rss-{窗口起始本地日期}-{batchId 前 8 位}.epub`；ZIP 条目时间统一归一为 `2000-01-01T00:00:00`，`dcterms:modified` 由批次 `createdAt` 稳定派生，同一书稿重跑得到相同字节与 SHA-256。构建完成后在 `delivery_batch` 记录 `epub_filename`、`epub_sha256`、`epub_size_bytes`（迁移 `V5`）、`epub_generator_version=epub3-java-1`、`epub_template_version=v1` 与不通过 API 暴露的相对 `artifact_location`。artifact 默认写入 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并使用 `app_data` 卷），采用 `<batchId>/<随机尝试>.epub` 独立路径、同目录临时文件 + 原子移动写入，拒绝绝对路径、反斜杠、空字符、越界路径与符号链接读取；每次构建尝试独立文件名避免租约丢失或完成失败清理时误删新持有者产物。读取时重新校验大小与 SHA-256。
 
 ## 7. 校验与实机验证
 
@@ -57,6 +75,10 @@ book.epub (ZIP)
 
 验收需在至少一个目标 Kindle 投递端到端：邮件接收、转换、目录、字体缩放、长文、中文标题、图片、链接、缺失正文回退和不同文章数量。设备端结果记录在 docs/17-implementation-status.md；未验证时不能宣称完全兼容 Kindle。
 
+阶段 5.3 实际证据：生成器在返回前执行 `EpubValidator` 内存结构校验（mimetype 第一项且 STORED、ZIP 路径安全、XML 良构、container/OPF manifest/spine 项存在、nav 与章节本地链接可解析）；`EpubCheckValidationTest` 使用固定版本 `org.w3c:epubcheck:5.4.0` API 对生成器产物执行真实校验，断言 fatal/error/warning 均为 0；`DeliveryEpubIntegrationTest` 对经 HTTP 下载的产物再次运行 EPUBCheck 并断言 0 错误/警告。真实 SMTP 发送、Send-to-Kindle 转换与目标 Kindle 设备阅读尚未执行（阻塞见 docs/17）。
+
 ## 8. 与邮件投递的关系
 
 邮件附件使用 `application/epub+zip`，文件名为安全化 `.epub`。最终附件大小必须在投递前检查；超过上限时按产品策略拒绝并提示，不静默截断文章。SMTP 和 Kindle 侧限制均待验证，见 docs/09。
+
+阶段 5.3 仅实现受保护下载 `GET /api/v1/delivery/batches/{id}/download`：成功时返回 `application/epub+zip`、`Content-Length`、`Cache-Control: private, no-store` 与 ASCII fallback + UTF-8 `filename*` 的 `Content-Disposition`，不泄露内部存储路径；未就绪返回 409 `DELIVERY_EPUB_NOT_READY`，产物缺失/不可读/大小或哈希不符返回 410 `DELIVERY_EPUB_UNAVAILABLE`。下载与构建均不调用 `MailSender`；阶段 6 的发送端点与 SMTP 投递尚未实现。

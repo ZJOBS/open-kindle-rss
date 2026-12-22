@@ -102,6 +102,17 @@
 | SEC-01 | 批次列表/详情/取消与创建用户隔离自动化通过；EPUB 下载待 5.3 | `DeliveryBatchIntegrationTest` 验证四个批次端点未认证 401、POST 缺失 CSRF 403、两用户同幂等键互不影响、两用户列表/详情/取消隔离、越权与未知批次统一 404 `DELIVERY_BATCH_NOT_FOUND`，响应不暴露其他用户条目/完整正文/`recipient_hash`/完整邮箱/artifact 位置；EPUB 下载授权待 5.3 |
 | SEC-04 | 批次响应脱敏与无邮件发送边界自动化通过；独立日志审查未执行 | `DeliveryBatchIntegrationTest` 断言创建/详情响应不含完整正文快照、`recipient_hash`、完整 Kindle 邮箱，`MailSender` 无任何交互；`DeliveryPropertiesTest` 覆盖新增分页/租约范围校验；独立日志审查与真实 SMTP 实发未执行 |
 
+## 10.3 阶段 5.3 当前覆盖（截至 2026-12-22，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-09 | EPUB 3 结构校验与固定版本 EPUBCheck 自动化通过；Kindle 实机阅读未验证 | `DefaultEpubGeneratorTest`（4 项）覆盖 ZIP 首项 STORED `mimetype`、`META-INF/container.xml`、OPF 3.0 元数据/manifest/spine、nav、XHTML 安全净化、摘要回退、空标题、分章、限制与字节确定性；`EpubCheckValidationTest`（1 项）与 `DeliveryEpubIntegrationTest`（1 项下载产物复检）使用真实 `org.w3c:epubcheck:5.4.0` API 断言 fatal/error/warning 为 0；目标 Kindle 投递、转换、目录/字体/图片/多篇实际阅读未执行（docs/17） |
+| AC-07 | EPUB 生成、artifact 记录与受保护下载后端自动化通过；发送与 UI 未验证 | `DeliveryEpubIntegrationTest` 验证 `PLANNED`→`BUILDING`→`READY`、EPUB 元数据/SHA/大小/版本落库、下载响应头、artifact 篡改/缺失/元数据不完整 409/410、空快照 `EPUB_EMPTY_BATCH` 失败且无残留；`DeliveryBatchBuildServiceTest`（7 项）覆盖生成/存储失败错误码与清理；`FilesystemEpubArtifactStoreTest` 覆盖路径安全；mock `MailSender` 全程无交互；自动调度/真实 SMTP 与前端未接入；V-06/V-08/V-10 仍 TBD |
+| AC-08 | 数据库 `V5` 迁移与构建状态转换自动化通过 | `DatabaseMigrationIntegrationTest`（8 项）断言 Flyway `1,2,3,4,5` 与 `delivery_batch` EPUB 元数据列类型/可空/中文注释/`ck_delivery_batch_epub_size`；`DeliveryBatchIntegrationTest` 既有幂等/唯一键/快照稳定/租约测试保持通过；`DeliveryEpubIntegrationTest` 覆盖构建条件完成与失败路径 |
+| SEC-01 | EPUB 下载认证、用户隔离与路径防护自动化通过 | `DeliveryEpubIntegrationTest` 验证下载端点未认证 401、他人批次 404 `DELIVERY_BATCH_NOT_FOUND`、所有者未就绪 409；响应/错误不包含 `artifactLocation` 或存储根目录；`FilesystemEpubArtifactStoreTest` 验证绝对路径/`..`/反斜杠/符号链接拒绝；真实反向代理/容器权限未验证 |
+| SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面 SVG 无脚本；真实 Kindle 阅读器行为未验证 |
+| SEC-04 | 下载不暴露存储路径、构建/下载不发送邮件自动化通过；独立日志审查未执行 | `DeliveryEpubIntegrationTest` 断言详情/下载/错误响应不含 `artifact_location`/目录/完整正文，mock `MailSender` 无交互；`DeliveryPropertiesTest`/`EpubPropertiesTest` 覆盖配置范围；`DeliveryBatchBuildService` 失败日志仅记录批次 ID/错误码/异常类型；独立日志审计与真实 SMTP 未执行 |
+
 ## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |

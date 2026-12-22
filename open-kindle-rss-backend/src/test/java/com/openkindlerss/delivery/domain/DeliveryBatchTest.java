@@ -52,6 +52,9 @@ class DeliveryBatchTest {
             null,
             "book.epub",
             hash,
+            2048L,
+            "epub3-java-1",
+            "v1",
             "/private/artifacts/book.epub",
             null,
             null,
@@ -60,8 +63,55 @@ class DeliveryBatchTest {
         String text = batch.toString();
         assertThat(text)
             .contains("status=READY")
+            .contains("epubSizeBytes=2048")
+            .contains("epubGeneratorVersion=epub3-java-1")
+            .contains("epubTemplateVersion=v1")
             .doesNotContain("/private/artifacts")
             .doesNotContain("0100000000000000");
+    }
+
+    @Test
+    void validatesEpubMetadataCompletenessAndPositiveSize() {
+        assertThatThrownBy(() -> batchWithEpub(0L, "epub3-java-1", "v1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("positive");
+        assertThatThrownBy(() -> batchWithEpub(100L, null, "v1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("complete");
+        assertThatThrownBy(() -> batchWithEpub(100L, "epub3-java-1", " "))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("complete");
+        assertThatThrownBy(() -> batchWithEpub(null, "epub3-java-1", "v1"))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("complete");
+    }
+
+    private static DeliveryBatch batchWithEpub(
+        Long sizeBytes, String generatorVersion, String templateVersion) {
+        return new DeliveryBatch(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            DeliveryBatchTriggerType.SCHEDULED,
+            null,
+            START,
+            END,
+            "UTC",
+            1,
+            DeliveryBatchStatus.READY,
+            START,
+            START,
+            END,
+            null,
+            "book.epub",
+            new byte[32],
+            sizeBytes,
+            generatorVersion,
+            templateVersion,
+            "batches/book.epub",
+            null,
+            null,
+            null,
+            null);
     }
 
     @Test
@@ -89,9 +139,7 @@ class DeliveryBatchTest {
         Instant start,
         Instant end,
         int planVersion) {
-        return new DeliveryBatch(
-            UUID.randomUUID(),
-            UUID.randomUUID(),
+        return new DeliveryBatch(UUID.randomUUID(), UUID.randomUUID(),
             type,
             requestId,
             start,
@@ -100,6 +148,9 @@ class DeliveryBatchTest {
             planVersion,
             DeliveryBatchStatus.PLANNED,
             START,
+            null,
+            null,
+            null,
             null,
             null,
             null,

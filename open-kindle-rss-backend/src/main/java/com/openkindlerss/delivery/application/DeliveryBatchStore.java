@@ -86,6 +86,9 @@ public interface DeliveryBatchStore {
         Instant now,
         String epubFilename,
         byte[] epubSha256,
+        long epubSizeBytes,
+        String epubGeneratorVersion,
+        String epubTemplateVersion,
         String artifactLocation);
 
     /**

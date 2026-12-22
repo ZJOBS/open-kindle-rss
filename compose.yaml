@@ -51,6 +51,7 @@ services:
       SMTP_FROM_ADDRESS: ${SMTP_FROM_ADDRESS:-no-reply@example.invalid}
       SMTP_AUTH: ${SMTP_AUTH:-false}
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      DELIVERY_ARTIFACT_DIR: /var/lib/open-kindle-rss/epubs
     secrets:
       - db_password
       - smtp_password

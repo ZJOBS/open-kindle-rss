@@ -19,7 +19,7 @@
 | content | HTML 抓取、Jsoup 清理、Readability4J 提取 | ingestion、网络安全策略 |
 | library | 文章查询、全文搜索、收藏、规则匹配 | content、subscription |
 | delivery | 投递计划、批次、候选内容快照 | library、subscription |
-| epub | EPUB 3 包装、资源处理、校验 | delivery snapshot |
+| epub | EPUB 3 生成、资源处理与结构校验（应用端口，不反向依赖 delivery） | JDK ZIP/StAX、Jsoup（仅净化输入） |
 | mail | SMTP 发送、结果记录、错误分类 | identity、delivery |
 | operations | 健康、清理、审计、管理员状态 | all modules read-only / explicit ports |
 
@@ -35,7 +35,8 @@
 - 当前 `identity.adapter.web` 除 `AuthController` 与 `SessionCookies` 外，还包含默认保护 `/api/v1/**` 的 `AuthInterceptor`、写请求 CSRF 校验 `CsrfInterceptor`、基于会话令牌的 `CsrfTokens`、当前会话参数解析 `CurrentSessionArgumentResolver` 以及注册拦截器和公开端点白名单的 `IdentityWebConfiguration`。业务模块新增受保护控制器时直接声明 `AuthenticatedSession` 参数即可，不应手工复制会话校验逻辑；公开端点必须显式加入白名单并说明理由。
 - 当前 `catalog` 模块已实现：`domain` 保存 `FeedSource`、状态枚举和格式枚举；`application` 提供目录查询 `CatalogService`、手动发现 `FeedDiscoveryService`、URL/公网地址策略 `FeedUrlPolicy`/`PublicAddressPolicy`、抓取/解析端口及跨模块只读 DTO `FeedSourceInfo`；`adapter.fetch` 提供 Apache HttpClient 5 受限抓取器与连接时 DNS 校验，`adapter.feed` 提供 Rome 解析与 Jsoup HTML 替代 feed 探测，`adapter.persistence` 映射 `feed_source`，`adapter.web` 暴露目录与发现 API。
 - 当前 `subscription` 模块已实现：`domain` 保存订阅快照；`application` 通过 `SubscriptionStore` 和 `FeedSourceStore` 的 application 接口协作，实现单个订阅管理、批量逐项事务和状态查询；`adapter.persistence` 映射 `subscription` 并以 `JdbcTemplate` 统计 `feed_entry` 条目数；`adapter.web` 暴露订阅 API。跨模块只传递 `identity.application.AuthenticatedSession` 和 `catalog.application.FeedSourceInfo`，不越界访问对方 `domain`/`adapter`。
-- 当前 `delivery` 模块已实现阶段 5.1/5.2：`domain` 保存 `DeliveryPlan`、`DeliveryWindow`、版本化 `DeliveryWindowPolicy`（`DAILY_V1`）、`DeliveryBatch`/`DeliveryBatchStatus`/`DeliveryBatchTriggerType`、`DeliveryBatchItem`/`DeliveryItemContentSource` 与只读 `DeliveryAttempt`/`DeliveryAttemptStatus`；`application` 提供计划校验/脱敏与保存 `DeliveryPlanService`、只读候选预览 `DeliveryPreviewService`、共用候选选择 `DeliveryCandidateSelector`/`DeliverySelectedContent`、批次登记/快照/查询/取消 `DeliveryBatchService`、构建租约与状态转换原语 `DeliveryBatchBuildService` 及 `DeliveryBatchStore` 端口，跨模块只依赖 `library.application.FilterRuleService`（返回应用层评估记录 `FilterEvaluation`/`FilterCandidateEvaluation`）和 `library.application.EntryWindowQueryStore`/`EntrySummary`/`WindowEntryCandidate`/`FilterCandidate`；`adapter.persistence` 提供 `JdbcDeliveryPlanStore` 与 `JdbcDeliveryBatchStore`（`ON CONFLICT DO NOTHING` 部分唯一键幂等、`FOR UPDATE SKIP LOCKED` 租约领取、条件状态回写、无数据库级联删除），`adapter.web` 暴露计划、预览与批次 API。窗口候选 SQL 位于 `library.adapter.persistence.JdbcEntryWindowQueryStore`，保持模块边界不直接跨模块写表；`delivery` 不依赖 `mail` 模块或发送邮件端口。
+- 当前 `delivery` 模块已实现阶段 5.1/5.2/5.3：`domain` 保存 `DeliveryPlan`、`DeliveryWindow`、版本化 `DeliveryWindowPolicy`（`DAILY_V1`）、`DeliveryBatch`/`DeliveryBatchStatus`/`DeliveryBatchTriggerType`、`DeliveryBatchItem`/`DeliveryItemContentSource` 与只读 `DeliveryAttempt`/`DeliveryAttemptStatus`；`application` 提供计划校验/脱敏与保存 `DeliveryPlanService`、只读候选预览 `DeliveryPreviewService`、共用候选选择 `DeliveryCandidateSelector`/`DeliverySelectedContent`、批次登记/快照/查询/取消 `DeliveryBatchService`、构建租约与 EPUB 构建编排 `DeliveryBatchBuildService`、受保护下载 `DeliveryBatchDownloadService`、`DeliveryBatchStore`/`EpubArtifactStore` 端口，跨模块只依赖 `library.application.FilterRuleService`/`EntryWindowQueryStore`/`EntrySummary`/`WindowEntryCandidate`/`FilterCandidate` 与 `epub.application.EpubGenerator`/`EpubBook`/`EpubArticle`/`EpubContentSource`/`EpubArtifact`/`EpubBuildException`；`adapter.persistence` 提供 `JdbcDeliveryPlanStore` 与 `JdbcDeliveryBatchStore`（`ON CONFLICT DO NOTHING` 部分唯一键幂等、`FOR UPDATE SKIP LOCKED` 租约领取、条件状态回写、无数据库级联删除），`adapter.storage` 提供 `FilesystemEpubArtifactStore`（受控目录原子写、路径/符号链接防护、大小与哈希读取校验），`adapter.web` 暴露计划、预览、批次与下载 API。窗口候选 SQL 位于 `library.adapter.persistence.JdbcEntryWindowQueryStore`，保持模块边界不直接跨模块写表；`delivery` 不依赖 `mail` 模块或发送邮件端口。
+- 当前 `epub` 模块已实现阶段 5.3：`application` 定义 `EpubGenerator` 端口与 `EpubBook`/`EpubArticle`/`EpubContentSource`/`EpubArtifact`/`EpubBuildException`；`adapter` 提供 `DefaultEpubGenerator`（JDK `java.util.zip` + StAX 确定性 EPUB 3 打包）、`EpubHtmlRenderer`（快照 HTML/摘要再净化与安全链接校验）、`EpubValidator`（生成后内存结构校验）及 `EpubXml` 清理工具。`delivery.application` 依赖 `epub.application` 端口，`epub` 不反向依赖 `delivery`；EPUBCheck `5.4.0` 仅作为测试/验收依赖运行。
 
 ## 3. 运行时组件
 
@@ -49,10 +50,10 @@ React SPA ── /api ── Spring Boot 单体
                          ├─ PostgreSQL 17 (业务 + Quartz JobStore)
                          ├─ RSS/网页 HTTP 客户端 (出站)
                          ├─ SMTP 服务 (出站)
-                         └─ 文件临时目录 (EPUB 构建后清理)
+                         └─ 受控 EPUB artifact 目录 (DELIVERY_ARTIFACT_DIR，app_data 持久卷)
 ~~~
 
-开发和部署拓扑见 docs/11-deployment-nas.md。PostgreSQL 数据卷和上传/导出持久卷均需备份策略；EPUB 临时文件默认不持久，成功/失败批次是否保留归档由配置决定。
+开发和部署拓扑见 docs/11-deployment-nas.md。PostgreSQL 数据卷和上传/导出持久卷均需备份策略；阶段 5.3 生成的 EPUB 保存在 `delivery.artifact-directory`（默认 `data/epubs`，Compose 注入 `/var/lib/open-kindle-rss/epubs` 并位于 `app_data` 卷），同批次每次尝试使用独立文件，构建失败/租约丢失时清理本次产物；归档清理保留策略仍待实现。
 
 ## 4. 请求与异步任务边界
 

@@ -129,6 +129,12 @@ delivery:
   batch-page-size-default: ${DELIVERY_BATCH_PAGE_SIZE_DEFAULT:20}
   batch-page-size-max: ${DELIVERY_BATCH_PAGE_SIZE_MAX:100}
   build-lease-duration: ${DELIVERY_BUILD_LEASE_DURATION:2m}
+  artifact-directory: ${DELIVERY_ARTIFACT_DIR:data/epubs}
+
+# EPUB 3 生成的单章与 ZIP 结构限制；总大小上限沿用 delivery.max-epub-bytes。
+epub:
+  max-chapter-chars: ${EPUB_MAX_CHAPTER_CHARS:200000}
+  max-zip-entries: ${EPUB_MAX_ZIP_ENTRIES:500}
 
 # 正文抓取、提取与重试调度；网络限制与 feed-fetch.* 共享，默认值为本项目候选配置。
 content:

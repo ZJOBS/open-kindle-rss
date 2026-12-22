@@ -36,6 +36,12 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 - 取消命令以当前用户 `user_id` 为边界并锁行后按状态条件更新：`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` → `CANCELLED` 并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 不可取消；已取消幂等。`FOR UPDATE SKIP LOCKED` 领取与取消行锁互斥，已取消批次不会被后续构建任务领取。
 - 本阶段仍未实现独立 `RecoveryJob`、Quartz 自动投递、实际 EPUB 生成与 `READY` 产物校验；租约恢复由领取查询直接回收过期 `BUILDING`。
 
+### 阶段 5.3 已实现范围（构建编排与受控 artifact）
+
+- `DeliveryBatchBuildService.buildNext(owner, now)` 在领取租约后读取不可变快照、调用 `EpubGenerator` 生成确定性 EPUB 3（含内存结构校验），成功后先 `renewLease`，再以受控目录存储 artifact（`<batchId>/<随机尝试>.epub`，同目录临时文件原子移动），最后条件 `markReady` 写入文件名/SHA-256/大小/生成器版本/模板版本/相对位置并转 `READY`。生成/校验/存储失败仅在仍持有有效租约时条件 `markFailed` 记录稳定错误码（`EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`/`EPUB_GENERATION_FAILED`/`EPUB_STORAGE_FAILED`）；完成前失去租约或批次被取消时不覆盖既有状态并清理本次写入的 artifact，避免误删新持有者产物。续租在生成后、存储前执行，长耗时生成期间租约过期后旧持有者不能写 `READY`。
+- 受保护下载 `GET /api/v1/delivery/batches/{id}/download` 只读取已登记元数据且状态不属于 `PLANNED`/`BUILDING` 的批次 artifact，并重新校验大小与 SHA-256；缺失、不可读、大小或哈希不符返回 410 `DELIVERY_EPUB_UNAVAILABLE`，未就绪返回 409 `DELIVERY_EPUB_NOT_READY`。下载不改变批次状态、不触发构建或发送邮件。
+- artifact 目录由 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并位于 `app_data` 卷）配置；读取/删除拒绝绝对路径、反斜杠、空字符、越界路径与符号链接。当前尚无 Quartz `DeliveryPlanJob` 自动触发 `buildNext`，也无 artifact 清理保留策略；阶段 6/7 接入时须沿用租约、条件状态转换与错误码约束。
+
 ## 3. Misfire 与时钟
 
 数据库时间作为租约和状态时间比较基准，Java `Clock` 可注入以便确定性验证。设备/NAS 主机应启用时间同步。Quartz misfire 策略须按 job 类型区分：抓取任务可以运行过期工作但按并发上限节流；每日投递需要恢复原计划窗口或按明确补发策略执行，不能悄悄跳过或把窗口改成当前日。

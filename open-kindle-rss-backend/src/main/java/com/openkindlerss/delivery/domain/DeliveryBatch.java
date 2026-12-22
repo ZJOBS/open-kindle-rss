@@ -24,6 +24,9 @@ import java.util.UUID;
  * @param sentAt             邮件投递时间（UTC），可空
  * @param epubFilename       EPUB 文件名，可空
  * @param epubSha256         EPUB SHA-256，可空
+ * @param epubSizeBytes      EPUB 字节大小，可空且大于 0
+ * @param epubGeneratorVersion EPUB 生成器版本，可空
+ * @param epubTemplateVersion EPUB 模板版本，可空
  * @param artifactLocation   EPUB 内部存储位置，可空；不通过用户 API 返回
  * @param lastErrorCode      最近一次失败错误码，可空且不含敏感信息
  * @param leaseOwner         当前构建租约持有者，可空
@@ -47,6 +50,9 @@ public record DeliveryBatch(
     Instant sentAt,
     String epubFilename,
     byte[] epubSha256,
+    Long epubSizeBytes,
+    String epubGeneratorVersion,
+    String epubTemplateVersion,
     String artifactLocation,
     String lastErrorCode,
     String leaseOwner,
@@ -72,6 +78,19 @@ public record DeliveryBatch(
         if (epubSha256 != null) {
             epubSha256 = epubSha256.clone();
         }
+        if (epubSizeBytes != null && epubSizeBytes <= 0) {
+            throw new IllegalArgumentException("Delivery batch EPUB size must be positive");
+        }
+        if (epubSizeBytes != null || epubGeneratorVersion != null || epubTemplateVersion != null) {
+            if (epubSizeBytes == null
+                || epubGeneratorVersion == null || epubGeneratorVersion.isBlank()
+                || epubGeneratorVersion.length() > 64
+                || epubTemplateVersion == null || epubTemplateVersion.isBlank()
+                || epubTemplateVersion.length() > 64) {
+                throw new IllegalArgumentException(
+                    "Delivery batch EPUB metadata must be complete and within bounds");
+            }
+        }
     }
 
     @Override
@@ -95,6 +114,9 @@ public record DeliveryBatch(
             + ", buildStartedAt=" + buildStartedAt
             + ", readyAt=" + readyAt
             + ", sentAt=" + sentAt
+            + ", epubSizeBytes=" + epubSizeBytes
+            + ", epubGeneratorVersion=" + epubGeneratorVersion
+            + ", epubTemplateVersion=" + epubTemplateVersion
             + ", lastErrorCode=" + lastErrorCode
             + ", resentFromBatchId=" + resentFromBatchId + "]";
     }

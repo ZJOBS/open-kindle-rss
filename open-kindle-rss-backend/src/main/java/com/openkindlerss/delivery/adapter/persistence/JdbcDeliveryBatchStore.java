@@ -46,14 +46,16 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
     private static final String BATCH_COLUMNS =
         "id, user_id, trigger_type, trigger_request_id, window_start, window_end, timezone, "
             + "plan_version, status, created_at, build_started_at, ready_at, sent_at, "
-            + "epub_filename, epub_sha256, artifact_location, last_error_code, lease_owner, "
+            + "epub_filename, epub_sha256, epub_size_bytes, epub_generator_version, "
+            + "epub_template_version, artifact_location, last_error_code, lease_owner, "
             + "lease_until, resent_from_batch_id";
 
     private static final String BATCH_COLUMNS_ALIASED =
         "b.id, b.user_id, b.trigger_type, b.trigger_request_id, b.window_start, b.window_end, "
             + "b.timezone, b.plan_version, b.status, b.created_at, b.build_started_at, b.ready_at, "
-            + "b.sent_at, b.epub_filename, b.epub_sha256, b.artifact_location, b.last_error_code, "
-            + "b.lease_owner, b.lease_until, b.resent_from_batch_id";
+            + "b.sent_at, b.epub_filename, b.epub_sha256, b.epub_size_bytes, "
+            + "b.epub_generator_version, b.epub_template_version, b.artifact_location, "
+            + "b.last_error_code, b.lease_owner, b.lease_until, b.resent_from_batch_id";
 
     private static final RowMapper<DeliveryBatch> BATCH_ROW_MAPPER =
         (rs, rowNum) -> mapBatch(rs);
@@ -262,6 +264,7 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             RETURNING b.id, b.user_id, b.trigger_type, b.trigger_request_id, b.window_start,
                       b.window_end, b.timezone, b.plan_version, b.status, b.created_at,
                       b.build_started_at, b.ready_at, b.sent_at, b.epub_filename, b.epub_sha256,
+                      b.epub_size_bytes, b.epub_generator_version, b.epub_template_version,
                       b.artifact_location, b.last_error_code, b.lease_owner, b.lease_until,
                       b.resent_from_batch_id
             """;
@@ -293,16 +296,23 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
         Instant now,
         String epubFilename,
         byte[] epubSha256,
+        long epubSizeBytes,
+        String epubGeneratorVersion,
+        String epubTemplateVersion,
         String artifactLocation) {
         return jdbcTemplate.update(
             "UPDATE app.delivery_batch SET status = 'READY', ready_at = ?, epub_filename = ?, "
-                + "epub_sha256 = ?, artifact_location = ?, last_error_code = NULL, "
+                + "epub_sha256 = ?, epub_size_bytes = ?, epub_generator_version = ?, "
+                + "epub_template_version = ?, artifact_location = ?, last_error_code = NULL, "
                 + "lease_owner = NULL, lease_until = NULL "
                 + "WHERE id = ? AND status = 'BUILDING' AND lease_owner = ? "
                 + "AND lease_until IS NOT NULL AND lease_until > ?",
             Timestamp.from(now),
             epubFilename,
             epubSha256,
+            epubSizeBytes,
+            epubGeneratorVersion,
+            epubTemplateVersion,
             artifactLocation,
             batchId,
             owner,
@@ -394,6 +404,9 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             instant(rs, "sent_at"),
             rs.getString("epub_filename"),
             rs.getBytes("epub_sha256"),
+            rs.getObject("epub_size_bytes", Long.class),
+            rs.getString("epub_generator_version"),
+            rs.getString("epub_template_version"),
             rs.getString("artifact_location"),
             rs.getString("last_error_code"),
             rs.getString("lease_owner"),

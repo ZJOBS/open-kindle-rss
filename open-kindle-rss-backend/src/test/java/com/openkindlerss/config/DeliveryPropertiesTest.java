@@ -87,6 +87,18 @@ class DeliveryPropertiesTest {
         assertThatThrownBy(nullLease::validate)
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("build-lease-duration");
+
+        DeliveryProperties blankArtifactDirectory = new DeliveryProperties();
+        blankArtifactDirectory.setArtifactDirectory(" ");
+        assertThatThrownBy(blankArtifactDirectory::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("artifact-directory");
+
+        DeliveryProperties nullArtifactDirectory = new DeliveryProperties();
+        nullArtifactDirectory.setArtifactDirectory(null);
+        assertThatThrownBy(nullArtifactDirectory::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("artifact-directory");
     }
 
     private static DeliveryProperties properties(int maxItems, int maxCandidates, long maxEpubBytes) {

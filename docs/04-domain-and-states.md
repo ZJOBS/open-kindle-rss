@@ -21,6 +21,8 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 
 阶段 5.2 已实现语义（本项目后端候选）：批次创建时在同一事务内写入 `delivery_batch` 与不可变 `delivery_batch_item` 快照（含标题/作者/来源标题/URL/发布时间与内容快照、`content_source`），状态为 `PLANNED`（快照已登记，EPUB 尚未构建）；此时尚不生成 EPUB，也不进入 `READY`。手动批次以 `Idempotency-Key`（UUID）映射 `trigger_request_id`，相同用户重复请求返回既有批次且不重算/改写快照，命中数据库部分唯一键 `(user_id, trigger_request_id) WHERE trigger_type='MANUAL'`；自动批次按 `(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'` 唯一，并发触发只落一个批次。候选选择复用预览相同的 `DeliveryCandidateSelector`、`EntryWindowQueryStore`、`FilterRuleService.evaluate` 与 `DeliverySelectedContent`：只取当前用户启用订阅来源、`COALESCE(published_at, first_seen_at) ∈ [windowStart, windowEnd)`、规则排除后按时间倒序取前 `max-items` 条；内容 `READY` 且净化 HTML 非空白为 `FULL_TEXT`，否则安全摘要 `SUMMARY`。构建任务以 `FOR UPDATE SKIP LOCKED` 领取 `PLANNED` 或租约过期的 `BUILDING` 批次并写入租约，续租/完成/失败均按当前 `lease_owner` 条件更新；阶段 5.2 仅提供状态转换原语，生产路径不伪造 `READY`，EPUB 生成后由后续阶段调用。取消命令由当前用户发起，`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` 可转为 `CANCELLED` 并清除租约，`SENDING`/`SENT`/`UNCERTAIN` 拒绝取消，已 `CANCELLED` 幂等返回。删除批次/用户清理仍由 Java 业务层处理，不依赖数据库级联删除。
 
+阶段 5.3 已实现语义（本项目后端候选）：`DeliveryBatchBuildService.buildNext(owner, now)` 在构建租约内读取不可变 `delivery_batch_item` 快照，转换为 `EpubBook` 后调用 `EpubGenerator` 生成确定性 EPUB 3（ZIP `mimetype` 首项 STORED、`META-INF/container.xml`、EPUB 3.0 OPF、nav、CSS、纯净 SVG 封面、封面与按 `ordinal` 排序的章节，ZIP 时间与 `dcterms:modified` 稳定），生成后执行内存结构校验。续租成功后写入受控 artifact 目录，再以条件 `markReady` 记录 `epub_filename`/`epub_sha256`/`epub_size_bytes`/`epub_generator_version`/`epub_template_version`/`artifact_location` 并转为 `READY`；生成或存储失败仅由当前租约持有者记录稳定 `last_error_code`（`EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`/`EPUB_GENERATION_FAILED`/`EPUB_STORAGE_FAILED`）并转 `FAILED`；租约丢失或批次被取消时不覆盖状态并清理本次写入的 artifact。`READY` 批次可被当前用户通过受保护下载端点读取，读取时重新校验大小与 SHA-256；下载不代表发送，阶段 5.3 不进入 `SENDING` 且不调用邮件发送。尚无 Quartz 自动构建任务；无数据库级联删除。
+
 ## 2. 核心实体
 
 | 实体 | 标识及关键字段 | 说明 |
@@ -35,7 +37,7 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 | FilterRule | UUID、user_id、subscription_id nullable、name、field、operator、value、enabled、position | 用户的规则；字段/操作符经 API 验证，REGEX 明确拒绝 |
 | Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
 | DeliveryPlan | UUID、user_id、enabled、kindle_email、timezone、local_time、schedule_config、rule_version、plan_version、updated_at | 用户投递设置；当前窗口策略 `DAILY_V1`，每次保存递增 plan_version |
-| DeliveryBatch | UUID、user_id、trigger_type/request_id、window_start/end、timezone、plan_version、status、epub_sha256、lease_owner/until、created_at | 固定窗口与条目快照的投递批次；状态机与租约字段 |
+| DeliveryBatch | UUID、user_id、trigger_type/request_id、window_start/end、timezone、plan_version、status、epub_filename/sha256/size/vendor version、artifact_location、lease_owner/until、created_at | 固定窗口与条目快照的投递批次；状态机、租约与 EPUB 产物元数据 |
 | BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、author_snapshot、source_title_snapshot、url_snapshot、published_at_snapshot、sanitized_content_snapshot、content_source | 批次中不可变的文章快照序列；`content_source` 为 `FULL_TEXT` 或 `SUMMARY` |
 | DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、error_code | 每次发送结果；保留不确定状态 |
 | PollRun | feed_source_id、started_at、finished_at、status、http_status、error_code | 每次轮询的诊断记录 |
@@ -96,6 +98,8 @@ CANCELLED → CANCELLED（取消命令幂等）
 - CANCELLED：用户显式取消，不代表已撤回已发邮件；取消会清除构建租约，之后不可再次被构建任务领取。
 
 阶段 5.2 已实现状态转换（本项目后端候选）：`claimNextBuildable` 通过 `FOR UPDATE SKIP LOCKED` 领取 `PLANNED` 或 `lease_until <= now` 的 `BUILDING`，写入 `lease_owner`（非空且不超过 128 字符）/`lease_until`，租约时长取 `delivery.build-lease-duration`（默认 2m，10s–1h）；`renewLease`、`markReady`、`markFailed` 必须匹配 `status='BUILDING'`、当前 `lease_owner` 且 `lease_until > now`，失败或完成清除租约；过期持有者无法续租或回写。`markReady` 记录 `ready_at`、`epub_filename`、`epub_sha256`、`artifact_location`；`markFailed` 记录 `last_error_code`。阶段 5.2 未实现实际 EPUB 构建器与 Quartz 自动调度，生产代码不伪造 `READY`。`cancelOwned` 行锁当前用户批次后按可取消状态条件更新并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 返回不可取消。
+
+阶段 5.3 扩展状态转换（本项目后端候选）：上述 `markReady` 同时记录迁移 `V5` 新增的 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`；`buildNext` 在生成成功后先 `renewLease`，再存储 artifact 并条件 `markReady`，任一步失去租约或批次被取消时返回空且不覆盖状态、清理本次 artifact。下载端点不改变批次状态；实时构建仍仅由内部/测试调用的 `buildNext` 触发，Quartz 自动构建和 `SENDING` 及后续状态留待阶段 6/7。
 
 ### DeliveryAttempt.status
 

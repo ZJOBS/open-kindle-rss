@@ -3,6 +3,9 @@ package com.openkindlerss.support;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -10,14 +13,21 @@ import org.springframework.test.context.DynamicPropertySource;
 /**
  * 每个测试 JVM 启动一个嵌入式 PostgreSQL 17 进程，并让 Spring 连接到该实例。
  * 这样无需 Docker 即可运行集成测试，同时仍然验证真实的 PostgreSQL 行为。
+ *
+ * <p>EPUB artifact 目录同样指向每个测试 JVM 的临时目录，避免集成测试在仓库工作区写入生成文件。
  */
 public abstract class PostgresIntegrationTest {
 
     private static final EmbeddedPostgres POSTGRES = startPostgres();
     private static final String JDBC_URL = POSTGRES.getJdbcUrl("postgres", "postgres");
+    private static final Path ARTIFACT_DIRECTORY = createArtifactDirectory();
 
     protected static String jdbcUrl() {
         return JDBC_URL;
+    }
+
+    protected static Path artifactDirectory() {
+        return ARTIFACT_DIRECTORY;
     }
 
     @DynamicPropertySource
@@ -25,9 +35,18 @@ public abstract class PostgresIntegrationTest {
         registry.add("spring.datasource.url", () -> JDBC_URL);
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
+        registry.add("delivery.artifact-directory", () -> ARTIFACT_DIRECTORY.toString());
         // 测试默认关闭自动轮询与自动正文抓取，避免后台 Quartz 触发影响断言；路由/手动操作仍可测试。
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
+    }
+
+    private static Path createArtifactDirectory() {
+        try {
+            return Files.createTempDirectory("open-kindle-rss-test-epubs-");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
     private static EmbeddedPostgres startPostgres() {

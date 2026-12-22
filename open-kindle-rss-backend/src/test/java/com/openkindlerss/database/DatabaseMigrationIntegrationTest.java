@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.support.PostgresIntegrationTest;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -38,11 +40,62 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5");
+    }
+
+    @Test
+    void deliveryBatchEpubMetadataColumnsHaveTypesCommentsAndSizeCheck() {
+        List<Map<String, Object>> columns = jdbcTemplate.queryForList(
+            "SELECT column_name, data_type, is_nullable, character_maximum_length "
+                + "FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_batch' "
+                + "AND column_name IN ("
+                + "'epub_size_bytes', 'epub_generator_version', 'epub_template_version') "
+                + "ORDER BY column_name");
+        assertThat(columns).hasSize(3);
+        Map<String, Map<String, Object>> byName = new java.util.HashMap<>();
+        for (Map<String, Object> column : columns) {
+            byName.put((String) column.get("column_name"), column);
+        }
+
+        assertThat(byName.get("epub_size_bytes").get("data_type")).isEqualTo("bigint");
+        assertThat(byName.get("epub_size_bytes").get("is_nullable")).isEqualTo("YES");
+        assertThat(byName.get("epub_generator_version").get("data_type"))
+            .isEqualTo("character varying");
+        assertThat(byName.get("epub_generator_version").get("character_maximum_length"))
+            .isEqualTo(64);
+        assertThat(byName.get("epub_generator_version").get("is_nullable")).isEqualTo("YES");
+        assertThat(byName.get("epub_template_version").get("data_type"))
+            .isEqualTo("character varying");
+        assertThat(byName.get("epub_template_version").get("character_maximum_length"))
+            .isEqualTo(64);
+        assertThat(byName.get("epub_template_version").get("is_nullable")).isEqualTo("YES");
+
+        List<String> comments = jdbcTemplate.queryForList(
+            "SELECT col_description(c.oid, a.attnum) "
+                + "FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'delivery_batch' "
+                + "AND a.attname IN ("
+                + "'epub_size_bytes', 'epub_generator_version', 'epub_template_version') "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> '' "
+                + "ORDER BY a.attname",
+            String.class);
+        assertThat(comments).hasSize(3);
+
+        String definition = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'ck_delivery_batch_epub_size'",
+            String.class);
+        assertThat(definition)
+            .contains("epub_size_bytes")
+            .contains("> 0");
     }
 
     @Test

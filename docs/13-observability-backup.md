@@ -26,7 +26,7 @@
 
 ## 4. 备份范围
 
-必须备份：PostgreSQL 业务 schema、Quartz 表、schema migration 状态、用户选择归档的 EPUB、备份所需版本信息。需安全保管但不建议与数据库明文同包保存：SMTP secret、用户邮箱和服务入口配置。可备份加密 secret，但密钥必须另行保管。
+必须备份：PostgreSQL 业务 schema、Quartz 表、schema migration 状态、`DELIVERY_ARTIFACT_DIR` 中已生成并落盘的 EPUB artifact、备份所需版本信息。需安全保管但不建议与数据库明文同包保存：SMTP secret、用户邮箱和服务入口配置。可备份加密 secret，但密钥必须另行保管。
 
 feed 正文数据库可能包含大量版权内容；备份位置应由用户控制并加密传输/存储。保留期限和异地目标由部署者按容量和隐私决定。
 

@@ -38,6 +38,9 @@ open-kindle-rss-frontend/*.local
 *.log
 logs/
 tmp/
+# 后端生成的 EPUB 归档与本地数据目录
+data/
+open-kindle-rss-backend/data/
 
 # 本地环境与 secret
 .env

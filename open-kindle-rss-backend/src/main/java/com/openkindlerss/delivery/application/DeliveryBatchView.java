@@ -20,6 +20,9 @@ import java.util.UUID;
  * @param itemCount        批次快照条目数
  * @param epubFilename     EPUB 文件名，可空
  * @param epubSha256       EPUB SHA-256 十六进制字符串，可空
+ * @param epubSizeBytes    EPUB 字节大小，可空
+ * @param epubGeneratorVersion EPUB 生成器版本，可空
+ * @param epubTemplateVersion  EPUB 模板版本，可空
  * @param lastErrorCode    最近一次失败错误码，可空
  * @param resentFromBatchId 显式重发来源批次 ID，可空
  * @author zhangjie
@@ -39,6 +42,9 @@ public record DeliveryBatchView(
     int itemCount,
     String epubFilename,
     String epubSha256,
+    Long epubSizeBytes,
+    String epubGeneratorVersion,
+    String epubTemplateVersion,
     String lastErrorCode,
     UUID resentFromBatchId) {
 }

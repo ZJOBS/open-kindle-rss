@@ -1,0 +1,31 @@
+package com.openkindlerss.delivery.application;
+
+import java.io.IOException;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * 已生成 EPUB artifact 的受控持久化与读取端口。
+ *
+ * <p>存储位置只保存服务端生成的相对路径，不通过用户 API 暴露；实现必须拒绝绝对路径与路径越界，
+ * 并在写入时保证不留下半成品文件。
+ *
+ * @author zhangjie
+ */
+public interface EpubArtifactStore {
+
+    /**
+     * 原子写入一个批次尝试的 EPUB 字节并返回服务端相对存储位置。
+     */
+    String store(UUID batchId, byte[] bytes) throws IOException;
+
+    /**
+     * 按相对位置读取 artifact；路径非法、缺失、不可读或超过 {@code maxBytes} 时返回空。
+     */
+    Optional<byte[]> read(String relativeLocation, long maxBytes);
+
+    /**
+     * 删除指定相对位置的 artifact；路径非法或删除失败时返回 false。
+     */
+    boolean delete(String relativeLocation);
+}

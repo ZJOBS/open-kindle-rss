@@ -43,6 +43,8 @@
 | DELIVERY_BATCH_PAGE_SIZE_DEFAULT / MAX | 批次列表默认分页 20、最大 100（均 1–100 且默认不大于最大）；启动时校验 | 否 |
 | DELIVERY_BUILD_LEASE_DURATION | 批次 EPUB 构建租约有效期，默认 `2m`，范围 `10s`–`1h`；启动时校验 | 否 |
 | DELIVERY_MAX_ITEMS / MAX_CANDIDATES / MAX_EPUB_BYTES | 单批最多条目数默认 20（1–100）；单次预览/批次扫描最多候选数默认 500（1–5000 且 ≥ `DELIVERY_MAX_ITEMS`）；单个 EPUB 最大字节估算/校验上限默认 26214400（25 MiB，范围 1024–104857600）；启动时校验 | 否 |
+| DELIVERY_ARTIFACT_DIR | 生成 EPUB 的持久化根目录，默认 `data/epubs`（非空）；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并挂载 `app_data` 卷；API 不返回内部路径 | 否 |
+| EPUB_MAX_CHAPTER_CHARS / EPUB_MAX_ZIP_ENTRIES | 单个章节 XHTML 最大字符数默认 200000（4096–1000000）；EPUB ZIP 条目数上限默认 500（20–10000）；启动时校验 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
 | RATE_LIMIT_LOGIN_PER_IP / PER_EMAIL / GLOBAL / WINDOW | magic link 请求固定窗口限流；默认每 15 分钟单 IP 10、单邮箱 3、全局 100 次，窗口 1s–24h | 否 |
 | DATA_RETENTION_DAYS | 数据清理策略 | 否 |
@@ -79,6 +81,7 @@
 - 使用参数化 SQL/ORM；分页和排序字段白名单化；过滤规则正则默认禁用，避免 ReDoS。
 - 当前实现（阶段 5.1）：`GET/PUT /api/v1/delivery-plan` 与 `POST /api/v1/delivery/preview` 均由全局认证拦截器保护，写端点校验 `X-CSRF-Token`；计划读写始终按会话 `user_id`，用户只能读写自己的唯一计划；`kindleEmail` 在服务端规范化后保存，API 仅返回脱敏值（`X***@domain`），错误消息不包含原值，`DeliveryPlan.toString()` 输出 `<redacted>`；`schedule_config` 仅接受白名单 `windowPolicy`（`DAILY_V1`），不接受 cron 或任意表达式；SMTP secret 不进入用户 API 或计划表；`delivery.max-items/max-candidates/max-epub-bytes` 启动时校验范围；预览只读当前用户启用订阅与启用规则覆盖的窗口候选，复用参数化 JDBC 查询，不写入计划/批次/规则/正文，不触发任何邮件发送。
 - 当前实现（阶段 5.2）：`POST/GET /api/v1/delivery/batches`、`GET /api/v1/delivery/batches/{id}` 与 `POST /api/v1/delivery/batches/{id}/cancel` 均要求有效会话，写端点校验 `X-CSRF-Token`；所有批次查询、取消与列表 SQL 均带当前会话 `user_id`，不存在或他人批次统一 404 `DELIVERY_BATCH_NOT_FOUND`；手动创建 `Idempotency-Key` 必须为 UUID 并映射 `trigger_request_id`，同用户幂等重放返回既有批次，跨用户唯一键不共享；`delivery.batch-page-size-default/max`（1–100 且默认不大于最大）与 `delivery.build-lease-duration`（10s–1h）启动时校验；批次详情只返回快照元数据、`content_source` 与字符数，不回显完整正文、`artifact_location`、租约持有者、完整 Kindle 邮箱或 `recipient_hash`；列表游标仅编码 `(created_at, id)` 且畸形返回 400；取消仅允许 `PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED`，对 `SENDING`/`SENT`/`UNCERTAIN` 返回 409；批次/快照/租约写入使用参数化 SQL、部分唯一索引条件插入与状态/持有者条件更新，不使用数据库级联删除；本阶段不调用 `MailSender`、不生成或发送 EPUB。
+- 当前实现（阶段 5.3）：`GET /api/v1/delivery/batches/{id}/download` 通过全局认证拦截器按会话用户隔离，未知或他人批次统一 404 `DELIVERY_BATCH_NOT_FOUND`；响应不缓存（`SecurityHeadersFilter` 对下载路径统一设置 `Cache-Control: private, no-store`，其余 `/api/**` 为 `no-store`），`Content-Disposition` 使用 ASCII 安全文件名与 UTF-8 `filename*`，不暴露内部 `artifact_location` 或目录路径。artifact 存储拒绝绝对路径、反斜杠、空字符、`..` 越界与符号链接，写入使用同目录临时文件 + 原子移动，读取前限制大小并重新校验 SHA-256，数据库大小/哈希不符、缺失或不可读返回 410 `DELIVERY_EPUB_UNAVAILABLE`。EPUB 生成不访问网络、不调用 `MailSender`：`FULL_TEXT` 快照 HTML 重新按 allowlist 净化并仅允许安全 http/https 链接（带 `rel="nofollow noopener noreferrer"`），移除脚本/事件属性/内联样式/表单/嵌入元素与远程资源，`<img>` 替换为占位文本，封面为内置纯净 SVG；`SUMMARY` 输出纯文本并标注“摘要（正文未取得）”。`epub.max-chapter-chars`/`epub.max-zip-entries` 与 `delivery.artifact-directory` 启动时校验；下载与构建均不发送邮件，真实 SMTP/设备验证未执行。
 - 当前实现（阶段 4.3）：`GET/POST/PATCH/DELETE /api/v1/filter-rules` 与 `POST /api/v1/filter-rules/preview` 全部要求有效会话，写端点校验 `X-CSRF-Token`；规则读写 SQL 始终带当前会话 `user_id`，未知或他人规则统一 404，作用域订阅也校验当前用户归属；`REGEX` 在创建/更新/预览阶段明确拒绝（400 `UNSUPPORTED_FILTER_OPERATOR`），不执行用户提供的正则；规则名称与匹配值去首尾空白后限制长度，`library.filter-value-max` 默认 500；预览使用参数化 JDBC 与 `LIMIT` 读取当前用户订阅可见条目，不读取原始 HTML 或跨用户条目，不持久化任何变更。
 - 当前实现（阶段 4.2）：`GET /api/v1/entries` 的来源/收藏/时间/关键词过滤与 `GET /api/v1/favorites` 分页均为参数化 JDBC SQL，游标由服务端编码并校验格式；关键词使用 `ILIKE` 时转义 `%`/`_`/`\`，不拼接用户输入；条目可见性与收藏状态始终限定当前会话 `user_id`，不存在或不可见条目统一 404 避免枚举。
 - 文件名清理路径遍历；ZIP 解压功能（如导入时实现）限制路径、文件数和展开大小。
@@ -104,4 +107,4 @@ SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证
 
 ## 8. 配置示例的规则
 
-仓库只提交 `.env.example`，字段值使用 `change-me`/example 域名等无效占位，启动时拒绝明显默认 secret（当前数据库密码和 SMTP 密码均拒绝 `change-me`）。实际 `.env`、`.env.*`（`.env.example` 除外）和 `secrets/` 已加入 `.gitignore`；后续生成的 EPUB 和备份路径也须在实现时加入。`.env` 不自动加载，需由 shell 或 Compose 显式注入。环境变量命名在 Java 配置、Compose 和本文保持一致。
+仓库只提交 `.env.example`，字段值使用 `change-me`/example 域名等无效占位，启动时拒绝明显默认 secret（当前数据库密码和 SMTP 密码均拒绝 `change-me`）。实际 `.env`、`.env.*`（`.env.example` 除外）、`secrets/`、本地数据目录 `data/` 与 `open-kindle-rss-backend/data/` 已加入 `.gitignore`；阶段 5.3 生成的 EPUB 默认落在 `data/epubs`（Compose 为 `app_data` 卷 `/var/lib/open-kindle-rss/epubs`），备份文件不得提交到仓库。`.env` 不自动加载，需由 shell 或 Compose 显式注入。环境变量命名在 Java 配置、Compose 和本文保持一致。

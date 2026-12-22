@@ -98,7 +98,16 @@
   - `DatabaseMigrationIntegrationTest`（7 项，阶段 5.2 由 6 项扩展）：Flyway 版本断言更新为 `1,2,3,4`；新增断言 `delivery_batch_item.content_source` 为 `character varying`、含 `FULL_TEXT`/`SUMMARY` 中文列注释与 `ck_delivery_batch_item_content_source` CHECK；既有全部业务表/列中文注释与无数据库级联删除断言保持通过。
   - `DeliveryBatchIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：（1）手动批次未认证 401、缺失 CSRF 403、未配置计划 404、非法/缺失 `Idempotency-Key` 400、非法时间/畸形 JSON 400；候选条目/顺序/`FULL_TEXT` 与 `SUMMARY` 回退/排除规则/禁用订阅与跨用户条目过滤/边界时间与预览逐项一致；201 新建 `PLANNED` 批次与不可变快照，重放相同幂等键返回 200 既有批次且计划更新或时间变化不重算；源条目与 READY 正文变化不改写历史快照；空窗口 409 `DELIVERY_BATCH_EMPTY` 不落库；响应不含完整正文或违规条目 ID；无 `MailSender` 交互。（2）批次列表按 `(created_at DESC, id DESC)` 游标分页与默认 `limit`、非法 `limit`/`cursor`/类型错误错误码；详情包含按 `ordinal` 排序条目与脱敏 `attempts`（不含 `recipient_hash`/完整邮箱）；两用户列表/详情/取消隔离统一 404；取消幂等、`SENT` 不可取消 409、`BUILDING` 可取消并清除租约；无 `MailSender` 交互。（3）自动批次按窗口/计划版本唯一，重复与并发触发只落一个批次和一套快照；计划升级递增 `plan_version` 后建立新批次；禁用计划或空窗口不创建；无 `MailSender` 交互。（4）构建租约领取 `PLANNED` → `BUILDING`、有效期内不可重复领取、非持有者续租/完成/失败失败、持有者续租/完成转 `READY` 并记录 EPUB 元数据/哈希/清租约、过期 `BUILDING` 被新持有者回收且旧持有者不能回写、持有者失败转 `FAILED` 后不再领取、已取消批次不被领取；无 `MailSender` 交互。
   - 说明：批次仅登记快照与 `PLANNED` 状态，实际 EPUB 生成、`READY` 产物与 EPUBCheck 在 5.3 验证；自动 Quartz 调度/misfire 与真实 SMTP/Kindle 投递未执行；原版 V-06/V-10 仍 TBD。
-- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；EPUB 结构/OPF/nav/安全校验与 EPUBCheck、真实邮件发送/不确定结果恢复（阶段 5.3/6）。
+- 当前阶段 5.3 覆盖（EPUB 3 生成、artifact 持久化、受保护下载与 EPUBCheck）：
+  - `DefaultEpubGeneratorTest`（4 项）：ZIP 条目顺序与 `mimetype` STORED/无 extra 字段、固定 ZIP 时间、`META-INF/container.xml`、OPF 3.0 元数据（批次 UUID、标题、`und`、publisher、`dcterms:modified`、nav/cover-image、spine）、nav 封面与文章标题、`FULL_TEXT` 安全净化（移除 script/事件属性/内联样式/iframe/`javascript:`/远程图片，保留安全链接与占位文本）、非法控制字符/实体处理、`SUMMARY` 回退与“摘要（正文未取得）”、空标题回退“无标题”、封面与纯净 SVG、同书稿字节与 SHA-256 确定性；单篇超长内容按 `max-chapter-chars` 拆分多章且每章不超过上限；空批次/条目上限/ZIP 条目上限/产物字节上限分别抛出 `EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`；`safeHttpUrl` 仅接受含主机名的 http/https 并拒绝控制字符、空白、反斜杠、相对地址与危险协议。
+  - `EpubCheckValidationTest`（1 项）：对生成器产物写入临时文件并调用固定版本 EPUBCheck `5.4.0` API，断言 fatal/error/warning 与结果位掩码均为 0。
+  - `EpubPropertiesTest`（2 项）：`epub.max-chapter-chars`（4096–1000000）与 `epub.max-zip-entries`（20–10000）默认值与边界校验；`DeliveryPropertiesTest`（3 项）扩展验证 `delivery.artifact-directory` 非空校验。
+  - `DeliveryBatchBuildServiceTest`（7 项）：`buildNext` 领取/生成/续租/存储/条件 `markReady` 成功路径并传递快照字段；生成异常映射 `EPUB_TOO_LARGE`、空快照 `EPUB_EMPTY_BATCH`、未知异常 `EPUB_GENERATION_FAILED`；存储异常 `EPUB_STORAGE_FAILED` 且不写 `READY`；存储前续租失败不写 artifact、不完成；条件 `markReady` 失败（批次取消/租约丢失）时删除本次 artifact 且不覆盖状态；无错误码泄露或额外状态写入。
+  - `FilesystemEpubArtifactStoreTest`（2 项）：原子写入与随机独立路径、读取/删除正常路径；拒绝绝对路径、`..` 越界、反斜杠、空字符、空路径与符号链接，读取限制大小并拒绝缺失/目录。
+  - `DatabaseMigrationIntegrationTest`（8 项，阶段 5.3 由 7 项扩展）：Flyway 版本断言更新为 `1,2,3,4,5`；新增断言 `delivery_batch` 的 `epub_size_bytes`/`epub_generator_version`/`epub_template_version` 列类型、可空性、中文列注释与 `ck_delivery_batch_epub_size` CHECK；既有全部业务表/列中文注释与无数据库级联删除断言保持通过。
+  - `DeliveryEpubIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：（1）已配置计划与订阅的用户创建手动 `PLANNED` 批次（未构建时 EPUB 元数据为 `null`）；下载端点未认证 401、他人批次 404、本人未就绪 409 且不写 artifact；`buildNext` 生成并转 `READY`、记录文件名/SHA-256/大小/生成器版本/模板版本/相对路径并清租约，再次领取为空；详情 API 返回 EPUB 元数据但不含 `artifactLocation`/路径；HTTP 下载返回 `application/epub+zip`、`Content-Length`、`Cache-Control: private, no-store` 与安全 `Content-Disposition`，字节 SHA-256 与记录一致；ZIP 条目顺序与 `mimetype` STORED，章节包含中文标题转义/来源/作者/图片占位/摘要提示/空标题回退且不含脚本/危险 URL/iframe/远程图片/不可用正文；对下载产物再次运行真实 EPUBCheck `5.4.0` 断言 0 fatal/error/warning；无 `MailSender` 交互。（2）artifact 被替换为不同大小、同大小不同内容、删除时下载均返回 410 `DELIVERY_EPUB_UNAVAILABLE` 且响应不泄露内部路径/目录；状态非 `PLANNED`/`BUILDING` 但 EPUB 元数据不完整时返回 409 `DELIVERY_EPUB_NOT_READY`；无 `MailSender` 交互。（3）删除快照条目模拟空批次，`buildNext` 转 `FAILED` 并记录 `EPUB_EMPTY_BATCH`，不写任何 EPUB 元数据/artifact、目录不残留文件，下载返回 409；无 `MailSender` 交互。
+  - 说明：已验证内存结构校验、真实 EPUBCheck、artifact 完整性校验与 HTTP 下载；Quartz 自动构建、真实投递/设备阅读、图片内嵌与 SELinux/容器目录权限未验证。
+- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；真实邮件发送/不确定结果恢复（阶段 6）、Quartz 自动构建与 artifact 清理策略（阶段 7）；Kindle 实机阅读（阶段 8/手工）。
 
 ### 过滤、搜索和收藏
 
@@ -129,7 +138,7 @@
 
 ## 5. CI 质量门禁
 
-每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；Docker/镜像构建与 EPUB 校验在后续阶段或目标环境中补充。单个门禁不适用于阶段时，记录原因和替代证据。
+每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；阶段 5.3 已把固定版本 EPUBCheck `5.4.0` 作为 test 依赖接入后端 `verify`（`EpubCheckValidationTest` 与 `DeliveryEpubIntegrationTest` 实际校验生成/下载产物），Docker/镜像构建校验仍待目标环境执行。单个门禁不适用于阶段时，记录原因和替代证据。
 
 测试结果必须是实际命令输出；agent 不得声称跳过的项目已通过。阶段验收分档见 docs/16。
 
