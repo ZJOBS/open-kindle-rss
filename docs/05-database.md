@@ -10,7 +10,7 @@
 
 ## 2. 表结构建议
 
-阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前覆盖 `app_user`、`login_token`、`user_session`（阶段 1）以及 `feed_source`、`subscription`（阶段 2），对应实体类与字段均有中文 JavaDoc 备注；阶段 2 未新增迁移。阶段 3 新增 `V3__quartz_schema.sql` 创建独立 `quartz` schema；阶段 4.3 未新增迁移，V1–V3 保持不变，业务层删除订阅时先清理限定规则（不使用数据库级联删除，外键保持默认 NO ACTION）。阶段 5.2 新增 `V4__delivery_batch_item_content_source.sql` 为批次条目快照增加 `content_source`（含 CHECK 与中文注释）；阶段 5.3 新增 `V5__delivery_batch_epub_metadata.sql` 为 `delivery_batch` 增加 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`（含 CHECK 与中文注释），V1–V4 保持不变。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
+阶段 0.2 的 `V1__baseline.sql` 已按下表建立全部业务表；`V2__baseline_comments.sql` 为 `app` schema、15 张表及全部列添加中文 `COMMENT` 备注。JPA 实体映射随各模块实现逐步补充，当前覆盖 `app_user`、`login_token`、`user_session`（阶段 1）以及 `feed_source`、`subscription`（阶段 2），对应实体类与字段均有中文 JavaDoc 备注；阶段 2 未新增迁移。阶段 3 新增 `V3__quartz_schema.sql` 创建独立 `quartz` schema；阶段 4.3 未新增迁移，V1–V3 保持不变，业务层删除订阅时先清理限定规则（不使用数据库级联删除，外键保持默认 NO ACTION）。阶段 5.2 新增 `V4__delivery_batch_item_content_source.sql` 为批次条目快照增加 `content_source`（含 CHECK 与中文注释）；阶段 5.3 新增 `V5__delivery_batch_epub_metadata.sql` 为 `delivery_batch` 增加 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`（含 CHECK 与中文注释），V1–V4 保持不变；阶段 6 不新增迁移，复用 `delivery_batch` 现有 `lease_owner`/`lease_until` 作为发送租约，`delivery_attempt` 既有列与 `delivery_batch.resent_from_batch_id` 已足够，V1–V5 保持不变。以下列名和类型是实现建议，可在后续阶段对 ORM 约定后细化，但必需唯一约束和状态语义不可省略；后续新增/修改表或列时须通过新版本迁移同步 `COMMENT` 与实体备注，不改写已应用迁移。
 
 ### app_user
 
@@ -54,7 +54,7 @@ id UUID PK；user_id FK UNIQUE；enabled BOOLEAN；kindle_email TEXT；timezone 
 
 ### delivery_batch
 
-id UUID PK；user_id FK；trigger_type SCHEDULED/MANUAL；trigger_request_id UUID；window_start/end timestamptz；timezone TEXT；plan_version INT；status；created_at；build_started_at；ready_at；sent_at；epub_filename TEXT；epub_sha256 BYTEA；epub_size_bytes BIGINT nullable（迁移 `V5` 增加，CHECK 为空或 > 0，带中文列注释）；epub_generator_version VARCHAR(64) nullable；epub_template_version VARCHAR(64) nullable（均带中文列注释）；artifact_location nullable；last_error_code TEXT；lease_owner/lease_until nullable；resent_from_batch_id nullable FK（显式重发审计关联）。自动批次使用部分唯一索引 UNIQUE(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'；手动批次以 UNIQUE(user_id, trigger_request_id) WHERE trigger_type='MANUAL' 幂等，并校验 MANUAL 必须带 trigger_request_id。用户显式再次投递时生成新的 trigger_request_id，并保留与原批次的重发审计关联。索引(user_id, created_at DESC)、status + lease_until。阶段 5.2 通过 `JdbcDeliveryBatchStore` 使用该表：手动创建使用 `ON CONFLICT (user_id, trigger_request_id) WHERE trigger_type='MANUAL' DO NOTHING`，自动创建使用 `ON CONFLICT (user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED' DO NOTHING`，冲突时读取既有批次并跳过条目写入；批次与条目快照在同一事务写入。列表按 `(created_at DESC, id DESC)` 游标分页；取消使用 `SELECT ... FOR UPDATE` 后按状态条件更新并清空租约；构建领取使用 `FOR UPDATE SKIP LOCKED` 选择 `PLANNED` 或过期 `BUILDING` 并写入 `lease_owner`/`lease_until`；续租/完成/失败均以 `status='BUILDING' AND lease_owner=?` 条件更新。阶段 5.3 的 `markReady` 在条件更新中同时写入 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`；`artifact_location` 仅保存配置根目录下的相对路径，不通过 API 返回。所有查询带 `user_id` 或已确认归属的批次 ID；没有数据库级联删除。`DatabaseMigrationIntegrationTest` 断言 `V5` 三列类型/可空/中文注释与 `ck_delivery_batch_epub_size` CHECK。
+id UUID PK；user_id FK；trigger_type SCHEDULED/MANUAL；trigger_request_id UUID；window_start/end timestamptz；timezone TEXT；plan_version INT；status；created_at；build_started_at；ready_at；sent_at；epub_filename TEXT；epub_sha256 BYTEA；epub_size_bytes BIGINT nullable（迁移 `V5` 增加，CHECK 为空或 > 0，带中文列注释）；epub_generator_version VARCHAR(64) nullable；epub_template_version VARCHAR(64) nullable（均带中文列注释）；artifact_location nullable；last_error_code TEXT；lease_owner/lease_until nullable；resent_from_batch_id nullable FK（显式重发审计关联）。自动批次使用部分唯一索引 UNIQUE(user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED'；手动批次以 UNIQUE(user_id, trigger_request_id) WHERE trigger_type='MANUAL' 幂等，并校验 MANUAL 必须带 trigger_request_id。用户显式再次投递时生成新的 trigger_request_id，并保留与原批次的重发审计关联。索引(user_id, created_at DESC)、status + lease_until。阶段 5.2 通过 `JdbcDeliveryBatchStore` 使用该表：手动创建使用 `ON CONFLICT (user_id, trigger_request_id) WHERE trigger_type='MANUAL' DO NOTHING`，自动创建使用 `ON CONFLICT (user_id, window_start, window_end, plan_version) WHERE trigger_type='SCHEDULED' DO NOTHING`，冲突时读取既有批次并跳过条目写入；批次与条目快照在同一事务写入。列表按 `(created_at DESC, id DESC)` 游标分页；取消使用 `SELECT ... FOR UPDATE` 后按状态条件更新并清空租约；构建领取使用 `FOR UPDATE SKIP LOCKED` 选择 `PLANNED` 或过期 `BUILDING` 并写入 `lease_owner`/`lease_until`；续租/完成/失败均以 `status='BUILDING' AND lease_owner=?` 条件更新。阶段 5.3 的 `markReady` 在条件更新中同时写入 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`；`artifact_location` 仅保存配置根目录下的相对路径，不通过 API 返回。阶段 6 不新增迁移，复用 `lease_owner`/`lease_until` 作为发送租约：`claimReadyForSend` 在当前用户批次 `FOR UPDATE` 后确认 `READY`，计算下一个 `attempt_no`，向 `delivery_attempt` 插入 `CREATED` 并更新为 `SENDING`（写入 `recipient_hash`），再以 `status='READY'` 条件将批次写为 `SENDING` 并写租约（时长来自 `delivery.send-lease-duration`）；`finishSend` 锁定批次并仅在 `status='SENDING' AND lease_owner=?` 且 attempt 仍为 `SENDING` 时回写 attempt 终态与批次状态/`sent_at`/`last_error_code`，随后清空租约；`reconcileStaleSending` 对租约已过期或缺失的 `SENDING` 批次在行锁下将当前 `SENDING` attempt 改为 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）、批次改为 `UNCERTAIN` 并清租约。显式重发由 `DeliveryBatchSendService` 先确认计划存在，再调用 `createManual` 写入新 `MANUAL`/`PLANNED` 批次（新 `trigger_request_id`、`resent_from_batch_id` 指向原批次）并克隆原不可变快照；原批次保持原状态。所有查询带 `user_id` 或已确认归属的批次 ID；没有数据库级联删除。`DatabaseMigrationIntegrationTest` 断言 `V5` 三列类型/可空/中文注释与 `ck_delivery_batch_epub_size` CHECK。
 
 ### delivery_batch_item
 
@@ -62,7 +62,7 @@ batch_id FK；feed_entry_id FK；ordinal INT；title_snapshot TEXT；author_snap
 
 ### delivery_attempt
 
-id UUID PK；batch_id FK；attempt_no INT；status CREATED/SENDING/ACCEPTED/REJECTED/UNKNOWN；started_at；finished_at；smtp_message_id TEXT；recipient_hash BYTEA；error_code TEXT；sanitized_detail TEXT；UNIQUE(batch_id, attempt_no)。绝不存 SMTP 密码或完整敏感对话。
+id UUID PK；batch_id FK；attempt_no INT；status CREATED/SENDING/ACCEPTED/REJECTED/UNKNOWN；started_at；finished_at；smtp_message_id TEXT；recipient_hash BYTEA；error_code TEXT；sanitized_detail TEXT；UNIQUE(batch_id, attempt_no)。绝不存 SMTP 密码或完整敏感对话。阶段 6 通过 `JdbcDeliveryBatchStore` 使用该表：发送领取在同一事务内写入 `CREATED` 后置为 `SENDING`，`attempt_no` 按批次当前最大值递增；`recipient_hash` 为完整规范化 Kindle 邮箱 UTF-8 字节的 SHA-256（32 字节），不保存或通过 API/日志返回完整邮箱；SMTP 成功写入 `ACCEPTED` 及可选服务器 `smtp_message_id`，明确失败写入 `REJECTED` 与稳定 `error_code`，无法判定写入 `UNKNOWN` 与稳定 `error_code`；`sanitized_detail` 仅为固定脱敏说明，终态回写带 `batch_id` 与 `status='SENDING'` 条件并记录 `finished_at`；过期/缺失发送租约核对时将遗留 `SENDING` 尝试置为 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）。
 
 ### poll_run（阶段 3 已写入）
 
@@ -82,7 +82,7 @@ id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_M
 
 ## 4. 并发与数据增长
 
-使用 `FOR UPDATE SKIP LOCKED` 或带租约的条件更新领取待处理项；短事务内更新状态。feed_entries/article_content 按保留策略清理，先做备份和 dry-run 统计。是否按月份分区等性能方案需要真实规模证据后 ADR，首版不预建复杂分区。
+使用 `FOR UPDATE SKIP LOCKED` 或带租约的条件更新领取待处理项；短事务内更新状态。阶段 6 发送在短事务内登记 attempt 与批次发送租约，SMTP 调用在事务外执行，结果再以持有者与状态条件回写。feed_entries/article_content 按保留策略清理，先做备份和 dry-run 统计。是否按月份分区等性能方案需要真实规模证据后 ADR，首版不预建复杂分区。
 
 ## 5. 迁移和恢复
 
@@ -90,7 +90,7 @@ id UUID PK；feed_source_id FK；started_at；finished_at；status SUCCESS/NOT_M
 
 ## 6. 隐私删除
 
-删除用户时按确认策略清理 login_token、session、subscription、favorite、filter_rule、plan、batch/attempt；如果批次含用户专属内容，先按保留决策销毁快照/附件。共享 FeedSource/FeedEntry 不因某一用户删除而级联删除。所有删除操作记录不含敏感值的审计事件。
+删除用户时按确认策略清理 login_token、session、subscription、favorite、filter_rule、plan、batch/attempt；如果批次含用户专属内容，先按保留决策销毁快照/附件。当前 `delivery_batch.resent_from_batch_id` 为默认 NO ACTION 外键，删除含重发审计关联的批次前需由 Java 业务层在同一事务内先解除/清理关联并记录无敏感值的审计，不使用数据库级联删除。共享 FeedSource/FeedEntry 不因某一用户删除而级联删除。所有删除操作记录不含敏感值的审计事件。
 
 ## 7. 待决项
 

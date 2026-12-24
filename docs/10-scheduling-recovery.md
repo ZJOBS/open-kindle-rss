@@ -25,7 +25,7 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 
 - 窗口策略集中于 `delivery.domain.DeliveryWindowPolicy`（版本化枚举，当前仅 `DAILY_V1`，`rule_version=1`），不散落在控制器或未来 Job 中。`DAILY_V1` 以计划时区本地 `local_time` 为日界，窗口为相邻本地日边界的半开区间 `[start, end)`；DST 重叠取较早偏移，跳空按缺口顺延；`nextWindowAt(at, localTime, zone)` 在 `at` 早于当天边界时窗口结束于当天，否则次日，恰在边界时取下一日。单元测试覆盖普通日、跨午夜、夏令时跳时/重叠与边界时刻。
 - 候选归属时间当前候选取 `COALESCE(published_at, first_seen_at)`；只扫描当前用户启用订阅关系覆盖的来源条目。只读预览复用 `FilterRuleService.evaluate`（内部共用 `FilterRuleEvaluator`）与 `EntryWindowQueryStore`（library 适配器），不写入计划/批次/规则/正文，不发送邮件。
-- 尚未实现 `DeliveryPlanJob`、自动调度、misfire 补救或实际投递；`DAILY_V1`/归属时间/迟到内容/空窗口是否发送与 V-06 原版语义仍为 TBD，后续阶段不得改变已保存计划版本语义。
+- 尚未实现 `DeliveryPlanJob`、自动调度、misfire 补救或自动投递（阶段 6 已提供手动 SMTP 发送）；`DAILY_V1`/归属时间/迟到内容/空窗口是否发送与 V-06 原版语义仍为 TBD，后续阶段不得改变已保存计划版本语义。
 
 ### 阶段 5.2 已实现范围（批次登记、不可变快照与构建租约）
 
@@ -34,13 +34,13 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 - 快照候选复用 `DeliveryCandidateSelector`/`DeliverySelectedContent`（与只读预览同一套启用订阅、窗口、规则评估、排序和截断语义），内容来源写入 `delivery_batch_item.content_source`（`FULL_TEXT` 仅当 `article_content.status=READY` 且净化 HTML 非空白，否则 `SUMMARY` 安全摘要回退）。
 - 构建租约原语 `DeliveryBatchBuildService`/`JdbcDeliveryBatchStore`：`claimNextBuildable(owner, now, leaseDuration)` 以 `FOR UPDATE SKIP LOCKED` 原子领取最早的 `PLANNED` 或 `lease_until <= now` 的 `BUILDING`，写入 `status=BUILDING`、`lease_owner`、`lease_until` 并保留首个 `build_started_at`；`renewLease`、`markReady`、`markFailed` 均要求 `status='BUILDING'` 且 `lease_owner` 匹配当前持有者，完成/失败清除租约；过期持有者不能续租或回写。阶段 5.2 仅提供状态转换原语与租约恢复查询，生产路径不生成 EPUB、不写 `READY`。租约时长由 `delivery.build-lease-duration`（`DELIVERY_BUILD_LEASE_DURATION`，默认 `2m`，范围 `10s`–`1h`）配置。
 - 取消命令以当前用户 `user_id` 为边界并锁行后按状态条件更新：`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` → `CANCELLED` 并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 不可取消；已取消幂等。`FOR UPDATE SKIP LOCKED` 领取与取消行锁互斥，已取消批次不会被后续构建任务领取。
-- 本阶段仍未实现独立 `RecoveryJob`、Quartz 自动投递、实际 EPUB 生成与 `READY` 产物校验；租约恢复由领取查询直接回收过期 `BUILDING`。
+- 本阶段仍未实现独立 `RecoveryJob`、Quartz 自动投递；阶段 5.3 已补实际 EPUB 生成与 `READY` 产物校验，阶段 6 已补手动 SMTP 发送与发送租约核对（见 docs/09、docs/06）。租约恢复由领取查询直接回收过期 `BUILDING`。
 
 ### 阶段 5.3 已实现范围（构建编排与受控 artifact）
 
 - `DeliveryBatchBuildService.buildNext(owner, now)` 在领取租约后读取不可变快照、调用 `EpubGenerator` 生成确定性 EPUB 3（含内存结构校验），成功后先 `renewLease`，再以受控目录存储 artifact（`<batchId>/<随机尝试>.epub`，同目录临时文件原子移动），最后条件 `markReady` 写入文件名/SHA-256/大小/生成器版本/模板版本/相对位置并转 `READY`。生成/校验/存储失败仅在仍持有有效租约时条件 `markFailed` 记录稳定错误码（`EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`/`EPUB_GENERATION_FAILED`/`EPUB_STORAGE_FAILED`）；完成前失去租约或批次被取消时不覆盖既有状态并清理本次写入的 artifact，避免误删新持有者产物。续租在生成后、存储前执行，长耗时生成期间租约过期后旧持有者不能写 `READY`。
 - 受保护下载 `GET /api/v1/delivery/batches/{id}/download` 只读取已登记元数据且状态不属于 `PLANNED`/`BUILDING` 的批次 artifact，并重新校验大小与 SHA-256；缺失、不可读、大小或哈希不符返回 410 `DELIVERY_EPUB_UNAVAILABLE`，未就绪返回 409 `DELIVERY_EPUB_NOT_READY`。下载不改变批次状态、不触发构建或发送邮件。
-- artifact 目录由 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并位于 `app_data` 卷）配置；读取/删除拒绝绝对路径、反斜杠、空字符、越界路径与符号链接。当前尚无 Quartz `DeliveryPlanJob` 自动触发 `buildNext`，也无 artifact 清理保留策略；阶段 6/7 接入时须沿用租约、条件状态转换与错误码约束。
+- artifact 目录由 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并位于 `app_data` 卷）配置；读取/删除拒绝绝对路径、反斜杠、空字符、越界路径与符号链接。当前尚无 Quartz `DeliveryPlanJob` 自动触发 `buildNext`，也无 artifact 清理保留策略。阶段 6 手动发送已在事务内登记 `delivery_attempt` 与批次发送租约（复用 `lease_owner`/`lease_until`，`delivery.send-lease-duration` 默认 2m、10s–1h），租约过期/缺失的 `SENDING` 在下次 `/send` 核对时转为 `UNCERTAIN`（attempt `UNKNOWN`）且不自动重发；阶段 7 自动调度须继续沿用租约、条件状态转换与错误码约束，不自动盲目重发。
 
 ## 3. Misfire 与时钟
 

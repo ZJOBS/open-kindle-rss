@@ -88,6 +88,24 @@ class DeliveryPropertiesTest {
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("build-lease-duration");
 
+        DeliveryProperties tooShortSendLease = new DeliveryProperties();
+        tooShortSendLease.setSendLeaseDuration(Duration.ofSeconds(9));
+        assertThatThrownBy(tooShortSendLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("send-lease-duration");
+
+        DeliveryProperties tooLongSendLease = new DeliveryProperties();
+        tooLongSendLease.setSendLeaseDuration(Duration.ofHours(2));
+        assertThatThrownBy(tooLongSendLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("send-lease-duration");
+
+        DeliveryProperties nullSendLease = new DeliveryProperties();
+        nullSendLease.setSendLeaseDuration(null);
+        assertThatThrownBy(nullSendLease::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("send-lease-duration");
+
         DeliveryProperties blankArtifactDirectory = new DeliveryProperties();
         blankArtifactDirectory.setArtifactDirectory(" ");
         assertThatThrownBy(blankArtifactDirectory::validate)

@@ -23,6 +23,8 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 
 阶段 5.3 已实现语义（本项目后端候选）：`DeliveryBatchBuildService.buildNext(owner, now)` 在构建租约内读取不可变 `delivery_batch_item` 快照，转换为 `EpubBook` 后调用 `EpubGenerator` 生成确定性 EPUB 3（ZIP `mimetype` 首项 STORED、`META-INF/container.xml`、EPUB 3.0 OPF、nav、CSS、纯净 SVG 封面、封面与按 `ordinal` 排序的章节，ZIP 时间与 `dcterms:modified` 稳定），生成后执行内存结构校验。续租成功后写入受控 artifact 目录，再以条件 `markReady` 记录 `epub_filename`/`epub_sha256`/`epub_size_bytes`/`epub_generator_version`/`epub_template_version`/`artifact_location` 并转为 `READY`；生成或存储失败仅由当前租约持有者记录稳定 `last_error_code`（`EPUB_EMPTY_BATCH`/`EPUB_LIMIT_EXCEEDED`/`EPUB_TOO_LARGE`/`EPUB_GENERATION_FAILED`/`EPUB_STORAGE_FAILED`）并转 `FAILED`；租约丢失或批次被取消时不覆盖状态并清理本次写入的 artifact。`READY` 批次可被当前用户通过受保护下载端点读取，读取时重新校验大小与 SHA-256；下载不代表发送，阶段 5.3 不进入 `SENDING` 且不调用邮件发送。尚无 Quartz 自动构建任务；无数据库级联删除。
 
+阶段 6 已实现语义（本项目后端候选）：仅 `READY` 批次可在原批次上直接发送。`DeliveryBatchSendService.send` 按当前用户读取批次；`READY` 时事务内行锁批次，登记新的 `delivery_attempt`（`CREATED→SENDING`、自增 `attempt_no`、写入计划规范化 Kindle 邮箱 UTF-8 的 SHA-256 `recipient_hash`），批次条件转 `SENDING` 并写入 `lease_owner`/`lease_until`（复用批次既有租约列，时长取 `delivery.send-lease-duration`，默认 2m、10s–1h），事务提交后再校验 artifact 元数据与文件大小/SHA-256、构造邮件并调用 `MailSender`。发送成功仅当 SMTP 适配器返回成功（可同时记录 Message-ID）才将尝试写 `ACCEPTED`、批次写 `SENT` 并写 `sent_at`；明确拒绝/认证失败/未配置/邮件准备失败写尝试 `REJECTED`、批次 `FAILED` 与稳定错误码（`MAIL_SEND_REJECTED`/`MAIL_NOT_CONFIGURED`/`MAIL_SEND_FAILED`）；超时、断连、未知运行时异常或未归类 `MailDeliveryException` 写尝试 `UNKNOWN`、批次 `UNCERTAIN` 与稳定错误码（`MAIL_SEND_UNCERTAIN`/`SMTP_RESULT_UNKNOWN`），不自动重发。artifact 缺失、元数据非法、大小不符或 SHA-256 不符时写尝试 `REJECTED`、批次 `FAILED`（`DELIVERY_EPUB_UNAVAILABLE`）且不调用 `MailSender`。所有结果以持有者 + `SENDING` 条件回写并清租约；租约过期或缺失的遗留 `SENDING` 批次在下次发送/核对时保守将当前 `SENDING` 尝试转 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）、批次转 `UNCERTAIN` 并清租约，不自动重发。`SENT`/`FAILED`/`UNCERTAIN` 批次不允许隐式重发，必须显式 `confirmResend=true`：先确认计划仍存在，再克隆原不可变条目快照创建新的 `MANUAL`/`PLANNED` 批次（新 `trigger_request_id`、`resent_from_batch_id` 指向原批次，保留原窗口/时区/计划版本），同步构建后尝试发送，成功时返回 201 新批次详情，构建失败时返回 201 且新批次 `FAILED`（无 attempt），原批次状态不变。尚无自动重试、Quartz 自动发送或阶段 7 自动调度；SMTP `ACCEPTED` 不等同于 Kindle 设备端成功。
+
 ## 2. 核心实体
 
 | 实体 | 标识及关键字段 | 说明 |
@@ -37,9 +39,9 @@ FeedSource 是目录实体；Subscription 承载用户级设置。FeedEntry 可�
 | FilterRule | UUID、user_id、subscription_id nullable、name、field、operator、value、enabled、position | 用户的规则；字段/操作符经 API 验证，REGEX 明确拒绝 |
 | Favorite | user_id、feed_entry_id、created_at | 用户收藏关系，复合唯一键 |
 | DeliveryPlan | UUID、user_id、enabled、kindle_email、timezone、local_time、schedule_config、rule_version、plan_version、updated_at | 用户投递设置；当前窗口策略 `DAILY_V1`，每次保存递增 plan_version |
-| DeliveryBatch | UUID、user_id、trigger_type/request_id、window_start/end、timezone、plan_version、status、epub_filename/sha256/size/vendor version、artifact_location、lease_owner/until、created_at | 固定窗口与条目快照的投递批次；状态机、租约与 EPUB 产物元数据 |
-| BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、author_snapshot、source_title_snapshot、url_snapshot、published_at_snapshot、sanitized_content_snapshot、content_source | 批次中不可变的文章快照序列；`content_source` 为 `FULL_TEXT` 或 `SUMMARY` |
-| DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、error_code | 每次发送结果；保留不确定状态 |
+| DeliveryBatch | UUID、user_id、trigger_type/request_id、window_start/end、timezone、plan_version、status、epub_filename/sha256/size/vendor version、artifact_location、lease_owner/until、resent_from_batch_id、created_at | 固定窗口与条目快照的投递批次；状态机、构建/发送租约（共用 `lease_owner`/`lease_until`）、EPUB 产物元数据与显式重发审计关联 |
+| BatchItem | batch_id、feed_entry_id、ordinal、title_snapshot、author_snapshot、source_title_snapshot、url_snapshot、published_at_snapshot、sanitized_content_snapshot、content_source | 批次中不可变的文章快照序列；`content_source` 为 `FULL_TEXT` 或 `SUMMARY`，显式重发克隆原快照而非重算 |
+| DeliveryAttempt | batch_id、attempt_no、status、started_at、finished_at、smtp_message_id、recipient_hash、error_code、sanitized_detail | 每次发送结果与脱敏诊断；`recipient_hash` 为完整规范化 Kindle 邮箱的 SHA-256，保留不确定状态且不存 SMTP secret/完整邮箱 |
 | PollRun | feed_source_id、started_at、finished_at、status、http_status、error_code | 每次轮询的诊断记录 |
 
 ## 3. 状态机
@@ -90,7 +92,7 @@ CANCELLED → CANCELLED（取消命令幂等）
 - PLANNED：窗口、计划版本与不可变条目快照已登记（含 `content_source`），尚未开始 EPUB 构建。
 - BUILDING：已领取构建租约并正在生成 EPUB；租约过期后可由新持有者回收并保持 `BUILDING`，`build_started_at` 保留首次开始时间。
 - READY：EPUB 与条目快照已持久记录/可重新生成，尚未投递；未持有构建租约。
-- SENDING：邮件调用进行中，不允许取消。
+- SENDING：已领取发送租约、`delivery_attempt` 处于 `SENDING`，邮件调用进行中，不允许取消；租约过期/缺失后核对为 `UNCERTAIN` 而非自动失败或重发。
 - SENT：SMTP 接受了邮件；不表示 Kindle 已实际送达或下载，不允许取消。
 - PARTIAL：多封/多收件项场景下仅部分成功；首版单收件时通常不使用。
 - FAILED：明确失败且可判定没有被 SMTP 接受或 EPUB 构建明确失败，保留稳定 `last_error_code`。
@@ -101,9 +103,15 @@ CANCELLED → CANCELLED（取消命令幂等）
 
 阶段 5.3 扩展状态转换（本项目后端候选）：上述 `markReady` 同时记录迁移 `V5` 新增的 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`；`buildNext` 在生成成功后先 `renewLease`，再存储 artifact 并条件 `markReady`，任一步失去租约或批次被取消时返回空且不覆盖状态、清理本次 artifact。下载端点不改变批次状态；实时构建仍仅由内部/测试调用的 `buildNext` 触发，Quartz 自动构建和 `SENDING` 及后续状态留待阶段 6/7。
 
+阶段 6 扩展状态转换（本项目后端候选）：`READY → SENDING` 由 `claimReadyForSend` 在行锁下同时插入 `delivery_attempt` `CREATED→SENDING`、写入发送租约（`lease_owner` 为 `send-` 前缀随机持有者、`lease_until = now + delivery.send-lease-duration`）与 `SENDING` 状态；`SENDING` 不可取消，活跃租约期间重复 `/send` 返回 409 `DELIVERY_BATCH_SEND_IN_PROGRESS`。`SENDING` 的终态回写必须匹配当前 `lease_owner` 且 attempt 仍为 `SENDING`：SMTP 接受写 attempt `ACCEPTED`、批次 `SENT`、`sent_at` 并清 `last_error_code`/租约；明确拒绝/未配置/准备失败/artifact 校验失败写 attempt `REJECTED`、批次 `FAILED` 与稳定 `last_error_code`；结果不确定写 attempt `UNKNOWN`、批次 `UNCERTAIN` 与稳定 `last_error_code`。租约已过期或缺失的 `SENDING` 通过 `reconcileStaleSending` 行锁核对：当前 `SENDING` attempt 转 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）、批次转 `UNCERTAIN` 并清租约，不自动重发。`SENT`/`FAILED`/`UNCERTAIN` 批次只能通过显式 `confirmResend=true` 创建新 `MANUAL`/`PLANNED` 批次（`resent_from_batch_id` 指向原批次）并同步构建/发送；原批次保持原状态，`FAILED` 新批次的构建失败不生成 attempt。
+
 ### DeliveryAttempt.status
 
-CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN。仅 ACCEPTED 对应批次 SENT；连接超时等不确定错误为 UNKNOWN，升级批次 UNCERTAIN。SMTP 的 ACCEPTED 不等同于 Kindle 设备端成功。
+~~~text
+CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN
+~~~
+
+仅 `ACCEPTED` 对应批次 `SENT`；SMTP 明确拒绝、未配置、准备失败或发送前 artifact 校验失败为 `REJECTED`，连接超时、断连、未知运行时异常或无法归类结果为 `UNKNOWN`。`UNKNOWN` 升级批次 `UNCERTAIN`，不自动重发。SMTP 的 `ACCEPTED` 不等同于 Kindle 设备端成功。阶段 6 还记录 `recipient_hash`（完整规范化 Kindle 邮箱 UTF-8 的 32 字节 SHA-256）、可选 `smtp_message_id`、稳定 `error_code` 与固定脱敏 `sanitized_detail`，不写完整收件邮箱、SMTP secret、邮件正文或附件字节。
 
 ## 4. 状态转换要求
 
@@ -113,6 +121,7 @@ CREATED → SENDING → ACCEPTED / REJECTED / UNKNOWN。仅 ACCEPTED 对应批�
 - 状态变化附带 changed_at 和 request/job correlation id。旧错误正文应脱敏。
 - API 不接受任意状态字段写入，只暴露“启用订阅”“重试抓取”“取消批次”等命令。
 - 阶段 5.2 批次的 `status` 由应用服务与条件 SQL 控制：手动/自动创建固定写 `PLANNED`；取消端点只能触发 `CANCELLED`；构建租约原语按持有者条件写 `BUILDING`/`READY`/`FAILED`，请求不能直接指定任意状态或租约字段。
+- 阶段 6 发送由显式命令触发：`READY → SENDING` 经行锁与条件更新领取并写发送租约，只有持有者且 `SENDING` 时才能回写 `SENT`/`FAILED`/`UNCERTAIN`；过期租约核对只能转为 `UNCERTAIN`，不得自动改为 `FAILED` 或重发；显式重发通过创建新批次（`resent_from_batch_id`）保留原批次与审计链，请求不能直接写批次状态或 `trigger_request_id`。
 
 ## 5. 时间语义
 

@@ -42,6 +42,7 @@
 | CONTENT_FETCH_MIN_TEXT_LENGTH / MAX_DOM_NODES / MAX_SANITIZED_CHARS / MAX_PLAIN_TEXT_CHARS | 最短正文默认 200 字符（1–100000）；DOM 节点上限默认 50000（100–1000000）；净化 HTML 上限默认 500000 字符（1000–5000000）；纯文本上限默认 500000 字符（1000–5000000） | 否 |
 | DELIVERY_BATCH_PAGE_SIZE_DEFAULT / MAX | 批次列表默认分页 20、最大 100（均 1–100 且默认不大于最大）；启动时校验 | 否 |
 | DELIVERY_BUILD_LEASE_DURATION | 批次 EPUB 构建租约有效期，默认 `2m`，范围 `10s`–`1h`；启动时校验 | 否 |
+| DELIVERY_SEND_LEASE_DURATION | 批次 SMTP 发送租约有效期，默认 `2m`，范围 `10s`–`1h`；租约过期的 `SENDING` 核对为 `UNCERTAIN`，不自动重发；启动时校验 | 否 |
 | DELIVERY_MAX_ITEMS / MAX_CANDIDATES / MAX_EPUB_BYTES | 单批最多条目数默认 20（1–100）；单次预览/批次扫描最多候选数默认 500（1–5000 且 ≥ `DELIVERY_MAX_ITEMS`）；单个 EPUB 最大字节估算/校验上限默认 26214400（25 MiB，范围 1024–104857600）；启动时校验 | 否 |
 | DELIVERY_ARTIFACT_DIR | 生成 EPUB 的持久化根目录，默认 `data/epubs`（非空）；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并挂载 `app_data` 卷；API 不返回内部路径 | 否 |
 | EPUB_MAX_CHAPTER_CHARS / EPUB_MAX_ZIP_ENTRIES | 单个章节 XHTML 最大字符数默认 200000（4096–1000000）；EPUB ZIP 条目数上限默认 500（20–10000）；启动时校验 | 否 |
@@ -82,6 +83,7 @@
 - 当前实现（阶段 5.1）：`GET/PUT /api/v1/delivery-plan` 与 `POST /api/v1/delivery/preview` 均由全局认证拦截器保护，写端点校验 `X-CSRF-Token`；计划读写始终按会话 `user_id`，用户只能读写自己的唯一计划；`kindleEmail` 在服务端规范化后保存，API 仅返回脱敏值（`X***@domain`），错误消息不包含原值，`DeliveryPlan.toString()` 输出 `<redacted>`；`schedule_config` 仅接受白名单 `windowPolicy`（`DAILY_V1`），不接受 cron 或任意表达式；SMTP secret 不进入用户 API 或计划表；`delivery.max-items/max-candidates/max-epub-bytes` 启动时校验范围；预览只读当前用户启用订阅与启用规则覆盖的窗口候选，复用参数化 JDBC 查询，不写入计划/批次/规则/正文，不触发任何邮件发送。
 - 当前实现（阶段 5.2）：`POST/GET /api/v1/delivery/batches`、`GET /api/v1/delivery/batches/{id}` 与 `POST /api/v1/delivery/batches/{id}/cancel` 均要求有效会话，写端点校验 `X-CSRF-Token`；所有批次查询、取消与列表 SQL 均带当前会话 `user_id`，不存在或他人批次统一 404 `DELIVERY_BATCH_NOT_FOUND`；手动创建 `Idempotency-Key` 必须为 UUID 并映射 `trigger_request_id`，同用户幂等重放返回既有批次，跨用户唯一键不共享；`delivery.batch-page-size-default/max`（1–100 且默认不大于最大）与 `delivery.build-lease-duration`（10s–1h）启动时校验；批次详情只返回快照元数据、`content_source` 与字符数，不回显完整正文、`artifact_location`、租约持有者、完整 Kindle 邮箱或 `recipient_hash`；列表游标仅编码 `(created_at, id)` 且畸形返回 400；取消仅允许 `PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED`，对 `SENDING`/`SENT`/`UNCERTAIN` 返回 409；批次/快照/租约写入使用参数化 SQL、部分唯一索引条件插入与状态/持有者条件更新，不使用数据库级联删除；本阶段不调用 `MailSender`、不生成或发送 EPUB。
 - 当前实现（阶段 5.3）：`GET /api/v1/delivery/batches/{id}/download` 通过全局认证拦截器按会话用户隔离，未知或他人批次统一 404 `DELIVERY_BATCH_NOT_FOUND`；响应不缓存（`SecurityHeadersFilter` 对下载路径统一设置 `Cache-Control: private, no-store`，其余 `/api/**` 为 `no-store`），`Content-Disposition` 使用 ASCII 安全文件名与 UTF-8 `filename*`，不暴露内部 `artifact_location` 或目录路径。artifact 存储拒绝绝对路径、反斜杠、空字符、`..` 越界与符号链接，写入使用同目录临时文件 + 原子移动，读取前限制大小并重新校验 SHA-256，数据库大小/哈希不符、缺失或不可读返回 410 `DELIVERY_EPUB_UNAVAILABLE`。EPUB 生成不访问网络、不调用 `MailSender`：`FULL_TEXT` 快照 HTML 重新按 allowlist 净化并仅允许安全 http/https 链接（带 `rel="nofollow noopener noreferrer"`），移除脚本/事件属性/内联样式/表单/嵌入元素与远程资源，`<img>` 替换为占位文本，封面为内置纯净 SVG；`SUMMARY` 输出纯文本并标注“摘要（正文未取得）”。`epub.max-chapter-chars`/`epub.max-zip-entries` 与 `delivery.artifact-directory` 启动时校验；下载与构建均不发送邮件，真实 SMTP/设备验证未执行。
+- 当前实现（阶段 6）：`POST /api/v1/delivery/batches/{id}/send` 受全局认证拦截器保护，要求当前会话与 `X-CSRF-Token`；批次与计划按当前用户隔离，未知/他人批次 404，未配置计划 404；仅 `READY` 批次可领取发送租约并调用 `MailSender`，活跃 `SENDING` 租约 409，过期/缺失租约核对为 `UNCERTAIN` 并返回 409，不自动重发；`SENT`/`FAILED`/`UNCERTAIN` 必须 `confirmResend=true` 克隆不可变快照创建带 `resent_from_batch_id` 的新审计批次。发送前重新校验 EPUB 文件名/大小/SHA-256 与受控 artifact，失败记 `DELIVERY_EPUB_UNAVAILABLE` 且不调用 SMTP；`delivery.send-lease-duration` 默认 2m、10s–1h 启动校验，复用批次租约列不新增迁移。`SmtpMailSender` 使用 `MimeMessageHelper` UTF-8 正文与 MIME 附件、拒绝发件/收件/主题中的 CR/LF/控制字符和超长头字段，附件对象校验安全文件名/MIME/非空字节并防御性拷贝；异常仅保留稳定错误码（明确拒绝/认证/未配置/准备失败→`REJECTED`/`FAILED`，超时/断连/未知运行时→`UNKNOWN`/`UNCERTAIN`），异常消息、`toString()`、API 响应与日志不包含完整收件邮箱、`recipient_hash`、正文、附件字节、artifact 路径或 SMTP secret。`delivery_attempt` 仅保存 `recipient_hash`（完整规范化 Kindle 邮箱 UTF-8 的 SHA-256）和可选 `smtp_message_id`，不保存完整邮箱或 SMTP 会话；测试仅使用本地 GreenMail sink 与 mock `MailSender`，真实 SMTP/Kindle 验证未执行。
 - 当前实现（阶段 4.3）：`GET/POST/PATCH/DELETE /api/v1/filter-rules` 与 `POST /api/v1/filter-rules/preview` 全部要求有效会话，写端点校验 `X-CSRF-Token`；规则读写 SQL 始终带当前会话 `user_id`，未知或他人规则统一 404，作用域订阅也校验当前用户归属；`REGEX` 在创建/更新/预览阶段明确拒绝（400 `UNSUPPORTED_FILTER_OPERATOR`），不执行用户提供的正则；规则名称与匹配值去首尾空白后限制长度，`library.filter-value-max` 默认 500；预览使用参数化 JDBC 与 `LIMIT` 读取当前用户订阅可见条目，不读取原始 HTML 或跨用户条目，不持久化任何变更。
 - 当前实现（阶段 4.2）：`GET /api/v1/entries` 的来源/收藏/时间/关键词过滤与 `GET /api/v1/favorites` 分页均为参数化 JDBC SQL，游标由服务端编码并校验格式；关键词使用 `ILIKE` 时转义 `%`/`_`/`\`，不拼接用户输入；条目可见性与收藏状态始终限定当前会话 `user_id`，不存在或不可见条目统一 404 避免枚举。
 - 文件名清理路径遍历；ZIP 解压功能（如导入时实现）限制路径、文件数和展开大小。
@@ -91,7 +93,7 @@
 
 ## 5. 邮件安全
 
-SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证；禁用开放 relay；校验 Header CR/LF。邮件只发送用户明确配置的 Kindle 目标，避免滥发，并限制每日批次数/尝试数。
+SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证；禁用开放 relay；校验 Header CR/LF。邮件只发送用户明确配置的 Kindle 目标，避免滥发，并限制每日批次数/尝试数。阶段 6 后端实现了显式单批次发送/确认重发、头字段 CR/LF/控制字符拒绝、附件安全文件名与 MIME 校验、稳定错误码分类和不泄露敏感值的日志/异常；每日批次数/尝试数限流与真实 SMTP 服务商验证仍未实现/未执行。
 
 ## 6. 网络和部署安全
 

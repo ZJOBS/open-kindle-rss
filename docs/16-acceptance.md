@@ -113,6 +113,16 @@
 | SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面 SVG 无脚本；真实 Kindle 阅读器行为未验证 |
 | SEC-04 | 下载不暴露存储路径、构建/下载不发送邮件自动化通过；独立日志审查未执行 | `DeliveryEpubIntegrationTest` 断言详情/下载/错误响应不含 `artifact_location`/目录/完整正文，mock `MailSender` 无交互；`DeliveryPropertiesTest`/`EpubPropertiesTest` 覆盖配置范围；`DeliveryBatchBuildService` 失败日志仅记录批次 ID/错误码/异常类型；独立日志审计与真实 SMTP 未执行 |
 
+## 10.4 阶段 6 当前覆盖（截至 2026-12-24，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-10 | 手动 SMTP 发送成功/明确失败/未配置/不确定状态区分自动化通过；真实 SMTP 服务商与独立日志审查未验证 | `SmtpMailSenderTest`（6 项）覆盖 UTF-8 EPUB 附件、Message-ID、未配置、头注入拒绝、附件校验、认证/拒绝/准备失败与超时/断连/未知异常分类且异常不泄露 secret；`DeliverySendIntegrationTest`（5 项）验证 `READY`→`SENDING`→`SENT`/`FAILED`/`UNCERTAIN` 与 attempt `ACCEPTED`/`REJECTED`/`UNKNOWN`、错误码映射、租约过期核对不自动重发、显式确认重发审计、活跃租约/不可发送/跨用户/CSRF 保护及响应脱敏；`DeliverySmtpDeliveryIntegrationTest`（1 项）通过本地 GreenMail 动态端口真实 SMTP sink 接收 EPUB 附件并核对 MIME/文件名/字节/Message-ID/状态；真实外部 SMTP/Kindle 设备与独立日志审查未执行（docs/17） |
+| AC-07 | 预览/快照/EPUB/显式发送与重发后端自动化通过；Quartz 自动发送、前端与实机未验证 | `DeliverySendIntegrationTest` 验证 `READY` 批次发送前复核 artifact 大小/SHA-256、篡改时 `DELIVERY_EPUB_UNAVAILABLE` 且不调用发送器、发送成功/失败/不确定回写显式状态、显式重发克隆不可变快照；`DeliverySmtpDeliveryIntegrationTest` 验证实际投递的附件内容与受控 artifact 一致；自动调度/真实 Kindle 与 UI 未验证；V-06/V-08/V-10 仍 TBD |
+| SEC-01 | 发送/重发授权与用户隔离自动化通过；真实反向代理/容器未验证 | `DeliverySendIntegrationTest` 验证 `/send` 未认证 401、缺失 CSRF 403、两用户批次隔离（他人批次 404 `DELIVERY_BATCH_NOT_FOUND`）、响应不含完整 Kindle 邮箱/`recipient_hash`/正文/artifact 路径/异常内部细节；`DeliverySmtpDeliveryIntegrationTest` 响应不泄露收件邮箱与 artifact 路径 |
+| SEC-04 | 发送日志/错误/响应脱敏与 SQL/租约保护自动化通过；独立日志审查未执行 | `SmtpMailSenderTest` 断言异常仅含稳定错误码且不泄露测试 secret/收件地址/正文/附件；`DeliverySendIntegrationTest` 与 `DeliverySmtpDeliveryIntegrationTest` 断言响应不含完整邮箱/`recipient_hash`/正文/artifact 路径，`delivery_attempt` 仅存 32 字节 `recipient_hash`；`DeliveryPropertiesTest` 覆盖发送租约范围校验；独立日志审计与真实 SMTP 未执行 |
+| OPS-02 | 过期/缺失发送租约核对为 `UNCERTAIN` 且不自动重发自动化通过；重启恢复任务未实现 | `DeliverySendIntegrationTest` 先置 `SENDING`+过期租约，`/send` 返回 409 `DELIVERY_BATCH_SEND_UNCERTAIN`、attempt 转 `UNKNOWN`/`SMTP_RESULT_UNKNOWN`、批次转 `UNCERTAIN` 并清租约，未确认不调用发送器；显式 `confirmResend=true` 创建新审计批次且原批次保持 `UNCERTAIN`；Quartz 计划/恢复任务与真实进程重启故障注入未执行（阶段 7） |
+
 ## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |

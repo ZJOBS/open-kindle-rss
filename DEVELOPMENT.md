@@ -14,9 +14,10 @@
 - 阶段 5.1 后端：`GET/PUT /api/v1/delivery-plan` 保存/读取每用户唯一投递计划（Kindle 邮箱、IANA 时区、本地时间、白名单 `scheduleConfig.windowPolicy=DAILY_V1`、启停），每次保存递增 `plan_version`，API 只返回脱敏邮箱；`POST /api/v1/delivery/preview` 按版本化每日窗口规则 `DAILY_V1` 只读计算窗口候选，只取当前用户启用订阅来源条目，复用过滤规则评估排除并返回 `FULL_TEXT`/`SUMMARY` 内容来源、字符数、UTF-8 字节估算与截断/超限汇总，不写库、不发送邮件。新增 `delivery.*` 配置项与启动范围校验。
 - 阶段 5.2 后端：`POST /api/v1/delivery/batches`（`Idempotency-Key` UUID 手动幂等，201/200）、`GET /api/v1/delivery/batches`（`(created_at DESC, id DESC)` opaque 游标分页）、`GET /api/v1/delivery/batches/{id}`、`POST /api/v1/delivery/batches/{id}/cancel`；批次与不可变 `delivery_batch_item` 快照同事务写入，候选/规则/内容来源复用 5.1 预览语义，迁移 `V4` 增加 `content_source`；自动批次按 `(user_id, window_start, window_end, plan_version)` 唯一；构建租约领取/续租/完成/失败与取消使用条件更新、行锁/`SKIP LOCKED`，无数据库级联删除；新增 `delivery.batch-page-size-default/max` 与 `delivery.build-lease-duration` 配置校验。仍不发送邮件、不生成 EPUB。
 - 阶段 5.3 后端：新增 `epub` 模块以 JDK `java.util.zip` + StAX 自行生成确定性 EPUB 3（`mimetype` 首项 STORED、`META-INF/container.xml`、EPUB 3.0 OPF、nav、CSS、纯净 SVG 封面、封面 XHTML 与按快照 `ordinal` 排版的章节；`FULL_TEXT` 再按 allowlist 净化、`SUMMARY` 安全纯文本回退、空标题回退、分章与 ZIP/大小限制错误码）；`DeliveryBatchBuildService.buildNext` 在租约内生成、续租、原子写入受控 artifact 目录并条件 `markReady` 记录文件名/SHA-256/大小/生成器版本/模板版本/相对存储位置，失败/取消/租约丢失清理本次产物并记录稳定错误码；`GET /api/v1/delivery/batches/{id}/download` 按当前用户授权并校验 artifact 大小与 SHA-256（404/409/410 语义、`application/epub+zip`、`Cache-Control: private, no-store`、安全 `Content-Disposition`）；迁移 `V5` 增加 `epub_size_bytes`/`epub_generator_version`/`epub_template_version`；新增 `delivery.artifact-directory`、`epub.max-chapter-chars`、`epub.max-zip-entries` 配置；EPUBCheck `5.4.0` 仅作为 test/验收依赖。仍不发送邮件，尚无公开构建端点或自动构建任务。
-- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2/3/4/5 按用户要求暂未修改前端，目录/发现/订阅/文章/投递页面仍待后续接入。
+- 阶段 6 后端：`POST /api/v1/delivery/batches/{id}/send`（当前用户有效会话 + CSRF，可选 `{"confirmResend":true}`）仅对 `READY` 批次直接发送：事务内登记 `delivery_attempt`（`CREATED→SENDING`、`attempt_no` 递增、`recipient_hash` 为规范化 Kindle 邮箱 UTF-8 的 SHA-256）并写入发送租约（复用 `delivery_batch.lease_owner`/`lease_until`，`delivery.send-lease-duration` 默认 2m、10s–1h，不新增迁移）；事务外复核 EPUB 元数据/大小/SHA-256，缺失或篡改记 `DELIVERY_EPUB_UNAVAILABLE` 且不调用 `MailSender`；使用 UTF-8 纯文本正文与 `application/epub+zip` MIME 附件调用 `SmtpMailSender`，成功记 `ACCEPTED`/`SENT`/`sent_at` 与可选 Message-ID，明确失败记 `REJECTED`/`FAILED`，超时/断连/未知异常记 `UNKNOWN`/`UNCERTAIN` 并返回 200 批次详情；活跃 `SENDING` 租约 409、过期/缺失租约核对为 `UNCERTAIN`（`SMTP_RESULT_UNKNOWN`）且不自动重发；`SENT`/`FAILED`/`UNCERTAIN` 必须 `confirmResend=true` 克隆原不可变快照创建带 `resent_from_batch_id` 的新 `MANUAL`/`PLANNED` 批次（201）并同步构建/发送，原批次状态不变；`SmtpMailSender` 拒绝头字段 CR/LF/控制字符、附件安全文件名/MIME 校验、异常仅保留稳定错误码且 API/错误/日志不泄露完整邮箱、正文、附件字节、artifact 路径或 SMTP secret。测试使用 mock `MailSender` 与动态端口本地 GreenMail SMTP sink，不访问外部 SMTP/Kindle；Quartz 自动调度/自动发送、自动重试与真实设备验收留待阶段 7/实机。
+- 前端：Vite + React + TypeScript + Ant Design；`/login` 请求 magic link，`/auth/verify` 校验一次性 token 并立即从地址栏清除参数，受保护的 `/` 展示系统状态与当前会话，顶栏显示用户邮箱并提供登出。阶段 2/3/4/5/6 按用户要求暂未修改前端，目录/发现/订阅/文章/投递页面仍待后续接入。
 - Compose 基线：仓库根目录 `compose.yaml`、`open-kindle-rss-backend/Dockerfile`、`open-kindle-rss-frontend/Dockerfile` 与 `nginx.conf` 已提供 `web + app + db` 三容器结构和非 root 运行配置，`app` 注入 `DELIVERY_ARTIFACT_DIR=/var/lib/open-kindle-rss/epubs` 并使用 `app_data` 卷；本机无 Docker，尚未实际构建或启动验证。
-- 尚未实现：Quartz `DeliveryPlanJob` 自动调度与自动构建/misfire 恢复（阶段 7）、阶段 6–8 的显式发送端点/`delivery_attempt`/SMTP Kindle 投递/真实 NAS 部署验证；artifact 清理保留策略；其他领域模块的 JPA 映射；阶段 3 的真实公网条件请求、真实进程重启/Quartz misfire 故障注入尚未执行；本机无 Docker 导致容器/Compose 验证阻塞；目标 Kindle 设备阅读未验证。
+- 尚未实现：Quartz `DeliveryPlanJob` 自动调度/自动构建/自动发送与 misfire/重启恢复（阶段 7）、自动重试策略、artifact 清理保留策略、真实外部 SMTP/Kindle 投递与真实 NAS 部署验证；其他领域模块的 JPA 映射；阶段 3 的真实公网条件请求、真实进程重启/Quartz misfire 故障注入尚未执行；本机无 Docker 导致容器/Compose 验证阻塞；目标 Kindle 设备阅读未验证；原版 V-01 至 V-10 仍 TBD。
 
 ## 环境要求
 
@@ -233,12 +234,13 @@ DELIVERY_MAX_EPUB_BYTES=26214400
 DELIVERY_BATCH_PAGE_SIZE_DEFAULT=20
 DELIVERY_BATCH_PAGE_SIZE_MAX=100
 DELIVERY_BUILD_LEASE_DURATION=2m
+DELIVERY_SEND_LEASE_DURATION=2m
 DELIVERY_ARTIFACT_DIR=data/epubs
 EPUB_MAX_CHAPTER_CHARS=200000
 EPUB_MAX_ZIP_ENTRIES=500
 ```
 
-`DELIVERY_MAX_ITEMS` 1–100，`DELIVERY_MAX_CANDIDATES` 1–5000 且不小于 `DELIVERY_MAX_ITEMS`，`DELIVERY_MAX_EPUB_BYTES` 1024–104857600，`DELIVERY_BATCH_PAGE_SIZE_DEFAULT/MAX` 1–100 且默认不大于最大，`DELIVERY_BUILD_LEASE_DURATION` 10s–1h，`DELIVERY_ARTIFACT_DIR` 非空，`EPUB_MAX_CHAPTER_CHARS` 4096–1000000，`EPUB_MAX_ZIP_ENTRIES` 20–10000。生成的 EPUB 写入 `DELIVERY_ARTIFACT_DIR/<batchId>/<随机>.epub`（本地默认 `open-kindle-rss-backend/data/epubs`，已忽略），内部路径不通过 API 返回；受保护下载端点要求有效会话。阶段 5.3 后端 `verify` 会实际运行 EPUBCheck `5.4.0` 校验生成与下载产物。
+`DELIVERY_MAX_ITEMS` 1–100，`DELIVERY_MAX_CANDIDATES` 1–5000 且不小于 `DELIVERY_MAX_ITEMS`，`DELIVERY_MAX_EPUB_BYTES` 1024–104857600，`DELIVERY_BATCH_PAGE_SIZE_DEFAULT/MAX` 1–100 且默认不大于最大，`DELIVERY_BUILD_LEASE_DURATION`/`DELIVERY_SEND_LEASE_DURATION` 10s–1h，`DELIVERY_ARTIFACT_DIR` 非空，`EPUB_MAX_CHAPTER_CHARS` 4096–1000000，`EPUB_MAX_ZIP_ENTRIES` 20–10000。生成的 EPUB 写入 `DELIVERY_ARTIFACT_DIR/<batchId>/<随机>.epub`（本地默认 `open-kindle-rss-backend/data/epubs`，已忽略），内部路径不通过 API 返回；受保护下载端点要求有效会话。阶段 5.3 后端 `verify` 会实际运行 EPUBCheck `5.4.0` 校验生成与下载产物，阶段 6 `verify` 会运行 mock SMTP 发送状态机测试与本地动态端口 GreenMail SMTP sink 附件投递测试（不连接外部 SMTP 或真实 Kindle 邮箱）。
 
 ## Compose 基线（未在本机验证）
 

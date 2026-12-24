@@ -88,7 +88,7 @@ secrets:
    WHERE email_normalized = '<规范化邮箱>';
    ```
    该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。
-5. 配置 Kindle 收件地址和 SMTP 发件允许列表（Kindle 投递为阶段 6；阶段 1 仅验证登录邮件）；执行小规模手动投递。
+5. 配置 Kindle 收件地址和 SMTP 发件允许列表（阶段 6 已提供手动发送端点与 `DELIVERY_SEND_LEASE_DURATION`；阶段 1 仅验证登录邮件）；执行小规模手动投递并确认收到 EPUB 附件与 `delivery_attempt` 状态（真实 Send-to-Kindle 未验证前仅按测试/自有 SMTP 闭环记录）。
 6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。
 
 初始化令牌或默认密码不得写在日志或永久文档中。若初始化流程失败，提供安全可重复执行的恢复说明。

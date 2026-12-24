@@ -75,10 +75,10 @@ book.epub (ZIP)
 
 验收需在至少一个目标 Kindle 投递端到端：邮件接收、转换、目录、字体缩放、长文、中文标题、图片、链接、缺失正文回退和不同文章数量。设备端结果记录在 docs/17-implementation-status.md；未验证时不能宣称完全兼容 Kindle。
 
-阶段 5.3 实际证据：生成器在返回前执行 `EpubValidator` 内存结构校验（mimetype 第一项且 STORED、ZIP 路径安全、XML 良构、container/OPF manifest/spine 项存在、nav 与章节本地链接可解析）；`EpubCheckValidationTest` 使用固定版本 `org.w3c:epubcheck:5.4.0` API 对生成器产物执行真实校验，断言 fatal/error/warning 均为 0；`DeliveryEpubIntegrationTest` 对经 HTTP 下载的产物再次运行 EPUBCheck 并断言 0 错误/警告。真实 SMTP 发送、Send-to-Kindle 转换与目标 Kindle 设备阅读尚未执行（阻塞见 docs/17）。
+阶段 5.3 实际证据：生成器在返回前执行 `EpubValidator` 内存结构校验（mimetype 第一项且 STORED、ZIP 路径安全、XML 良构、container/OPF manifest/spine 项存在、nav 与章节本地链接可解析）；`EpubCheckValidationTest` 使用固定版本 `org.w3c:epubcheck:5.4.0` API 对生成器产物执行真实校验，断言 fatal/error/warning 均为 0；`DeliveryEpubIntegrationTest` 对经 HTTP 下载的产物再次运行 EPUBCheck 并断言 0 错误/警告。阶段 6 已用 mock `MailSender` 与本地 GreenMail SMTP sink 自动化验证 MIME EPUB 附件投递与 Message-ID 记录；真实外部 SMTP 发送、Send-to-Kindle 转换与目标 Kindle 设备阅读尚未执行（阻塞见 docs/17）。
 
 ## 8. 与邮件投递的关系
 
 邮件附件使用 `application/epub+zip`，文件名为安全化 `.epub`。最终附件大小必须在投递前检查；超过上限时按产品策略拒绝并提示，不静默截断文章。SMTP 和 Kindle 侧限制均待验证，见 docs/09。
 
-阶段 5.3 仅实现受保护下载 `GET /api/v1/delivery/batches/{id}/download`：成功时返回 `application/epub+zip`、`Content-Length`、`Cache-Control: private, no-store` 与 ASCII fallback + UTF-8 `filename*` 的 `Content-Disposition`，不泄露内部存储路径；未就绪返回 409 `DELIVERY_EPUB_NOT_READY`，产物缺失/不可读/大小或哈希不符返回 410 `DELIVERY_EPUB_UNAVAILABLE`。下载与构建均不调用 `MailSender`；阶段 6 的发送端点与 SMTP 投递尚未实现。
+阶段 5.3 实现受保护下载 `GET /api/v1/delivery/batches/{id}/download`：成功时返回 `application/epub+zip`、`Content-Length`、`Cache-Control: private, no-store` 与 ASCII fallback + UTF-8 `filename*` 的 `Content-Disposition`，不泄露内部存储路径；未就绪返回 409 `DELIVERY_EPUB_NOT_READY`，产物缺失/不可读/大小或哈希不符返回 410 `DELIVERY_EPUB_UNAVAILABLE`。下载与构建均不调用 `MailSender`。阶段 6 已实现显式发送 `POST /api/v1/delivery/batches/{id}/send`：发送前复核 EPUB 文件名/大小/SHA-256 并以 `application/epub+zip` MIME 附件经 SMTP 发送，结果映射为 `delivery_attempt` `ACCEPTED`/`REJECTED`/`UNKNOWN` 与批次 `SENT`/`FAILED`/`UNCERTAIN`；真实外部 SMTP 与 Kindle 实机投递/转换/阅读仍未验证（当前仅通过 mock `MailSender` 与本地 GreenMail SMTP sink 自动化测试）。

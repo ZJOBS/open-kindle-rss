@@ -1,5 +1,6 @@
 package com.openkindlerss.delivery.application;
 
+import com.openkindlerss.delivery.domain.DeliveryAttemptStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
 import com.openkindlerss.delivery.domain.DeliveryBatchItem;
 
@@ -73,6 +74,13 @@ public interface DeliveryBatchStore {
     Optional<DeliveryBatch> claimNextBuildable(String owner, Instant now, Duration leaseDuration);
 
     /**
+     * 仅当该批次归属当前用户且处于 {@code PLANNED} 时将批次转为 {@code BUILDING} 并写入构建租约；
+     * 用于显式重发新建批次后的同步构建，不改变既有全局领取逻辑。
+     */
+    Optional<DeliveryBatch> claimOwnedBuildable(
+        UUID batchId, UUID userId, String owner, Instant now, Duration leaseDuration);
+
+    /**
      * 仅当持有有效构建租约时延长租约到期时间。
      */
     boolean renewLease(UUID batchId, String owner, Instant now, Instant leaseUntil);
@@ -95,4 +103,37 @@ public interface DeliveryBatchStore {
      * 仅当持有构建租约时将批次转为 {@code FAILED} 并记录稳定错误码。
      */
     boolean markFailed(UUID batchId, String owner, Instant now, String errorCode);
+
+    /**
+     * 原子领取当前用户的 {@code READY} 批次发送：登记新的 {@code SENDING} 投递尝试并写入发送租约，
+     * 同时记录收件地址哈希；批次不存在、不属于当前用户或状态不是 {@code READY} 时返回空。
+     */
+    Optional<DeliveryBatchSendClaim> claimReadyForSend(
+        UUID batchId,
+        UUID userId,
+        String owner,
+        Instant now,
+        Duration leaseDuration,
+        byte[] recipientHash);
+
+    /**
+     * 核对 {@code SENDING} 批次租约：有效期内返回 {@code STILL_ACTIVE}；已过期或缺失时保守将当前
+     * {@code SENDING} 尝试记为 {@code UNKNOWN}、批次转为 {@code UNCERTAIN} 并清除租约。
+     */
+    DeliveryBatchSendReconcileOutcome reconcileStaleSending(
+        UUID batchId, UUID userId, Instant now);
+
+    /**
+     * 以当前发送租约持有者条件回写投递结果：尝试转为 {@code ACCEPTED}/{@code REJECTED}/{@code UNKNOWN}，
+     * 批次相应转为 {@code SENT}/{@code FAILED}/{@code UNCERTAIN} 并清除租约；状态或持有者不匹配时返回 false。
+     */
+    boolean finishSend(
+        UUID batchId,
+        UUID attemptId,
+        String owner,
+        Instant now,
+        DeliveryAttemptStatus resultStatus,
+        String smtpMessageId,
+        String errorCode,
+        String sanitizedDetail);
 }

@@ -77,10 +77,28 @@ public class DeliveryBatchBuildService {
             throw new IllegalArgumentException("now must not be null");
         }
         Optional<DeliveryBatch> claimed = claimNext(owner, now);
+        return claimed.flatMap(batch -> buildClaimed(batch, owner, now));
+    }
+
+    /**
+     * 领取并同步构建指定归属批次（仅 {@code PLANNED}），供显式重发新建批次使用。
+     * 成功返回最新 {@code READY}/{@code FAILED} 批次；批次不可领取或争用丢失时返回空。
+     */
+    public Optional<DeliveryBatch> buildOwnedNow(
+        UUID batchId, UUID userId, String owner, Instant now) {
+        validateOwner(owner);
+        if (batchId == null || userId == null || now == null) {
+            throw new IllegalArgumentException("batchId, userId and now must not be null");
+        }
+        Optional<DeliveryBatch> claimed = batches.claimOwnedBuildable(
+            batchId, userId, owner, now, properties.getBuildLeaseDuration());
         if (claimed.isEmpty()) {
             return Optional.empty();
         }
-        DeliveryBatch batch = claimed.get();
+        return buildClaimed(claimed.get(), owner, now);
+    }
+
+    private Optional<DeliveryBatch> buildClaimed(DeliveryBatch batch, String owner, Instant now) {
         String storedLocation = null;
         try {
             List<DeliveryBatchItem> items = batches.listItems(batch.id());

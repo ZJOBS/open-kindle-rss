@@ -5,6 +5,8 @@ import com.openkindlerss.delivery.application.DeliveryBatchCreationResult;
 import com.openkindlerss.delivery.application.DeliveryBatchDetailView;
 import com.openkindlerss.delivery.application.DeliveryBatchDownloadService;
 import com.openkindlerss.delivery.application.DeliveryBatchPageView;
+import com.openkindlerss.delivery.application.DeliveryBatchSendResult;
+import com.openkindlerss.delivery.application.DeliveryBatchSendService;
 import com.openkindlerss.delivery.application.DeliveryBatchService;
 import com.openkindlerss.delivery.application.DeliveryEpubDownload;
 import com.openkindlerss.delivery.application.DeliveryPlanService;
@@ -52,16 +54,19 @@ public class DeliveryController {
     private final DeliveryPlanService planService;
     private final DeliveryPreviewService previewService;
     private final DeliveryBatchService batchService;
+    private final DeliveryBatchSendService sendService;
     private final DeliveryBatchDownloadService downloadService;
 
     public DeliveryController(
         DeliveryPlanService planService,
         DeliveryPreviewService previewService,
         DeliveryBatchService batchService,
+        DeliveryBatchSendService sendService,
         DeliveryBatchDownloadService downloadService) {
         this.planService = planService;
         this.previewService = previewService;
         this.batchService = batchService;
+        this.sendService = sendService;
         this.downloadService = downloadService;
     }
 
@@ -121,6 +126,22 @@ public class DeliveryController {
     DeliveryBatchDetailView cancelBatch(
         AuthenticatedSession session, @PathVariable UUID id) {
         return batchService.cancel(session.userId(), id);
+    }
+
+    /**
+     * 显式发送当前用户 READY 批次；对已结束批次需请求体 {@code {"confirmResend":true}}
+     * 才创建带来源审计的新批次重发，绝不自动盲目重发。
+     */
+    @PostMapping("/delivery/batches/{id}/send")
+    ResponseEntity<DeliveryBatchDetailView> sendBatch(
+        AuthenticatedSession session,
+        @PathVariable UUID id,
+        @RequestBody(required = false) SendBatchRequest request) {
+        boolean confirmResend = request != null && Boolean.TRUE.equals(request.confirmResend());
+        DeliveryBatchSendResult result =
+            sendService.send(session.userId(), id, confirmResend);
+        HttpStatus status = result.created() ? HttpStatus.CREATED : HttpStatus.OK;
+        return ResponseEntity.status(status).body(result.detail());
     }
 
     /**
@@ -188,6 +209,9 @@ public class DeliveryController {
     }
 
     public record CreateBatchRequest(String at) {
+    }
+
+    public record SendBatchRequest(Boolean confirmResend) {
     }
 
     public record PlanResponse(DeliveryPlanView plan) {

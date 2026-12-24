@@ -55,7 +55,7 @@
   - `CatalogCursorTest`（2 项）：游标编解码往返、格式/长度非法拒绝。
   - `CatalogSubscriptionIntegrationTest`（5 项，真实嵌入式 PostgreSQL 17.12.0 + MockMvc + 假抓取器/解析器）：目录/发现/订阅路由未认证 401；手动发现 upsert 不创建订阅、重复发现 `created=false`、CSRF 缺失 403、非法/SSRF URL 400、畸形/无候选 422；目录分页游标、搜索、`%` 通配符转义、`subscribed`/`subscriptionId` 按用户隔离、分页参数错误；订阅创建/幂等/列表隔离/PATCH（启停、重命名、清除）/PATCH 空更新 400/状态条目数/CSRF 拒绝/DELETE 204 幂等与保留共享源/不存在源 404；批量操作逐项结果、部分成功、重复订阅 `created=false`、越权只返回逐项错误、批量上限 400、未知操作逐项 `INVALID_OPERATION`、CSRF 403。
   - 说明：集成测试注入 `@Primary` 假抓取器与 DNS 解析器，不访问外网；真实公网 Feed、真实 HTTP 重定向服务器、DNS rebinding 实测与容器出站策略未执行。
-- 待覆盖：两个用户互相请求 entry favorite/batch/artifact ID 的越权隔离（阶段 4–6 随业务资源实现时补充）；订阅资源越权隔离已在阶段 2 集成测试覆盖；多实例共享限流（当前为进程内计数）；真实浏览器 E2E 与 HTTPS 反向代理后的 Cookie/CSRF/单 IP 限流行为；前端目录/发现/订阅页面（用户要求本阶段只做后端）；Docker/Compose 启动验证（当前无 Docker，标阻塞）。
+- 待覆盖：多实例共享限流（当前为进程内计数）；真实浏览器 E2E 与 HTTPS 反向代理后的 Cookie/CSRF/单 IP 限流行为；前端目录/发现/订阅/投递页面（用户要求各阶段暂只做后端）；Docker/Compose 启动验证（当前无 Docker，标阻塞）。跨用户 entry/favorite 越权隔离已在阶段 4.2、batch 详情/取消隔离已在阶段 5.2、artifact 下载隔离已在阶段 5.3、发送/重发隔离已在阶段 6 集成测试覆盖。
 - 当前 Compose 基线检查：仓库提供 `compose.yaml`、前后端 Dockerfile、nginx.conf 与 `.dockerignore`，可静态审查配置；`docker compose config`、镜像构建和容器启动尚未实际执行，不能作为 AC-12/OPS-05 的通过证据。
 
 ### 数据库迁移与备注
@@ -107,7 +107,13 @@
   - `DatabaseMigrationIntegrationTest`（8 项，阶段 5.3 由 7 项扩展）：Flyway 版本断言更新为 `1,2,3,4,5`；新增断言 `delivery_batch` 的 `epub_size_bytes`/`epub_generator_version`/`epub_template_version` 列类型、可空性、中文列注释与 `ck_delivery_batch_epub_size` CHECK；既有全部业务表/列中文注释与无数据库级联删除断言保持通过。
   - `DeliveryEpubIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：（1）已配置计划与订阅的用户创建手动 `PLANNED` 批次（未构建时 EPUB 元数据为 `null`）；下载端点未认证 401、他人批次 404、本人未就绪 409 且不写 artifact；`buildNext` 生成并转 `READY`、记录文件名/SHA-256/大小/生成器版本/模板版本/相对路径并清租约，再次领取为空；详情 API 返回 EPUB 元数据但不含 `artifactLocation`/路径；HTTP 下载返回 `application/epub+zip`、`Content-Length`、`Cache-Control: private, no-store` 与安全 `Content-Disposition`，字节 SHA-256 与记录一致；ZIP 条目顺序与 `mimetype` STORED，章节包含中文标题转义/来源/作者/图片占位/摘要提示/空标题回退且不含脚本/危险 URL/iframe/远程图片/不可用正文；对下载产物再次运行真实 EPUBCheck `5.4.0` 断言 0 fatal/error/warning；无 `MailSender` 交互。（2）artifact 被替换为不同大小、同大小不同内容、删除时下载均返回 410 `DELIVERY_EPUB_UNAVAILABLE` 且响应不泄露内部路径/目录；状态非 `PLANNED`/`BUILDING` 但 EPUB 元数据不完整时返回 409 `DELIVERY_EPUB_NOT_READY`；无 `MailSender` 交互。（3）删除快照条目模拟空批次，`buildNext` 转 `FAILED` 并记录 `EPUB_EMPTY_BATCH`，不写任何 EPUB 元数据/artifact、目录不残留文件，下载返回 409；无 `MailSender` 交互。
   - 说明：已验证内存结构校验、真实 EPUBCheck、artifact 完整性校验与 HTTP 下载；Quartz 自动构建、真实投递/设备阅读、图片内嵌与 SELinux/容器目录权限未验证。
-- 后续待覆盖（阶段 3+）：多种日期/时区、内容更新、内容编码异常、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；真实邮件发送/不确定结果恢复（阶段 6）、Quartz 自动构建与 artifact 清理策略（阶段 7）；Kindle 实机阅读（阶段 8/手工）。
+- 当前阶段 6 覆盖（手动 SMTP 发送、`delivery_attempt` 状态与显式重发审计）：
+  - `SmtpMailSenderTest`（6 项）：UTF-8 纯文本 + EPUB MIME 附件发送并记录 Message-ID、`MailMessage.toString()` 不泄露收件地址/正文/附件内容；无 `JavaMailSender`/空主机/空发件人返回 `MAIL_NOT_CONFIGURED`；主题/收件人 CR/LF 头注入返回 `MAIL_SEND_FAILED` 且不调用 `JavaMailSender.send`；`MailAttachment` 拒绝路径分隔符/非 `.epub` 的 EPUB 文件名/空字节并防御性拷贝字节；认证失败、`SendFailedException`、`AuthenticationFailedException`、连接拒绝分别分类为 `MAIL_SEND_REJECTED`/`MAIL_SEND_FAILED`；超时、未知 `MailSendException` 与未预期运行时异常分类为 `MAIL_SEND_UNCERTAIN`，异常消息不包含测试 secret。
+  - `DeliverySendIntegrationTest`（5 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`，不访问外网）：`READY` 批次 `/send` 需认证与 CSRF、跨用户 404、成功写 `SENT`/`sent_at`/attempt `ACCEPTED`/`smtpMessageId`、收件箱邮箱与全正文不出现在响应/错误、`recipient_hash` 为 32 字节哈希、租约清空、重复发送未确认返回 409 `DELIVERY_BATCH_RESEND_CONFIRMATION_REQUIRED` 且不重复调用发送器；SMTP `MAIL_SEND_REJECTED`/`MAIL_SEND_UNCERTAIN`/`MAIL_NOT_CONFIGURED` 分别映射 `FAILED`/`UNCERTAIN` 与尝试 `REJECTED`/`UNKNOWN` 且不泄露异常内部信息；过期 `SENDING` 租约核对为 attempt `UNKNOWN`+`SMTP_RESULT_UNKNOWN`、批次 `UNCERTAIN` 并返回 409 `DELIVERY_BATCH_SEND_UNCERTAIN`，未确认不重发，显式 `confirmResend=true` 新建带 `resentFromBatchId` 的 201 批次且原批次保持 `UNCERTAIN`；活跃 `SENDING` 租约返回 409 `DELIVERY_BATCH_SEND_IN_PROGRESS` 且不改状态，发送成功后显式重发克隆原不可变快照创建新 201 批次（`FULL_TEXT` 条目保留）且原批次保持 `SENT`；`PLANNED` 批次返回 409 `DELIVERY_BATCH_NOT_SENDABLE`，artifact 被篡改时返回 200 批次 `FAILED`/尝试 `REJECTED`/`DELIVERY_EPUB_UNAVAILABLE` 且不调用 `MailSender`。
+  - `DeliverySmtpDeliveryIntegrationTest`（1 项，嵌入式 PostgreSQL 17.12.0 + 动态端口本地 GreenMail SMTP sink，关闭 STARTTLS/AUTH，不访问外部 SMTP/真实 Kindle）：真实装配的 `SmtpMailSender` 将已构建 EPUB 作为 MIME 附件投递；接收端可读取纯文本正文且不含条目标题/正文、EPUB 文件名以 `.epub` 结尾、媒体类型含 `application/epub+zip`、附件字节与受控 artifact 一致；SMTP 返回的 Message-ID 写入 `delivery_attempt.smtp_message_id`，批次 `SENT`、尝试 `ACCEPTED`、租约清空，响应不泄露收件地址或 artifact 路径。
+  - `DeliveryPropertiesTest`（3 项，阶段 6 扩展）：默认/边界配置通过；非法 `max-items`/`max-candidates`/`max-epub-bytes` 与 `max-candidates < max-items` 拒绝；批次分页、构建租约 `10s`–`1h` 与新增发送租约 `delivery.send-lease-duration` 默认/`10s`–`1h`/空值拒绝。
+  - 说明：发送状态映射、显式重发审计、MIME 附件与本地 SMTP sink 已自动化验证；真实 SMTP 服务商认证/TLS/STARTTLS、真实 Kindle 邮箱投递/转换/设备阅读、独立日志审查、自动重试策略与 Quartz 自动发送未验证；原版 V-10 仍 TBD。
+- 后续待覆盖（阶段 7+）：多种日期/时区、真实 DNS rebinding/跨域重定向网络级测试、真实进程中断恢复、Quartz misfire、自动调度期间的积压限流；真实 SMTP 投递/独立日志审查与 Kindle 实机阅读；Quartz `DeliveryPlanJob` 自动调度/自动构建与 artifact 清理策略（阶段 7）；真实容器/NAS 部署（阶段 8/手工）。
 
 ### 过滤、搜索和收藏
 
@@ -138,7 +144,7 @@
 
 ## 5. CI 质量门禁
 
-每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；阶段 5.3 已把固定版本 EPUBCheck `5.4.0` 作为 test 依赖接入后端 `verify`（`EpubCheckValidationTest` 与 `DeliveryEpubIntegrationTest` 实际校验生成/下载产物），Docker/镜像构建校验仍待目标环境执行。单个门禁不适用于阶段时，记录原因和替代证据。
+每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；阶段 5.3 已把固定版本 EPUBCheck `5.4.0` 作为 test 依赖接入后端 `verify`（`EpubCheckValidationTest` 与 `DeliveryEpubIntegrationTest` 实际校验生成/下载产物），阶段 6 已将 `SmtpMailSenderTest`、`DeliverySendIntegrationTest` 与 GreenMail 动态端口 `DeliverySmtpDeliveryIntegrationTest` 纳入 `verify`；Docker/镜像构建校验仍待目标环境执行。单个门禁不适用于阶段时，记录原因和替代证据。
 
 测试结果必须是实际命令输出；agent 不得声称跳过的项目已通过。阶段验收分档见 docs/16。
 

@@ -2,6 +2,8 @@ package com.openkindlerss.delivery.adapter.persistence;
 
 import com.openkindlerss.delivery.application.DeliveryBatchCancelOutcome;
 import com.openkindlerss.delivery.application.DeliveryBatchCreateOutcome;
+import com.openkindlerss.delivery.application.DeliveryBatchSendClaim;
+import com.openkindlerss.delivery.application.DeliveryBatchSendReconcileOutcome;
 import com.openkindlerss.delivery.application.DeliveryBatchStore;
 import com.openkindlerss.delivery.application.DeliveryBatchSummary;
 import com.openkindlerss.delivery.domain.DeliveryAttempt;
@@ -278,6 +280,25 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
     }
 
     @Override
+    public Optional<DeliveryBatch> claimOwnedBuildable(
+        UUID batchId, UUID userId, String owner, Instant now, Duration leaseDuration) {
+        int updated = jdbcTemplate.update(
+            "UPDATE app.delivery_batch SET status = 'BUILDING', "
+                + "build_started_at = COALESCE(build_started_at, ?), lease_owner = ?, "
+                + "lease_until = ?, last_error_code = NULL "
+                + "WHERE id = ? AND user_id = ? AND status = 'PLANNED'",
+            Timestamp.from(now),
+            owner,
+            Timestamp.from(now.plus(leaseDuration)),
+            batchId,
+            userId);
+        if (updated != 1) {
+            return Optional.empty();
+        }
+        return findOwned(batchId, userId);
+    }
+
+    @Override
     public boolean renewLease(UUID batchId, String owner, Instant now, Instant leaseUntil) {
         return jdbcTemplate.update(
             "UPDATE app.delivery_batch SET lease_until = ? "
@@ -332,11 +353,198 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             Timestamp.from(now)) == 1;
     }
 
+    @Override
+    @Transactional
+    public Optional<DeliveryBatchSendClaim> claimReadyForSend(
+        UUID batchId,
+        UUID userId,
+        String owner,
+        Instant now,
+        Duration leaseDuration,
+        byte[] recipientHash) {
+        List<DeliveryBatch> rows = jdbcTemplate.query(
+            "SELECT " + BATCH_COLUMNS + " FROM app.delivery_batch "
+                + "WHERE id = ? AND user_id = ? FOR UPDATE",
+            BATCH_ROW_MAPPER,
+            batchId,
+            userId);
+        if (rows.isEmpty() || rows.get(0).status() != DeliveryBatchStatus.READY) {
+            return Optional.empty();
+        }
+        int nextAttemptNo = jdbcTemplate.queryForObject(
+            "SELECT COALESCE(MAX(attempt_no), 0) + 1 FROM app.delivery_attempt "
+                + "WHERE batch_id = ?",
+            Integer.class,
+            batchId);
+        UUID attemptId = UUID.randomUUID();
+        jdbcTemplate.update(
+            "INSERT INTO app.delivery_attempt ("
+                + "id, batch_id, attempt_no, status, started_at, recipient_hash) "
+                + "VALUES (?, ?, ?, 'CREATED', ?, ?)",
+            attemptId,
+            batchId,
+            nextAttemptNo,
+            Timestamp.from(now),
+            recipientHash);
+        jdbcTemplate.update(
+            "UPDATE app.delivery_attempt SET status = 'SENDING' "
+                + "WHERE id = ? AND batch_id = ? AND status = 'CREATED'",
+            attemptId,
+            batchId);
+        int updated = jdbcTemplate.update(
+            "UPDATE app.delivery_batch SET status = 'SENDING', lease_owner = ?, lease_until = ?, "
+                + "last_error_code = NULL "
+                + "WHERE id = ? AND user_id = ? AND status = 'READY'",
+            owner,
+            Timestamp.from(now.plus(leaseDuration)),
+            batchId,
+            userId);
+        if (updated != 1) {
+            throw new IllegalStateException("Delivery batch send claim raced with another update");
+        }
+        DeliveryBatch claimed = findOwned(batchId, userId)
+            .orElseThrow(() -> new IllegalStateException("Claimed delivery batch disappeared"));
+        DeliveryAttempt attempt = findAttempt(attemptId)
+            .orElseThrow(() -> new IllegalStateException("Claimed delivery attempt disappeared"));
+        return Optional.of(new DeliveryBatchSendClaim(claimed, attempt));
+    }
+
+    @Override
+    @Transactional
+    public DeliveryBatchSendReconcileOutcome reconcileStaleSending(
+        UUID batchId, UUID userId, Instant now) {
+        List<DeliveryBatch> rows = jdbcTemplate.query(
+            "SELECT " + BATCH_COLUMNS + " FROM app.delivery_batch "
+                + "WHERE id = ? AND user_id = ? FOR UPDATE",
+            BATCH_ROW_MAPPER,
+            batchId,
+            userId);
+        if (rows.isEmpty()) {
+            return new DeliveryBatchSendReconcileOutcome(
+                DeliveryBatchSendReconcileOutcome.Status.NOT_FOUND, null);
+        }
+        DeliveryBatch batch = rows.get(0);
+        if (batch.status() != DeliveryBatchStatus.SENDING) {
+            return new DeliveryBatchSendReconcileOutcome(
+                DeliveryBatchSendReconcileOutcome.Status.NOT_SENDING, batch);
+        }
+        if (batch.leaseUntil() != null && batch.leaseUntil().isAfter(now)) {
+            return new DeliveryBatchSendReconcileOutcome(
+                DeliveryBatchSendReconcileOutcome.Status.STILL_ACTIVE, batch);
+        }
+        List<UUID> sendingAttempts = jdbcTemplate.query(
+            "SELECT id FROM app.delivery_attempt WHERE batch_id = ? AND status = 'SENDING' "
+                + "ORDER BY attempt_no DESC LIMIT 1 FOR UPDATE",
+            (rs, rowNum) -> rs.getObject("id", UUID.class),
+            batchId);
+        if (!sendingAttempts.isEmpty()) {
+            jdbcTemplate.update(
+                "UPDATE app.delivery_attempt SET status = 'UNKNOWN', finished_at = ?, "
+                    + "error_code = 'SMTP_RESULT_UNKNOWN', sanitized_detail = ? "
+                    + "WHERE id = ? AND status = 'SENDING'",
+                Timestamp.from(now),
+                "Previous send lease expired before an SMTP result was recorded.",
+                sendingAttempts.get(0));
+        }
+        int updated = jdbcTemplate.update(
+            "UPDATE app.delivery_batch SET status = 'UNCERTAIN', "
+                + "last_error_code = 'SMTP_RESULT_UNKNOWN', lease_owner = NULL, lease_until = NULL "
+                + "WHERE id = ? AND user_id = ? AND status = 'SENDING'",
+            batchId,
+            userId);
+        if (updated != 1) {
+            throw new IllegalStateException("Stale send reconciliation raced with another update");
+        }
+        DeliveryBatch reconciled = findOwned(batchId, userId)
+            .orElseThrow(() -> new IllegalStateException("Reconciled delivery batch disappeared"));
+        return new DeliveryBatchSendReconcileOutcome(
+            DeliveryBatchSendReconcileOutcome.Status.RECONCILED, reconciled);
+    }
+
+    @Override
+    @Transactional
+    public boolean finishSend(
+        UUID batchId,
+        UUID attemptId,
+        String owner,
+        Instant now,
+        DeliveryAttemptStatus resultStatus,
+        String smtpMessageId,
+        String errorCode,
+        String sanitizedDetail) {
+        DeliveryBatchStatus targetStatus = switch (resultStatus) {
+            case ACCEPTED -> DeliveryBatchStatus.SENT;
+            case REJECTED -> DeliveryBatchStatus.FAILED;
+            case UNKNOWN -> DeliveryBatchStatus.UNCERTAIN;
+            default -> throw new IllegalArgumentException(
+                "finishSend result status must be ACCEPTED, REJECTED or UNKNOWN");
+        };
+        List<DeliveryBatch> rows = jdbcTemplate.query(
+            "SELECT " + BATCH_COLUMNS + " FROM app.delivery_batch WHERE id = ? FOR UPDATE",
+            BATCH_ROW_MAPPER,
+            batchId);
+        if (rows.isEmpty()) {
+            return false;
+        }
+        DeliveryBatch batch = rows.get(0);
+        if (batch.status() != DeliveryBatchStatus.SENDING
+            || !owner.equals(batch.leaseOwner())) {
+            return false;
+        }
+        int attemptUpdated = jdbcTemplate.update(
+            "UPDATE app.delivery_attempt SET status = ?, finished_at = ?, smtp_message_id = ?, "
+                + "error_code = ?, sanitized_detail = ? "
+                + "WHERE id = ? AND batch_id = ? AND status = 'SENDING'",
+            resultStatus.name(),
+            Timestamp.from(now),
+            smtpMessageId,
+            resultStatus == DeliveryAttemptStatus.ACCEPTED ? null : errorCode,
+            resultStatus == DeliveryAttemptStatus.ACCEPTED ? null : sanitizedDetail,
+            attemptId,
+            batchId);
+        if (attemptUpdated != 1) {
+            return false;
+        }
+        int batchUpdated = jdbcTemplate.update(
+            "UPDATE app.delivery_batch SET status = ?, "
+                + "sent_at = CASE WHEN ? THEN ? ELSE sent_at END, "
+                + "last_error_code = ?, lease_owner = NULL, lease_until = NULL "
+                + "WHERE id = ? AND status = 'SENDING' AND lease_owner = ?",
+            targetStatus.name(),
+            resultStatus == DeliveryAttemptStatus.ACCEPTED,
+            Timestamp.from(now),
+            resultStatus == DeliveryAttemptStatus.ACCEPTED ? null : errorCode,
+            batchId,
+            owner);
+        if (batchUpdated != 1) {
+            throw new IllegalStateException("Delivery batch send completion raced with another update");
+        }
+        return true;
+    }
+
+    private Optional<DeliveryAttempt> findAttempt(UUID attemptId) {
+        return jdbcTemplate.query(
+            "SELECT id, batch_id, attempt_no, status, started_at, finished_at, "
+                + "smtp_message_id, error_code, sanitized_detail "
+                + "FROM app.delivery_attempt WHERE id = ?",
+            (rs, rowNum) -> new DeliveryAttempt(
+                rs.getObject("id", UUID.class),
+                rs.getObject("batch_id", UUID.class),
+                rs.getInt("attempt_no"),
+                DeliveryAttemptStatus.valueOf(rs.getString("status")),
+                instant(rs, "started_at"),
+                instant(rs, "finished_at"),
+                rs.getString("smtp_message_id"),
+                rs.getString("error_code"),
+                rs.getString("sanitized_detail")),
+            attemptId).stream().findFirst();
+    }
+
     private int insertBatch(DeliveryBatch batch, String conflictClause) {
         String sql = "INSERT INTO app.delivery_batch ("
             + "id, user_id, trigger_type, trigger_request_id, window_start, window_end, timezone, "
-            + "plan_version, status, created_at) "
-            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            + "plan_version, status, created_at, resent_from_batch_id) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             + conflictClause;
         return jdbcTemplate.update(
             sql,
@@ -349,7 +557,8 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             batch.timezone(),
             batch.planVersion(),
             batch.status().name(),
-            Timestamp.from(batch.createdAt()));
+            Timestamp.from(batch.createdAt()),
+            batch.resentFromBatchId());
     }
 
     private void insertItems(UUID batchId, List<DeliveryBatchItem> items) {
