@@ -2,6 +2,7 @@ package com.openkindlerss.operations;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -9,19 +10,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.openkindlerss.common.web.RequestIdFilter;
-import com.openkindlerss.identity.adapter.web.AuthController;
 import com.openkindlerss.support.PostgresIntegrationTest;
-import jakarta.servlet.http.Cookie;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.security.MessageDigest;
-import java.sql.Timestamp;
-import java.time.Duration;
-import java.time.Instant;
 import java.util.Iterator;
-import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,12 +23,11 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 /**
- * 显式启用 OpenAPI/Swagger UI 后的认证保护、契约内容与版本化快照一致性测试。
+ * 显式启用 OpenAPI/Swagger UI 后匿名只读查看、业务端点保护、契约内容与版本化快照一致性测试。
  */
 @SpringBootTest(properties = "openapi.enabled=true")
 @AutoConfigureMockMvc
@@ -47,28 +40,32 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
     private MockMvc mockMvc;
 
     @Autowired
-    private JdbcTemplate jdbcTemplate;
-
-    @Autowired
     private ObjectMapper objectMapper;
 
     @Test
-    void documentationEndpointsRequireSessionAndPublicWebjarsStayDisabled() throws Exception {
-        for (String path : new String[] {
-            "/api/v1/openapi",
-            "/api/v1/openapi/swagger-config",
-            "/api/v1/swagger-ui.html",
-            "/api/v1/swagger-ui/index.html",
-            "/api/v1/swagger-ui/swagger-ui-bundle.js"
+    void businessEndpointsStillRequireSessionAndDefaultPublicPathsStayDisabled() throws Exception {
+        // 仅文档与 Swagger UI 只读入口匿名开放；业务 API 与会话接口仍需有效会话。
+        for (String protectedPath : new String[] {
+            "/api/v1/auth/me",
+            "/api/v1/catalog/feeds",
+            "/api/v1/entries",
+            "/api/v1/filter-rules",
+            "/api/v1/delivery/batches"
         }) {
-            mockMvc.perform(get(path))
+            mockMvc.perform(get(protectedPath))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"))
                 .andExpect(jsonPath("$.error.retryable").value(false))
                 .andExpect(header().exists(RequestIdFilter.HEADER_NAME));
         }
 
-        // 未启用 Spring Boot 默认静态资源映射，默认公开文档入口与 /webjars/** 不能绕过 /api/v1/** 认证边界。
+        mockMvc.perform(post("/api/v1/filter-rules")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+
+        // 未启用 Spring Boot 默认静态资源映射，默认公开文档入口与 /webjars/** 仍返回 404。
         for (String defaultPublicPath : new String[] {
             "/webjars/swagger-ui/index.html",
             "/webjars/swagger-ui/swagger-ui-bundle.js",
@@ -83,11 +80,8 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void authenticatedSessionReadsOpenApiSwaggerConfigAndUiAssets() throws Exception {
-        String sessionToken = createActiveSession();
-
-        MvcResult openApiResult = mockMvc.perform(get("/api/v1/openapi")
-                .cookie(sessionCookie(sessionToken)))
+    void documentationAndSwaggerUiAreReadableWithoutSession() throws Exception {
+        MvcResult openApiResult = mockMvc.perform(get("/api/v1/openapi"))
             .andExpect(status().isOk())
             .andExpect(header().exists(RequestIdFilter.HEADER_NAME))
             .andExpect(header().string("Cache-Control", "no-store"))
@@ -158,22 +152,25 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(paths.path("/api/v1/auth/magic-link").path("post").path("parameters").isMissingNode())
             .isTrue();
 
-        mockMvc.perform(get("/api/v1/openapi/swagger-config")
-                .cookie(sessionCookie(sessionToken)))
+        mockMvc.perform(get("/api/v1/openapi.yaml"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Cache-Control", "no-store"))
+            .andExpect(result -> assertThat(result.getResponse().getContentAsString())
+                .contains("openapi:"));
+
+        mockMvc.perform(get("/api/v1/openapi/swagger-config"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(jsonPath("$.url").value("/api/v1/openapi"))
             .andExpect(jsonPath("$.configUrl").value("/api/v1/openapi/swagger-config"));
 
-        mockMvc.perform(get("/api/v1/swagger-ui.html")
-                .cookie(sessionCookie(sessionToken)))
+        mockMvc.perform(get("/api/v1/swagger-ui.html"))
             .andExpect(status().isFound())
             .andExpect(header().string(
                 HttpHeaders.LOCATION,
                 org.hamcrest.Matchers.containsString("/api/v1/swagger-ui/index.html")));
 
-        mockMvc.perform(get("/api/v1/swagger-ui/index.html")
-                .cookie(sessionCookie(sessionToken)))
+        mockMvc.perform(get("/api/v1/swagger-ui/index.html"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(header().string("X-Content-Type-Options", "nosniff"))
@@ -181,15 +178,13 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             .andExpect(result -> assertThat(result.getResponse().getContentAsString())
                 .contains("./swagger-initializer.js"));
 
-        mockMvc.perform(get("/api/v1/swagger-ui/swagger-initializer.js")
-                .cookie(sessionCookie(sessionToken)))
+        mockMvc.perform(get("/api/v1/swagger-ui/swagger-initializer.js"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(result -> assertThat(result.getResponse().getContentAsString())
                 .contains("\"/api/v1/openapi/swagger-config\""));
 
-        mockMvc.perform(get("/api/v1/swagger-ui/swagger-ui-bundle.js")
-                .cookie(sessionCookie(sessionToken)))
+        mockMvc.perform(get("/api/v1/swagger-ui/swagger-ui-bundle.js"))
             .andExpect(status().isOk())
             .andExpect(header().string("Cache-Control", "no-store"))
             .andExpect(result -> assertThat(result.getResponse().getContentLength()).isPositive());
@@ -197,10 +192,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
 
     @Test
     void generatedContractMatchesVersionedSnapshot() throws Exception {
-        String sessionToken = createActiveSession();
-
-        MvcResult result = mockMvc.perform(get("/api/v1/openapi")
-                .cookie(sessionCookie(sessionToken)))
+        MvcResult result = mockMvc.perform(get("/api/v1/openapi"))
             .andExpect(status().isOk())
             .andReturn();
         JsonNode actual = objectMapper.readTree(result.getResponse().getContentAsString());
@@ -259,38 +251,5 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             }
         }
         assertThat(found).as("X-CSRF-Token header parameter").isTrue();
-    }
-
-    private String createActiveSession() {
-        UUID userId = UUID.randomUUID();
-        String email = "openapi-" + userId + "@example.com";
-        jdbcTemplate.update(
-            "INSERT INTO app.app_user (id, email_normalized, status, created_at, updated_at) "
-                + "VALUES (?, ?, 'ACTIVE', now(), now())",
-            userId,
-            email);
-        String rawSessionToken = "openapi-session-" + UUID.randomUUID();
-        jdbcTemplate.update(
-            "INSERT INTO app.user_session "
-                + "(id, user_id, session_hash, created_at, expires_at, last_seen_at, revoked_at) "
-                + "VALUES (?, ?, ?, ?, ?, now(), NULL)",
-            UUID.randomUUID(),
-            userId,
-            sha256(rawSessionToken),
-            Timestamp.from(Instant.now().minus(Duration.ofMinutes(1))),
-            Timestamp.from(Instant.now().plus(Duration.ofHours(1))));
-        return rawSessionToken;
-    }
-
-    private static Cookie sessionCookie(String rawSessionToken) {
-        return new Cookie(AuthController.SESSION_COOKIE_NAME, rawSessionToken);
-    }
-
-    private static byte[] sha256(String value) {
-        try {
-            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
-        } catch (Exception exception) {
-            throw new IllegalStateException(exception);
-        }
     }
 }

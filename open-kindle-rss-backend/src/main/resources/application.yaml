@@ -83,7 +83,7 @@ app:
   session-ttl: ${APP_SESSION_TTL:30d}
   mail-from-address: ${SMTP_FROM_ADDRESS:no-reply@example.invalid}
 
-# OpenAPI 3 描述与 Swagger UI 默认关闭；启用后仍仅挂载在受会话认证保护的 /api/v1 路径下。
+# OpenAPI 3 描述与 Swagger UI 默认关闭；显式启用后文档/UI 只读入口可在 /api/v1 路径匿名查看，业务 API 仍要求会话与 CSRF。
 openapi:
   enabled: ${OPENAPI_ENABLED:false}
   api-docs-path: ${OPENAPI_API_DOCS_PATH:/api/v1/openapi}

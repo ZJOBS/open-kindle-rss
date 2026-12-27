@@ -47,8 +47,8 @@
 | DELIVERY_ARTIFACT_DIR | 生成 EPUB 的持久化根目录，默认 `data/epubs`（非空）；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并挂载 `app_data` 卷；API 不返回内部路径 | 否 |
 | EPUB_MAX_CHAPTER_CHARS / EPUB_MAX_ZIP_ENTRIES | 单个章节 XHTML 最大字符数默认 200000（4096–1000000）；EPUB ZIP 条目数上限默认 500（20–10000）；启动时校验 | 否 |
 | APP_LOGIN_TOKEN_TTL / APP_SESSION_TTL | 登录令牌有效期默认 15m；会话有效期默认 30d | 否 |
-| OPENAPI_ENABLED | 是否挂载 OpenAPI 3 描述与 Swagger UI；默认 `false`，显式开启后仍要求有效会话；启动时校验 | 否 |
-| OPENAPI_API_DOCS_PATH / OPENAPI_SWAGGER_UI_PATH | 受保护 OpenAPI JSON 与 Swagger UI 入口路径，默认 `/api/v1/openapi`、`/api/v1/swagger-ui.html`；必须位于 `/api/v1/` 下、由安全路径段组成、不得含空白/查询串/遍历段且两路径不同；启动时校验 | 否 |
+| OPENAPI_ENABLED | 是否挂载 OpenAPI 3 描述与 Swagger UI；默认 `false`；显式开启后文档/UI 只读入口允许匿名查看，业务 API 仍要求会话与 CSRF；启动时校验 | 否 |
+| OPENAPI_API_DOCS_PATH / OPENAPI_SWAGGER_UI_PATH | OpenAPI 文档与 Swagger UI 入口路径，默认 `/api/v1/openapi`、`/api/v1/swagger-ui.html`；必须位于 `/api/v1/` 下、由安全路径段组成、不得含空白/查询串/遍历段且两路径不同；显式启用后按这些路径推导文档/UI 匿名只读排除模式；启动时校验 | 否 |
 | RATE_LIMIT_LOGIN_PER_IP / PER_EMAIL / GLOBAL / WINDOW | magic link 请求固定窗口限流；默认每 15 分钟单 IP 10、单邮箱 3、全局 100 次，窗口 1s–24h | 否 |
 | DATA_RETENTION_DAYS | 数据清理策略 | 否 |
 
@@ -101,7 +101,7 @@ SMTP secret 通过 Docker secret/文件挂载优先；使用 TLS 和证书验证
 
 - PostgreSQL 无 host port；应用容器默认不映射主机端口，仅 `web` 绑定 loopback；nginx 只代理 `/api/` 与两个健康探测端点，不代理其他 Actuator 管理端点；生产 HTTPS 配置和可信代理 header 白名单明确。
 - 不信任任意 X-Forwarded-*；应用当前不读取转发头，等待后续引入按代理地址白名单校验后再用于客户端 IP/协议判断。Compose `web` 代理造成的单 IP 限流桶问题见第 2 节。
-- 默认关闭调试模式、SQL 参数日志、Swagger/OpenAPI 入口和堆栈返回。当前实现（2026-12-27）：OpenAPI 3 描述与 Swagger UI 默认 `OPENAPI_ENABLED=false`，不挂载任何文档端点；仅显式开启时由 springdoc `2.10.3` 在受 `AuthInterceptor` 保护的 `/api/v1/` 路径提供（默认 `/api/v1/openapi` 与 `/api/v1/swagger-ui.html`）。路径启动时校验必须位于 `/api/v1/` 下且不得含空白、查询串、`..` 遍历段或特殊字符；应用启动时还校验 `springdoc.api-docs.*`/`springdoc.swagger-ui.*` 的开关与路径始终与 `openapi.*` 一致，拒绝通过独立 `SPRINGDOC_*` 配置绕过默认关闭或受保护路径校验（不一致则启动失败，错误不输出 secret）。关闭 Spring Boot 默认静态资源映射（`spring.web.resources.add-mappings: false`），使 `/webjars/swagger-ui/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs` 等默认公开路径返回 404，不能绕过 `/api/v1/**` 认证边界。启用后文档、`/swagger-config`、UI 重定向和 `/api/v1/swagger-ui/**` 资源全部要求有效 `okr_session` 会话，未认证统一 401 `UNAUTHENTICATED`；成功响应沿用 `/api/**` 的 `Cache-Control: no-store` 与安全响应头。公开契约快照 `docs/openapi/open-kindle-rss-v1.json` 不包含完整邮箱、SMTP/数据库 secret 或内部会话参数/类型；Swagger UI 不自动派生 CSRF 令牌，写请求仍须手工提供 `X-CSRF-Token`（详见 docs/06 第 9 节）。
+- 默认关闭调试模式、SQL 参数日志、Swagger/OpenAPI 入口和堆栈返回。当前实现（2026-12-27）：OpenAPI 3 描述与 Swagger UI 默认 `OPENAPI_ENABLED=false`，不挂载任何文档端点；仅显式开启时由 springdoc `2.10.3` 在 `/api/v1/` 命名空间提供（默认 `/api/v1/openapi`、`/api/v1/openapi.yaml`、`/api/v1/openapi/swagger-config`、`/api/v1/swagger-ui.html` 与 `/api/v1/swagger-ui/**`）。按用户要求，显式开启后查看文档与 Swagger UI 不需要登录：`IdentityWebConfiguration` 仅将根据 `openapi.*` 派生的文档与 UI 只读模式从 `AuthInterceptor` 排除，因此这些入口可匿名只读；业务 API（以及其他 `/api/v1/**` 路径）仍要求有效 `okr_session` 会话与写操作 CSRF 校验，Swagger UI 不自动派生 CSRF 令牌，写请求仍须手工提供 `X-CSRF-Token`（详见 docs/06 第 9 节）。部署者不得在不可信公网环境随意开启；个人部署使用后应恢复 `OPENAPI_ENABLED=false`。路径启动时校验必须位于 `/api/v1/` 下且不得含空白、查询串、`..` 遍历段或特殊字符；应用启动时还校验 `springdoc.api-docs.*`/`springdoc.swagger-ui.*` 的开关与路径始终与 `openapi.*` 一致，拒绝通过独立 `SPRINGDOC_*` 配置绕过默认关闭或受控路径校验（不一致则启动失败，错误不输出 secret）。关闭 Spring Boot 默认静态资源映射（`spring.web.resources.add-mappings: false`），使 `/webjars/swagger-ui/**`、`/swagger-ui.html`、`/swagger-ui/**`、`/v3/api-docs` 等默认公开路径返回 404。文档/UI 响应沿用 `/api/**` 的 `Cache-Control: no-store` 与安全响应头。公开契约快照 `docs/openapi/open-kindle-rss-v1.json` 不包含完整邮箱、SMTP/数据库 secret 或内部会话参数/类型。
 - CORS 默认同源；若外部域名分离，明确配置精确 origin，禁止 wildcard + credentials。
 - 安全更新、备份和暴露面检查频率由用户按环境管理；具体运维流程记录在 docs/13。
 

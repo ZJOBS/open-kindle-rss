@@ -23,9 +23,9 @@ import org.springframework.context.annotation.Configuration;
 /**
  * 仅当 {@code openapi.enabled=true} 时补充 OpenAPI 元数据与认证/CSRF 契约说明。
  *
- * <p>文档端点路径由 springdoc 配置固定挂载在 {@code /api/v1/**}，由
- * {@code IdentityWebConfiguration} 注册的拦截器统一要求有效会话；本配置不改变
- * 运行期拦截规则，只在生成的契约中标注 Cookie 会话与 CSRF 请求头要求。
+ * <p>文档端点路径由 springdoc 配置固定挂载在 {@code /api/v1/**}；显式启用后允许匿名
+ * 只读查看文档与 Swagger UI，本配置不改变拦截规则，只在生成的契约中标注业务
+ * API 的 Cookie 会话与 CSRF 请求头要求。
  *
  * @author zhangjie
  */
@@ -62,7 +62,7 @@ public class OpenApiConfiguration {
                 .version(API_VERSION)
                 .description(
                     "个人自托管 RSS → EPUB → Kindle 投递服务。除显式公开的认证端点外，"
-                        + "所有 /api/v1/** 端点要求有效的 okr_session Cookie 会话；"
+                        + "契约中的所有 /api/v1/** 业务端点要求有效的 okr_session Cookie 会话；"
                         + "携带会话 Cookie 的 POST/PUT/PATCH/DELETE 请求必须提供匹配的 "
                         + "X-CSRF-Token 请求头（令牌由 /api/v1/auth/verify 或 "
                         + "/api/v1/auth/me 返回）。错误响应统一为 "

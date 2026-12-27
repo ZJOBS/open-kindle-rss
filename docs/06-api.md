@@ -172,16 +172,17 @@ API 必须把规则应用范围、比较语义、错误正则策略明确化；�
 
 ## 9. OpenAPI 3 描述与 Swagger UI
 
-已实现（2026-12-27，跨阶段待办任务）：后端使用 `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.3` 由 Spring MVC 控制器、参数和 DTO 生成 OpenAPI 3.1.0 描述，并提供 Swagger UI。未新增数据库迁移、微服务或对外基础设施；前端不变，Swagger UI 仅作为受保护的接口文档页面。
+已实现（2026-12-27，跨阶段待办任务）：后端使用 `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.3` 由 Spring MVC 控制器、参数和 DTO 生成 OpenAPI 3.1.0 描述，并提供 Swagger UI。未新增数据库迁移、微服务或对外基础设施；前端不变。按用户要求，显式启用后查看 Swagger/OpenAPI 文档不需要登录，但业务 API 仍受会话与 CSRF 保护。
 
-- **默认关闭**：`OPENAPI_ENABLED=false`（`openapi.enabled`）为默认值。关闭时 OpenAPI 描述、Swagger 配置、Swagger UI 入口/资源以及 Spring Boot 默认静态资源路径（`/v3/api-docs`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/swagger-ui/**`）全部不挂载并返回 404，不存在匿名文档入口。
-- **显式启用后的受保护端点**：
+- **默认关闭**：`OPENAPI_ENABLED=false`（`openapi.enabled`）为默认值。关闭时 OpenAPI 描述、Swagger 配置、Swagger UI 入口/资源以及 Spring Boot 默认静态资源路径（`/v3/api-docs`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/swagger-ui/**`）全部不挂载并返回 404，默认不暴露文档入口。
+- **显式启用后的匿名只读入口（无需登录）**：
   - `GET /api/v1/openapi`：OpenAPI 3.1.0 JSON 文档。
+  - `GET /api/v1/openapi.yaml`：OpenAPI YAML 文档。
   - `GET /api/v1/openapi/swagger-config`：Swagger UI 配置（`url` 指向 `/api/v1/openapi`）。
   - `GET /api/v1/swagger-ui.html`：302 重定向到 `/api/v1/swagger-ui/index.html`。
   - `GET /api/v1/swagger-ui/**`：Swagger UI 页面与静态资源。
-  以上端点全部位于 `/api/v1/**`，由全局 `AuthInterceptor` 要求有效 `okr_session` 会话；未认证统一返回 401 `UNAUTHENTICATED` 错误包络与 `X-Request-Id`，成功响应沿用 `/api/**` 的 `Cache-Control: no-store` 与安全响应头。Swagger UI 仅展示文档，不自动派生 CSRF 令牌；通过 UI 发出写请求仍需手工提供 `X-CSRF-Token`，实际业务端点校验规则不变。
-- **路径配置与校验**：`OPENAPI_API_DOCS_PATH`（`openapi.api-docs-path`，默认 `/api/v1/openapi`）与 `OPENAPI_SWAGGER_UI_PATH`（`openapi.swagger-ui-path`，默认 `/api/v1/swagger-ui.html`）可调整；两路径必须不同、位于 `/api/v1/` 下、由 `[A-Za-z0-9._-]` 安全路径段组成且不含空白/查询串/`..` 遍历段，否则启动失败。`springdoc.api-docs.*`/`springdoc.swagger-ui.*` 在默认配置中仅引用 `openapi.*`；应用启动时校验两者开关与路径一致，拒绝通过独立 `SPRINGDOC_*` 开关或路径绕过默认关闭/受保护路径约束，否则启动失败。
-- **公开静态入口关闭**：`spring.web.resources.add-mappings: false` 关闭 Spring Boot 默认静态资源映射，使 `/webjars/swagger-ui/**` 等默认 webjars 路径返回 404，不能绕过 `/api/v1/**` 认证边界；Springdoc 自身映射在 `/api/v1/swagger-ui/**` 下的受保护资源仍可用。
+  仅当 `OPENAPI_ENABLED=true` 时，上述文档与 UI 只读路径才从全局 `AuthInterceptor` 排除，可匿名访问；默认关闭时它们不存在（404）。`/api/v1/auth/magic-link`、`/api/v1/auth/verify`、`/api/v1/auth/logout` 仍按既有公开端点规则处理，其余业务端点（以及未列入只读排除的 `/api/v1/**` 路径）仍要求有效 `okr_session` 会话，未认证返回 401 `UNAUTHENTICATED`。文档/UI 响应沿用 `/api/**` 的 `Cache-Control: no-store` 与安全响应头。Swagger UI 仅展示文档，不自动派生 CSRF 令牌；通过 UI 调用写接口仍需有效会话并手工提供 `X-CSRF-Token`，实际业务端点校验规则不变。
+- **路径配置与校验**：`OPENAPI_API_DOCS_PATH`（`openapi.api-docs-path`，默认 `/api/v1/openapi`）与 `OPENAPI_SWAGGER_UI_PATH`（`openapi.swagger-ui-path`，默认 `/api/v1/swagger-ui.html`）可调整；两路径必须不同、位于 `/api/v1/` 下、由 `[A-Za-z0-9._-]` 安全路径段组成且不含空白/查询串/`..` 遍历段，否则启动失败。`springdoc.api-docs.*`/`springdoc.swagger-ui.*` 在默认配置中仅引用 `openapi.*`；应用启动时校验两者开关与路径一致，拒绝通过独立 `SPRINGDOC_*` 开关或路径绕过默认关闭/受控路径约束，否则启动失败。匿名只读排除路径由配置的 `api-docs-path`、派生的 `.yaml`/`swagger-config` 与 `swagger-ui-path` 及其同目录 `swagger-ui/**` 推导，不开放任意 `/api/v1/**` 路径。
+- **默认公开静态入口关闭**：`spring.web.resources.add-mappings: false` 关闭 Spring Boot 默认静态资源映射，使 `/webjars/swagger-ui/**` 等默认 webjars 路径返回 404，不能绕过 `/api/v1/` 受控命名空间；Springdoc 自身映射在 `/api/v1/swagger-ui/**` 下的只读资源仅在显式启用后可用。
 - **契约内容**：标题 `Open Kindle RSS API`、版本 `v1`、相对站点根路径 server `/`；安全方案 `cookieSession`（`apiKey`、`in: cookie`、`name: okr_session`）。除 `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/verify`、`POST /api/v1/auth/logout` 外，所有操作声明 `cookieSession` 安全要求；受保护写操作（`POST`/`PUT`/`PATCH`/`DELETE`）声明必填 `X-CSRF-Token` 请求头，`POST /api/v1/auth/logout` 声明可选（携带会话 Cookie 时必填），公开 `magic-link`/`verify` 不声明 CSRF 头。内部参数解析类型 `AuthenticatedSession` 不作为查询参数暴露，`AuthenticatedSession`/`UserAccount` 内部 schema 不进入公开契约；Actuator 端点不进入文档；契约仅含字段结构，不包含完整邮箱/secret 样例值。
 - **版本化快照与维护**：`docs/openapi/open-kindle-rss-v1.json` 纳入版本控制（`.gitignore` 显式放行），由 `OpenApiIntegrationTest` 比较运行时生成文档与快照，并断言契约不含 `password`/`secret`/示例邮箱或测试会话值。API 契约有意变更时先更新本文，再在 `open-kindle-rss-backend` 执行 `JAVA_HOME=<jdk25> ./mvnw -B -Dtest=OpenApiIntegrationTest -Dopenapi.updateSnapshot=true test` 显式更新快照并审查差异；未显式更新时快照不一致会使 `verify` 失败。测试证据见 docs/14、docs/17。
