@@ -9,14 +9,39 @@
     "url" : "/",
     "description" : "当前站点根路径"
   } ],
+  "tags" : [ {
+    "name" : "条目",
+    "description" : "条目列表与搜索、详情、正文重试与收藏状态"
+  }, {
+    "name" : "投递与 EPUB",
+    "description" : "投递计划、只读候选预览、EPUB 批次管理、显式发送与下载"
+  }, {
+    "name" : "认证",
+    "description" : "magic link 登录、会话查询与登出"
+  }, {
+    "name" : "来源目录",
+    "description" : "共享 Feed 来源目录浏览、搜索与手动 URL 发现"
+  }, {
+    "name" : "订阅管理",
+    "description" : "当前用户订阅列表、创建、更新、取消、批量操作与刷新"
+  }, {
+    "name" : "收藏",
+    "description" : "当前用户收藏条目列表"
+  }, {
+    "name" : "过滤规则",
+    "description" : "当前用户过滤规则 CRUD 与只读预览"
+  } ],
   "paths" : {
     "/api/v1/entries/{id}/favorite" : {
       "put" : {
-        "tags" : [ "entry-controller" ],
-        "operationId" : "favorite",
+        "tags" : [ "条目" ],
+        "summary" : "收藏条目",
+        "description" : "幂等设置当前用户对条目的收藏状态。",
+        "operationId" : "favoriteEntry",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "条目主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -48,11 +73,14 @@
         } ]
       },
       "delete" : {
-        "tags" : [ "entry-controller" ],
-        "operationId" : "unfavorite",
+        "tags" : [ "条目" ],
+        "summary" : "取消收藏条目",
+        "description" : "幂等移除当前用户对该条目的收藏状态。",
+        "operationId" : "unfavoriteEntry",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "条目主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -79,8 +107,10 @@
     },
     "/api/v1/delivery-plan" : {
       "get" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "getPlan",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "读取当前用户投递计划",
+        "description" : "返回脱敏收件邮箱、时区、本地时间、窗口策略与计划版本；尚未配置时返回 404。",
+        "operationId" : "getDeliveryPlan",
         "parameters" : [ ],
         "responses" : {
           "200" : {
@@ -99,8 +129,10 @@
         } ]
       },
       "put" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "savePlan",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "保存当前用户投递计划",
+        "description" : "校验收件邮箱、IANA 时区、本地时间与受白名单约束的调度配置后保存；首次创建 planVersion=1，之后每次保存递增版本。",
+        "operationId" : "saveDeliveryPlan",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -139,8 +171,10 @@
     },
     "/api/v1/subscriptions" : {
       "get" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "list",
+        "tags" : [ "订阅管理" ],
+        "summary" : "列出当前用户订阅",
+        "description" : "返回当前用户全部订阅及其共享来源展示与最近轮询信息。",
+        "operationId" : "listSubscriptions",
         "parameters" : [ ],
         "responses" : {
           "200" : {
@@ -159,8 +193,10 @@
         } ]
       },
       "post" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "create",
+        "tags" : [ "订阅管理" ],
+        "summary" : "订阅共享来源",
+        "description" : "为当前用户创建或恢复订阅；本次新建返回 201，已存在并更新时返回 200。",
+        "operationId" : "createSubscription",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -174,7 +210,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/CreateRequest"
+                "$ref" : "#/components/schemas/SubscriptionCreateRequest"
               }
             }
           },
@@ -199,11 +235,14 @@
     },
     "/api/v1/subscriptions/{id}/refresh" : {
       "post" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "refresh",
+        "tags" : [ "订阅管理" ],
+        "summary" : "手动刷新订阅源",
+        "description" : "同步执行一次受限轮询并返回结果摘要；不改变订阅设置。",
+        "operationId" : "refreshSubscription",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "订阅主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -237,8 +276,10 @@
     },
     "/api/v1/subscriptions/bulk" : {
       "post" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "bulk",
+        "tags" : [ "订阅管理" ],
+        "summary" : "批量执行订阅操作",
+        "description" : "按输入顺序逐项执行 SUBSCRIBE、UNSUBSCRIBE 或 UPDATE；每项独立事务并返回逐项结果，允许部分成功。",
+        "operationId" : "bulkSubscriptions",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -277,8 +318,10 @@
     },
     "/api/v1/filter-rules" : {
       "get" : {
-        "tags" : [ "filter-rule-controller" ],
-        "operationId" : "list_1",
+        "tags" : [ "过滤规则" ],
+        "summary" : "列出当前用户过滤规则",
+        "description" : "按应用顺序返回当前用户的全部过滤规则。",
+        "operationId" : "listFilterRules",
         "parameters" : [ ],
         "responses" : {
           "200" : {
@@ -297,8 +340,10 @@
         } ]
       },
       "post" : {
-        "tags" : [ "filter-rule-controller" ],
-        "operationId" : "create_1",
+        "tags" : [ "过滤规则" ],
+        "summary" : "创建过滤规则",
+        "description" : "校验字段、操作符、长度与作用域后创建规则；当前仅支持 CONTAINS、NOT_CONTAINS 与 EQUALS。",
+        "operationId" : "createFilterRule",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -312,7 +357,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/CreateRequest"
+                "$ref" : "#/components/schemas/FilterRuleCreateRequest"
               }
             }
           },
@@ -337,8 +382,10 @@
     },
     "/api/v1/filter-rules/preview" : {
       "post" : {
-        "tags" : [ "filter-rule-controller" ],
-        "operationId" : "preview",
+        "tags" : [ "过滤规则" ],
+        "summary" : "只读预览过滤规则效果",
+        "description" : "对近期条目应用当前用户已启用规则，返回逐条命中结果与统计；不写入规则或条目状态。",
+        "operationId" : "previewFilterRules",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -352,7 +399,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/PreviewRequest"
+                "$ref" : "#/components/schemas/FilterRulePreviewRequest"
               }
             }
           }
@@ -376,11 +423,14 @@
     },
     "/api/v1/entries/{id}/content/retry" : {
       "post" : {
-        "tags" : [ "entry-controller" ],
-        "operationId" : "retryContent",
+        "tags" : [ "条目" ],
+        "summary" : "重试条目正文抓取",
+        "description" : "为当前用户可见且可重试的条目重新排入正文抓取；不存在或归属其他用户时返回 404。",
+        "operationId" : "retryEntryContent",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "条目主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -414,8 +464,10 @@
     },
     "/api/v1/delivery/preview" : {
       "post" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "preview_1",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "只读预览投递候选",
+        "description" : "按当前计划窗口与过滤规则计算候选条目与体积估算；不创建批次、不修改计划、不发送邮件。",
+        "operationId" : "previewDelivery",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -429,7 +481,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/PreviewRequest"
+                "$ref" : "#/components/schemas/DeliveryPreviewRequest"
               }
             }
           }
@@ -453,11 +505,14 @@
     },
     "/api/v1/delivery/batches" : {
       "get" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "listBatches",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "分页列出投递批次",
+        "description" : "按创建时间倒序返回当前用户的批次摘要，不暴露内部存储路径或存储凭据。",
+        "operationId" : "listDeliveryBatches",
         "parameters" : [ {
           "name" : "limit",
           "in" : "query",
+          "description" : "每页数量上限；缺省使用服务端默认值",
           "required" : false,
           "schema" : {
             "type" : "integer",
@@ -466,6 +521,7 @@
         }, {
           "name" : "cursor",
           "in" : "query",
+          "description" : "上一页返回的 opaque 游标；首页不传",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -488,15 +544,19 @@
         } ]
       },
       "post" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "createBatch",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "手动登记 EPUB 批次",
+        "description" : "按当前计划窗口创建不可变候选快照并登记批次；通过 Idempotency-Key 请求头保证幂等，新建返回 201，命中幂等键返回已有批次 200。",
+        "operationId" : "createDeliveryBatch",
         "parameters" : [ {
           "name" : "Idempotency-Key",
           "in" : "header",
+          "description" : "幂等键（UUID）；同一用户相同键重复创建时返回既有批次",
           "required" : false,
           "schema" : {
             "type" : "string"
-          }
+          },
+          "example" : "3fa85f64-5717-4562-b3fc-2c963f66afa6"
         }, {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -534,11 +594,14 @@
     },
     "/api/v1/delivery/batches/{id}/send" : {
       "post" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "sendBatch",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "发送 READY 批次或确认重发",
+        "description" : "对 READY 批次立即执行 SMTP 发送；对已结束批次需显式提交 confirmResend=true，克隆原快照创建新批次重发并保留来源审计。新建重发返回 201，直接发送返回 200。",
+        "operationId" : "sendDeliveryBatch",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "批次主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -581,11 +644,14 @@
     },
     "/api/v1/delivery/batches/{id}/cancel" : {
       "post" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "cancelBatch",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "取消等待中的批次",
+        "description" : "仅允许取消尚未开始构建的批次；取消后返回批次详情。",
+        "operationId" : "cancelDeliveryBatch",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "批次主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -619,8 +685,10 @@
     },
     "/api/v1/catalog/discover" : {
       "post" : {
-        "tags" : [ "catalog-controller" ],
-        "operationId" : "discover",
+        "tags" : [ "来源目录" ],
+        "summary" : "通过手动 URL 发现 Feed",
+        "description" : "对给定 URL 执行受限抓取与安全校验，探测 RSS/Atom/RDF 或 HTML 中的替代 Feed；仅写入共享来源目录，不自动创建当前用户订阅。",
+        "operationId" : "discoverFeed",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
           "in" : "header",
@@ -659,8 +727,10 @@
     },
     "/api/v1/auth/verify" : {
       "post" : {
-        "tags" : [ "auth-controller" ],
-        "operationId" : "verify",
+        "tags" : [ "认证" ],
+        "summary" : "校验 magic link 并建立会话",
+        "description" : "成功时写入 HttpOnly okr_session Cookie，并返回当前用户、会话过期时间与匹配的 CSRF 令牌。",
+        "operationId" : "verifyMagicLink",
         "requestBody" : {
           "content" : {
             "application/json" : {
@@ -687,7 +757,9 @@
     },
     "/api/v1/auth/magic-link" : {
       "post" : {
-        "tags" : [ "auth-controller" ],
+        "tags" : [ "认证" ],
+        "summary" : "请求登录 magic link",
+        "description" : "对允许登录的邮箱发送一次性登录链接；无论邮箱是否存在均返回 202 与统一确认文案。",
         "operationId" : "requestMagicLink",
         "requestBody" : {
           "content" : {
@@ -715,7 +787,9 @@
     },
     "/api/v1/auth/logout" : {
       "post" : {
-        "tags" : [ "auth-controller" ],
+        "tags" : [ "认证" ],
+        "summary" : "登出当前会话",
+        "description" : "撤销当前会话并清除 Cookie；未携带会话 Cookie 时幂等返回 204。",
         "operationId" : "logout",
         "parameters" : [ {
           "name" : "X-CSRF-Token",
@@ -735,11 +809,14 @@
     },
     "/api/v1/subscriptions/{id}" : {
       "delete" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "delete",
+        "tags" : [ "订阅管理" ],
+        "summary" : "取消订阅",
+        "description" : "删除当前用户的订阅关系；不存在或不属于当前用户时返回 404。",
+        "operationId" : "deleteSubscription",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "订阅主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -764,11 +841,14 @@
         } ]
       },
       "patch" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "update",
+        "tags" : [ "订阅管理" ],
+        "summary" : "更新订阅设置",
+        "description" : "更新当前用户订阅的启用状态或显示名称；不存在或不属于当前用户时返回 404。",
+        "operationId" : "updateSubscription",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "订阅主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -787,7 +867,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/UpdateRequest"
+                "$ref" : "#/components/schemas/SubscriptionUpdateRequest"
               }
             }
           },
@@ -812,11 +892,14 @@
     },
     "/api/v1/filter-rules/{id}" : {
       "delete" : {
-        "tags" : [ "filter-rule-controller" ],
-        "operationId" : "delete_1",
+        "tags" : [ "过滤规则" ],
+        "summary" : "删除过滤规则",
+        "description" : "删除当前用户的过滤规则；不存在或不属于当前用户时返回 404。",
+        "operationId" : "deleteFilterRule",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "过滤规则主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -841,11 +924,14 @@
         } ]
       },
       "patch" : {
-        "tags" : [ "filter-rule-controller" ],
-        "operationId" : "update_1",
+        "tags" : [ "过滤规则" ],
+        "summary" : "更新过滤规则",
+        "description" : "仅更新请求中提交的字段；显式提交 subscriptionId: null 可清除订阅作用域。",
+        "operationId" : "updateFilterRule",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "过滤规则主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -864,7 +950,7 @@
           "content" : {
             "application/json" : {
               "schema" : {
-                "$ref" : "#/components/schemas/UpdateRequest"
+                "$ref" : "#/components/schemas/FilterRuleUpdateRequest"
               }
             }
           },
@@ -889,11 +975,14 @@
     },
     "/api/v1/subscriptions/{id}/status" : {
       "get" : {
-        "tags" : [ "subscription-controller" ],
-        "operationId" : "status",
+        "tags" : [ "订阅管理" ],
+        "summary" : "读取订阅最近状态",
+        "description" : "返回订阅与共享来源信息，以及共享来源当前已入库条目总数。",
+        "operationId" : "getSubscriptionStatus",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "订阅主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -919,11 +1008,14 @@
     },
     "/api/v1/favorites" : {
       "get" : {
-        "tags" : [ "favorite-controller" ],
-        "operationId" : "list_2",
+        "tags" : [ "收藏" ],
+        "summary" : "列出当前用户收藏条目",
+        "description" : "按收藏时间倒序游标分页返回当前用户自己的收藏，不暴露其他用户收藏状态。",
+        "operationId" : "listFavorites",
         "parameters" : [ {
           "name" : "limit",
           "in" : "query",
+          "description" : "每页数量上限；缺省使用服务端默认值",
           "required" : false,
           "schema" : {
             "type" : "integer",
@@ -932,6 +1024,7 @@
         }, {
           "name" : "cursor",
           "in" : "query",
+          "description" : "上一页返回的 opaque 游标；首页不传",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -956,11 +1049,14 @@
     },
     "/api/v1/entries" : {
       "get" : {
-        "tags" : [ "entry-controller" ],
-        "operationId" : "list_3",
+        "tags" : [ "条目" ],
+        "summary" : "列出与搜索可见条目",
+        "description" : "仅返回当前用户订阅来源中的条目，支持关键词、来源、时间范围、收藏状态过滤与游标分页。",
+        "operationId" : "listEntries",
         "parameters" : [ {
           "name" : "query",
           "in" : "query",
+          "description" : "在标题、作者、摘要等字段中匹配的关键词",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -968,6 +1064,7 @@
         }, {
           "name" : "feedSourceId",
           "in" : "query",
+          "description" : "限定来源主键",
           "required" : false,
           "schema" : {
             "type" : "string",
@@ -976,6 +1073,7 @@
         }, {
           "name" : "from",
           "in" : "query",
+          "description" : "起始时间（含）的 ISO-8601 时间戳",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -983,6 +1081,7 @@
         }, {
           "name" : "to",
           "in" : "query",
+          "description" : "结束时间（不含）的 ISO-8601 时间戳",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -990,6 +1089,7 @@
         }, {
           "name" : "favorite",
           "in" : "query",
+          "description" : "按当前用户收藏状态过滤；缺省表示不过滤",
           "required" : false,
           "schema" : {
             "type" : "boolean"
@@ -997,6 +1097,7 @@
         }, {
           "name" : "limit",
           "in" : "query",
+          "description" : "每页数量上限；缺省使用服务端默认值",
           "required" : false,
           "schema" : {
             "type" : "integer",
@@ -1005,6 +1106,7 @@
         }, {
           "name" : "cursor",
           "in" : "query",
+          "description" : "上一页返回的 opaque 游标；首页不传",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -1029,11 +1131,14 @@
     },
     "/api/v1/entries/{id}" : {
       "get" : {
-        "tags" : [ "entry-controller" ],
-        "operationId" : "detail",
+        "tags" : [ "条目" ],
+        "summary" : "读取条目详情",
+        "description" : "返回条目元数据及正文抓取状态；仅正文 READY 时包含净化 HTML 与纯文本。",
+        "operationId" : "getEntryDetail",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "条目主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -1059,11 +1164,14 @@
     },
     "/api/v1/delivery/batches/{id}" : {
       "get" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "batchDetail",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "读取批次详情",
+        "description" : "返回当前用户的批次摘要、不可变条目快照与投递尝试列表；不存在或不属于当前用户时返回 404。",
+        "operationId" : "getDeliveryBatch",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "批次主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -1089,11 +1197,14 @@
     },
     "/api/v1/delivery/batches/{id}/download" : {
       "get" : {
-        "tags" : [ "delivery-controller" ],
-        "operationId" : "downloadBatch",
+        "tags" : [ "投递与 EPUB" ],
+        "summary" : "下载批次 EPUB",
+        "description" : "受保护下载当前用户已生成的 EPUB 文件，响应禁止缓存且不暴露内部存储路径。",
+        "operationId" : "downloadDeliveryBatch",
         "parameters" : [ {
           "name" : "id",
           "in" : "path",
+          "description" : "批次主键",
           "required" : true,
           "schema" : {
             "type" : "string",
@@ -1120,11 +1231,14 @@
     },
     "/api/v1/catalog/feeds" : {
       "get" : {
-        "tags" : [ "catalog-controller" ],
-        "operationId" : "list_4",
+        "tags" : [ "来源目录" ],
+        "summary" : "浏览与搜索 Feed 来源目录",
+        "description" : "按可选关键词游标分页返回共享来源，并标记当前用户是否已订阅以及对应订阅 ID。",
+        "operationId" : "listCatalogFeeds",
         "parameters" : [ {
           "name" : "query",
           "in" : "query",
+          "description" : "匹配来源标题、描述、Feed 地址或站点地址的关键词",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -1132,6 +1246,7 @@
         }, {
           "name" : "limit",
           "in" : "query",
+          "description" : "每页数量上限；缺省使用服务端默认值",
           "required" : false,
           "schema" : {
             "type" : "integer",
@@ -1140,6 +1255,7 @@
         }, {
           "name" : "cursor",
           "in" : "query",
+          "description" : "上一页返回的 opaque 游标；首页不传",
           "required" : false,
           "schema" : {
             "type" : "string"
@@ -1164,8 +1280,10 @@
     },
     "/api/v1/auth/me" : {
       "get" : {
-        "tags" : [ "auth-controller" ],
-        "operationId" : "me",
+        "tags" : [ "认证" ],
+        "summary" : "读取当前登录会话",
+        "description" : "返回当前用户、会话过期时间与匹配的 CSRF 令牌。",
+        "operationId" : "getCurrentSession",
         "parameters" : [ ],
         "responses" : {
           "200" : {
@@ -1189,99 +1307,130 @@
     "schemas" : {
       "FavoriteResponse" : {
         "type" : "object",
+        "description" : "收藏状态响应",
         "properties" : {
           "entryId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "条目主键"
           },
           "favorite" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "设置后的收藏状态"
           }
         }
       },
       "JsonNode" : { },
       "PutPlanRequest" : {
         "type" : "object",
+        "description" : "保存投递计划请求",
         "properties" : {
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否启用定时投递；缺省或 null 按 false 处理"
           },
           "kindleEmail" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "Kindle 收件邮箱；保存后响应仅返回脱敏值"
           },
           "timezone" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "IANA 时区 ID，不接受固定偏移",
+            "example" : "Asia/Shanghai"
           },
           "localTime" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "本地投递时间，ISO 本地时间且要求整秒",
+            "example" : "08:30:00"
           },
           "scheduleConfig" : {
-            "$ref" : "#/components/schemas/JsonNode"
+            "$ref" : "#/components/schemas/JsonNode",
+            "description" : "调度配置；当前仅支持 windowPolicy=DAILY_V1，缺省使用默认窗口策略"
           }
         }
       },
       "DeliveryPlanView" : {
         "type" : "object",
+        "description" : "投递计划视图；仅返回脱敏收件邮箱与公开调度配置",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "计划主键"
           },
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否启用定时投递"
           },
           "kindleEmailMasked" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "脱敏后的 Kindle 收件邮箱"
           },
           "timezone" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "IANA 时区标识",
+            "example" : "Asia/Shanghai"
           },
           "localTime" : {
             "type" : "string",
-            "format" : "time-local"
+            "format" : "time-local",
+            "description" : "本地投递时间（HH:mm:ss）",
+            "example" : "08:30:00"
           },
           "scheduleConfig" : {
-            "$ref" : "#/components/schemas/ScheduleConfigView"
+            "$ref" : "#/components/schemas/ScheduleConfigView",
+            "description" : "规范化后的调度配置"
           },
           "ruleVersion" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "窗口规则版本号"
           },
           "planVersion" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "计划版本号；每次保存递增"
           },
           "updatedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近更新时间（UTC）"
           }
         }
       },
       "PlanResponse" : {
         "type" : "object",
+        "description" : "当前用户投递计划响应",
         "properties" : {
           "plan" : {
-            "$ref" : "#/components/schemas/DeliveryPlanView"
+            "$ref" : "#/components/schemas/DeliveryPlanView",
+            "description" : "投递计划视图"
           }
         }
       },
       "ScheduleConfigView" : {
         "type" : "object",
+        "description" : "按服务端白名单保存的调度配置",
         "properties" : {
           "windowPolicy" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "窗口规则名称，当前仅支持 DAILY_V1",
+            "example" : "DAILY_V1"
           }
         }
       },
-      "CreateRequest" : {
+      "SubscriptionCreateRequest" : {
         "type" : "object",
+        "description" : "订阅共享来源请求",
         "properties" : {
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "要订阅的共享来源主键"
           },
           "displayName" : {
             "type" : "string",
+            "description" : "可选显示名称；缺省使用来源标题",
             "maxLength" : 200,
             "minLength" : 0
           }
@@ -1290,147 +1439,189 @@
       },
       "CreateResponse" : {
         "type" : "object",
+        "description" : "订阅创建结果",
         "properties" : {
           "subscription" : {
-            "$ref" : "#/components/schemas/SubscriptionView"
+            "$ref" : "#/components/schemas/SubscriptionView",
+            "description" : "订阅视图"
           },
           "created" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "本次是否新建订阅；false 表示已存在并更新"
           }
         }
       },
       "SubscriptionView" : {
         "type" : "object",
+        "description" : "订阅展示模型，组合订阅设置与共享来源信息",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "订阅主键"
           },
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "共享来源主键"
           },
           "feedUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "规范化后的 Feed 地址"
           },
           "siteUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源站点主页，可为空"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题，可为空"
           },
           "description" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源描述，可为空"
           },
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "订阅是否启用"
           },
           "displayName" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "用户设置的显示名称，可为空"
           },
           "groupId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "分组 ID，可为空"
           },
           "feedStatus" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源状态，例如 ACTIVE、DISABLED、INVALID"
           },
           "pollStatus" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "轮询状态，例如 IDLE、POLLING、RETRY_WAIT"
           },
           "lastPolledAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近轮询时间，可为空"
           },
           "nextPollAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "下次计划轮询时间，可为空"
           },
           "failureCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "连续失败次数"
           },
           "lastErrorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "最近失败错误码，可为空"
           },
           "createdAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "创建时间（UTC）"
           },
           "updatedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近更新时间（UTC）"
           }
         }
       },
       "PollOutcome" : {
         "type" : "object",
+        "description" : "单次轮询结果摘要",
         "properties" : {
           "pollRunId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "轮询记录主键"
           },
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "来源主键"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "轮询状态：SUCCESS、NOT_MODIFIED 或 FAILED",
+            "example" : "SUCCESS"
           },
           "httpStatus" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "远端 HTTP 状态码，可为空"
           },
           "entriesSeen" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "本次解析到的条目数"
           },
           "entriesInserted" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "本次新插入的条目数"
           },
           "errorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "失败错误码，可为空"
           },
           "polledAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "本次完成时间（UTC）"
           },
           "etag" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "本次响应或沿用的 ETag，可为空"
           },
           "lastModified" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "本次响应或沿用的 Last-Modified，可为空"
           }
         }
       },
       "RefreshResponse" : {
         "type" : "object",
+        "description" : "手动刷新订阅响应",
         "properties" : {
           "poll" : {
-            "$ref" : "#/components/schemas/PollOutcome"
+            "$ref" : "#/components/schemas/PollOutcome",
+            "description" : "本次轮询结果摘要"
           }
         }
       },
       "BulkOperationRequest" : {
         "type" : "object",
+        "description" : "单条批量操作；不同操作类型使用不同字段",
         "properties" : {
           "type" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "操作类型：SUBSCRIBE、UNSUBSCRIBE 或 UPDATE",
+            "example" : "SUBSCRIBE"
           },
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "SUBSCRIBE 操作使用的共享来源主键"
           },
           "subscriptionId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "UNSUBSCRIBE/UPDATE 操作使用的订阅主键"
           },
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "UPDATE 操作的新启用状态"
           },
           "displayName" : {
             "type" : "string",
+            "description" : "SUBSCRIBE/UPDATE 操作使用的显示名称",
             "maxLength" : 200,
             "minLength" : 0
           }
@@ -1438,9 +1629,11 @@
       },
       "BulkRequest" : {
         "type" : "object",
+        "description" : "批量订阅操作请求",
         "properties" : {
           "operations" : {
             "type" : "array",
+            "description" : "按顺序执行的批量操作列表，最多 500 项",
             "items" : {
               "$ref" : "#/components/schemas/BulkOperationRequest"
             },
@@ -1452,9 +1645,11 @@
       },
       "BulkResponse" : {
         "type" : "object",
+        "description" : "批量订阅操作响应",
         "properties" : {
           "results" : {
             "type" : "array",
+            "description" : "与输入顺序一致的逐项结果",
             "items" : {
               "$ref" : "#/components/schemas/BulkResult"
             }
@@ -1463,148 +1658,222 @@
       },
       "BulkResult" : {
         "type" : "object",
+        "description" : "单条批量操作结果",
         "properties" : {
           "index" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "对应输入操作的从 0 开始索引"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "操作状态：OK 或 ERROR",
+            "example" : "OK"
           },
           "subscriptionId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "成功操作关联的订阅主键，失败时为空"
           },
           "created" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "SUBSCRIBE 成功时是否本次新建订阅"
           },
           "errorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "失败时的稳定错误码，成功时为空"
           },
           "message" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "失败时的可展示文案，成功时为空"
           },
           "retryable" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "失败是否可重试"
+          }
+        }
+      },
+      "FilterRuleCreateRequest" : {
+        "type" : "object",
+        "description" : "创建过滤规则请求",
+        "properties" : {
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "可选作用域订阅 ID；省略或 null 表示用户级规则"
+          },
+          "name" : {
+            "type" : "string",
+            "description" : "规则名称，按服务端校验规则必填并限制长度"
+          },
+          "field" : {
+            "type" : "string",
+            "description" : "匹配字段：TITLE、AUTHOR、SUMMARY 或 BODY",
+            "example" : "TITLE"
+          },
+          "operator" : {
+            "type" : "string",
+            "description" : "匹配操作符：CONTAINS、NOT_CONTAINS 或 EQUALS（REGEX 当前未启用）",
+            "example" : "CONTAINS"
+          },
+          "value" : {
+            "type" : "string",
+            "description" : "匹配值，按服务端校验规则必填并限制长度"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "是否启用；缺省按服务端默认值处理"
           }
         }
       },
       "FilterRuleResponse" : {
         "type" : "object",
+        "description" : "单条过滤规则响应",
         "properties" : {
           "rule" : {
-            "$ref" : "#/components/schemas/FilterRuleView"
+            "$ref" : "#/components/schemas/FilterRuleView",
+            "description" : "过滤规则视图"
           }
         }
       },
       "FilterRuleView" : {
         "type" : "object",
+        "description" : "过滤规则展示模型",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "规则主键"
           },
           "subscriptionId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "可选作用域订阅；为空表示用户级规则"
           },
           "name" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "规则名称"
           },
           "field" : {
             "type" : "string",
+            "description" : "匹配字段",
             "enum" : [ "TITLE", "AUTHOR", "SUMMARY", "BODY" ]
           },
           "operator" : {
             "type" : "string",
+            "description" : "匹配操作符",
             "enum" : [ "CONTAINS", "NOT_CONTAINS", "EQUALS", "REGEX" ]
           },
           "value" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "匹配值"
           },
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否启用"
           },
           "position" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "展示与应用顺序"
           },
           "createdAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "创建时间（UTC）"
           },
           "updatedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近更新时间（UTC）"
           }
         }
       },
-      "PreviewRequest" : {
+      "FilterRulePreviewRequest" : {
         "type" : "object",
+        "description" : "过滤规则只读预览请求",
         "properties" : {
           "limit" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "评估条目数量上限；缺省使用服务端默认值"
           }
         }
       },
       "EntrySummary" : {
         "type" : "object",
+        "description" : "当前用户可见条目的元数据摘要",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "条目主键"
           },
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "所属共享来源主键"
           },
           "sourceTitle" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题，可为空"
           },
           "sourceSiteUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源站点地址，可为空"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "条目标题"
           },
           "author" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "作者，可为空"
           },
           "summary" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "条目摘要，可为空"
           },
           "canonicalUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "原文地址，可为空"
           },
           "publishedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "发布时间，可为空"
           },
           "firstSeenAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "首次抓取时间（UTC）"
           },
           "lastSeenAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近可见时间（UTC）"
           },
           "favorite" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "当前用户是否已收藏"
           }
         }
       },
       "FilterPreviewItem" : {
         "type" : "object",
+        "description" : "单条过滤规则预览结果：是否被排除及命中的规则",
         "properties" : {
           "entry" : {
-            "$ref" : "#/components/schemas/EntrySummary"
+            "$ref" : "#/components/schemas/EntrySummary",
+            "description" : "条目元数据"
           },
           "excluded" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否存在至少一条命中的启用规则（命中即排除）"
           },
           "matchedRuleIds" : {
             "type" : "array",
+            "description" : "命中的启用规则 ID，按规则顺序排列",
             "items" : {
               "type" : "string",
               "format" : "uuid"
@@ -1614,237 +1883,310 @@
       },
       "FilterPreviewSummary" : {
         "type" : "object",
+        "description" : "过滤规则预览统计",
         "properties" : {
           "evaluated" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "评估的条目数"
           },
           "excluded" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "被排除的条目数"
           },
           "included" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "未被排除的条目数"
           }
         }
       },
       "FilterPreviewView" : {
         "type" : "object",
+        "description" : "过滤规则只读预览响应；不持久化任何规则或条目状态",
         "properties" : {
           "enabledRuleCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "当前用户启用的规则总数"
           },
           "items" : {
             "type" : "array",
+            "description" : "逐条评估结果",
             "items" : {
               "$ref" : "#/components/schemas/FilterPreviewItem"
             }
           },
           "summary" : {
-            "$ref" : "#/components/schemas/FilterPreviewSummary"
+            "$ref" : "#/components/schemas/FilterPreviewSummary",
+            "description" : "汇总统计"
           }
         }
       },
       "ArticleContentView" : {
         "type" : "object",
+        "description" : "条目正文状态与净化内容；仅 READY 状态返回净化 HTML 与纯文本",
         "properties" : {
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "正文状态，例如 PENDING、FETCHING、READY、FAILED"
           },
           "sanitizedHtml" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "净化后的正文 HTML，仅 READY 时非空"
           },
           "plainText" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "正文纯文本，仅 READY 时非空"
           },
           "extractorName" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "提取器名称，可为空"
           },
           "processorVersion" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "处理管线版本，可为空"
           },
           "fetchedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近一次成功抓取时间，可为空"
           },
           "attemptCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "已尝试次数"
           },
           "nextAttemptAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "下次自动重试时间，可为空"
           },
           "lastErrorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "最近错误码，可为空"
           },
           "retryable" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "当前状态是否允许再次请求重试"
           }
         }
       },
       "RetryResponse" : {
         "type" : "object",
+        "description" : "正文抓取重试响应",
         "properties" : {
           "content" : {
-            "$ref" : "#/components/schemas/ArticleContentView"
+            "$ref" : "#/components/schemas/ArticleContentView",
+            "description" : "重试后条目正文状态与可用内容"
+          }
+        }
+      },
+      "DeliveryPreviewRequest" : {
+        "type" : "object",
+        "description" : "投递预览请求；缺省请求体使用服务端当前时刻",
+        "properties" : {
+          "at" : {
+            "type" : "string",
+            "description" : "带偏移的 ISO-8601 时间戳；缺省时使用服务端当前时刻"
           }
         }
       },
       "DeliveryPreviewItem" : {
         "type" : "object",
+        "description" : "投递预览中的候选条目与内容包括估算",
         "properties" : {
           "entry" : {
-            "$ref" : "#/components/schemas/EntrySummary"
+            "$ref" : "#/components/schemas/EntrySummary",
+            "description" : "条目元数据"
           },
           "contentSource" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "内容来源：FULL_TEXT 表示 READY 净化正文，SUMMARY 表示安全摘要回退",
+            "example" : "FULL_TEXT"
           },
           "contentChars" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "所选内容字符数"
           },
           "estimatedBytes" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int64",
+            "description" : "纳入 EPUB 时的粗略 UTF-8 字节估算（含固定模板开销）"
           }
         }
       },
       "DeliveryPreviewSummary" : {
         "type" : "object",
+        "description" : "投递预览汇总；仅描述候选与估算，不表示已创建批次或发送邮件",
         "properties" : {
           "windowEntries" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "本次实际扫描的窗口内条目数（受 maxCandidates 限制）"
           },
           "excludedByRules" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "被启用过滤规则排除的条目数"
           },
           "included" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "最终纳入预览的条目数（不超过 maxItems）"
           },
           "truncated" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否存在通过规则但因 maxItems 上限而未纳入的条目"
           },
           "scanTruncated" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "窗口内条目数是否超过 maxCandidates 扫描上限"
           },
           "estimatedEpubBytes" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int64",
+            "description" : "估算 EPUB 字节数；空列表为 0，否则含容器固定开销"
           },
           "exceedsMaxEpubBytes" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "估算体积是否超过系统配置上限"
           }
         }
       },
       "DeliveryPreviewView" : {
         "type" : "object",
+        "description" : "投递候选只读预览响应；不创建批次、不修改计划、不发送邮件",
         "properties" : {
           "planVersion" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "预览使用的计划版本"
           },
           "ruleVersion" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "窗口规则版本"
           },
           "windowPolicy" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "窗口规则名称",
+            "example" : "DAILY_V1"
           },
           "timezone" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "计划使用的 IANA 时区"
           },
           "windowStart" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "窗口起点（含，UTC）"
           },
           "windowEnd" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "窗口终点（不含，UTC）"
           },
           "enabledRuleCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "当前用户启用的过滤规则数量"
           },
           "maxItems" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "单批最大条目数配置"
           },
           "maxEpubBytes" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int64",
+            "description" : "EPUB 最大字节数配置"
           },
           "items" : {
             "type" : "array",
+            "description" : "纳入预览的条目清单，按生效时间倒序",
             "items" : {
               "$ref" : "#/components/schemas/DeliveryPreviewItem"
             }
           },
           "summary" : {
-            "$ref" : "#/components/schemas/DeliveryPreviewSummary"
+            "$ref" : "#/components/schemas/DeliveryPreviewSummary",
+            "description" : "汇总与体积估算"
           }
         }
       },
       "CreateBatchRequest" : {
         "type" : "object",
+        "description" : "手动创建批次请求；缺省请求体使用服务端当前时刻",
         "properties" : {
           "at" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "带偏移的 ISO-8601 时间戳；缺省时使用服务端当前时刻"
           }
         }
       },
       "DeliveryAttemptView" : {
         "type" : "object",
+        "description" : "批次投递尝试视图；不包含收件地址哈希或 SMTP 对话内容",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "尝试主键"
           },
           "attemptNo" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "批次内尝试序号"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "尝试状态"
           },
           "startedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "开始时间（UTC），可为空"
           },
           "finishedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "结束时间（UTC），可为空"
           },
           "smtpMessageId" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "SMTP 返回的消息 ID，可为空"
           },
           "errorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "稳定错误码，可为空"
           },
           "sanitizedDetail" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "脱敏错误详情，可为空"
           }
         }
       },
       "DeliveryBatchDetailView" : {
         "type" : "object",
+        "description" : "单个批次详情：批次摘要、不可变条目快照与投递尝试列表",
         "properties" : {
           "batch" : {
-            "$ref" : "#/components/schemas/DeliveryBatchView"
+            "$ref" : "#/components/schemas/DeliveryBatchView",
+            "description" : "批次摘要"
           },
           "items" : {
             "type" : "array",
+            "description" : "按 ordinal 升序的不可变快照条目",
             "items" : {
               "$ref" : "#/components/schemas/DeliveryBatchItemView"
             }
           },
           "attempts" : {
             "type" : "array",
+            "description" : "按 attemptNo 升序的投递尝试",
             "items" : {
               "$ref" : "#/components/schemas/DeliveryAttemptView"
             }
@@ -1853,126 +2195,162 @@
       },
       "DeliveryBatchItemView" : {
         "type" : "object",
+        "description" : "批次快照条目视图；返回不可变元数据、内容来源与字符数，不回显完整正文",
         "properties" : {
           "feedEntryId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "源条目主键"
           },
           "ordinal" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "批次内从 0 开始的顺序号"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "标题快照"
           },
           "author" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "作者快照，可为空"
           },
           "sourceTitle" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题快照，可为空"
           },
           "url" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "原文链接快照，可为空"
           },
           "publishedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "发布时间快照，可为空"
           },
           "contentSource" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "内容来源：FULL_TEXT 或 SUMMARY"
           },
           "contentChars" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "快照内容字符数"
           }
         }
       },
       "DeliveryBatchView" : {
         "type" : "object",
+        "description" : "投递批次摘要；不暴露内部存储位置、租约持有者或完整收件邮箱",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "批次主键"
           },
           "triggerType" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "触发类型：SCHEDULED 或 MANUAL",
+            "example" : "MANUAL"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "批次状态"
           },
           "windowStart" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "窗口起点（含，UTC）"
           },
           "windowEnd" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "窗口终点（不含，UTC）"
           },
           "timezone" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "计算窗口使用的 IANA 时区"
           },
           "planVersion" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "创建批次时的计划版本"
           },
           "createdAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "创建时间（UTC）"
           },
           "buildStartedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "构建开始时间（UTC），可为空"
           },
           "readyAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "EPUB 可下载时间（UTC），可为空"
           },
           "sentAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "SMTP 接受时间（UTC），可为空"
           },
           "itemCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "批次快照条目数"
           },
           "epubFilename" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "EPUB 文件名，可为空"
           },
           "epubSha256" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "EPUB SHA-256 十六进制摘要，可为空"
           },
           "epubSizeBytes" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int64",
+            "description" : "EPUB 字节大小，可为空"
           },
           "epubGeneratorVersion" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "EPUB 生成器版本，可为空"
           },
           "epubTemplateVersion" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "EPUB 模板版本，可为空"
           },
           "lastErrorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "最近一次失败错误码，可为空"
           },
           "resentFromBatchId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "显式重发来源批次 ID，可为空"
           }
         }
       },
       "SendBatchRequest" : {
         "type" : "object",
+        "description" : "批次发送或确认重发请求",
         "properties" : {
           "confirmResend" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "是否确认对已结束批次重发；仅在需要重发时设为 true"
           }
         }
       },
       "DiscoverRequest" : {
         "type" : "object",
+        "description" : "手动 URL 发现 Feed 请求",
         "properties" : {
           "url" : {
             "type" : "string",
+            "description" : "待探测的 Feed 或包含替代 Feed 链接的网页 URL",
+            "example" : "https://example.org/feed.xml",
             "maxLength" : 2048,
             "minLength" : 0
           }
@@ -1981,55 +2359,70 @@
       },
       "DiscoverResponse" : {
         "type" : "object",
+        "description" : "手动 URL 发现结果",
         "properties" : {
           "source" : {
-            "$ref" : "#/components/schemas/FeedSourceView"
+            "$ref" : "#/components/schemas/FeedSourceView",
+            "description" : "已登记或已存在的共享来源"
           },
           "created" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "本次请求是否新建了来源；false 表示复用已有来源"
           }
         }
       },
       "FeedSourceView" : {
         "type" : "object",
+        "description" : "共享 Feed 来源的公开信息",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "共享来源主键"
           },
           "feedUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "规范化后的 Feed 地址"
           },
           "siteUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源站点主页，可为空"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题，可为空"
           },
           "description" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源描述，可为空"
           },
           "language" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源声明语言，可为空"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源状态，例如 ACTIVE、DISABLED、INVALID"
           },
           "createdAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "创建时间（UTC）"
           },
           "updatedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近更新时间（UTC）"
           }
         }
       },
       "VerifyRequest" : {
         "type" : "object",
+        "description" : "magic link 令牌校验请求",
         "properties" : {
           "token" : {
             "type" : "string",
+            "description" : "邮件链接中携带的一次性不透明登录令牌",
             "maxLength" : 512,
             "minLength" : 0
           }
@@ -2038,44 +2431,55 @@
       },
       "SessionResponse" : {
         "type" : "object",
+        "description" : "登录会话响应；同时返回后续写请求所需的 CSRF 令牌",
         "properties" : {
           "user" : {
-            "$ref" : "#/components/schemas/UserView"
+            "$ref" : "#/components/schemas/UserView",
+            "description" : "当前登录用户"
           },
           "session" : {
-            "$ref" : "#/components/schemas/SessionView"
+            "$ref" : "#/components/schemas/SessionView",
+            "description" : "当前会话元数据"
           },
           "csrfToken" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "与当前会话绑定、用于 X-CSRF-Token 的令牌值"
           }
         }
       },
       "SessionView" : {
         "type" : "object",
+        "description" : "会话有效期信息",
         "properties" : {
           "expiresAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "会话过期时间（UTC）"
           }
         }
       },
       "UserView" : {
         "type" : "object",
+        "description" : "当前登录用户公开信息",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "用户主键"
           },
           "email" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "当前用户邮箱地址；不会返回其他用户邮箱"
           }
         }
       },
       "MagicLinkRequest" : {
         "type" : "object",
+        "description" : "magic link 登录请求",
         "properties" : {
           "email" : {
             "type" : "string",
+            "description" : "允许登录的邮箱地址",
             "maxLength" : 320,
             "minLength" : 0
           }
@@ -2084,20 +2488,26 @@
       },
       "MagicLinkRequestResponse" : {
         "type" : "object",
+        "description" : "magic link 请求的确认响应",
         "properties" : {
           "message" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "统一确认文案，不暴露邮箱是否存在或限流细节",
+            "example" : "If the address is allowed, a sign-in link has been sent."
           }
         }
       },
-      "UpdateRequest" : {
+      "SubscriptionUpdateRequest" : {
         "type" : "object",
+        "description" : "更新订阅设置请求；未提交字段保持原值",
         "properties" : {
           "enabled" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "新的启用状态"
           },
           "displayName" : {
             "type" : "string",
+            "description" : "新的显示名称",
             "maxLength" : 200,
             "minLength" : 0
           }
@@ -2105,17 +2515,57 @@
       },
       "SubscriptionResponse" : {
         "type" : "object",
+        "description" : "订阅更新响应",
         "properties" : {
           "subscription" : {
-            "$ref" : "#/components/schemas/SubscriptionView"
+            "$ref" : "#/components/schemas/SubscriptionView",
+            "description" : "更新后的订阅视图"
+          }
+        }
+      },
+      "FilterRuleUpdateRequest" : {
+        "type" : "object",
+        "description" : "过滤规则 PATCH 请求；仅提交的字段会被更新",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "新规则名称"
+          },
+          "field" : {
+            "type" : "string",
+            "description" : "新匹配字段：TITLE、AUTHOR、SUMMARY 或 BODY"
+          },
+          "operator" : {
+            "type" : "string",
+            "description" : "新匹配操作符：CONTAINS、NOT_CONTAINS 或 EQUALS"
+          },
+          "value" : {
+            "type" : "string",
+            "description" : "新匹配值"
+          },
+          "enabled" : {
+            "type" : "boolean",
+            "description" : "新启用状态"
+          },
+          "position" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "新排序位置"
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "作用域订阅 ID；显式提交 null 表示清除订阅作用域并改为用户级规则"
           }
         }
       },
       "SubscriptionListResponse" : {
         "type" : "object",
+        "description" : "当前用户订阅列表响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "订阅列表",
             "items" : {
               "$ref" : "#/components/schemas/SubscriptionView"
             }
@@ -2124,21 +2574,26 @@
       },
       "StatusResponse" : {
         "type" : "object",
+        "description" : "订阅最近状态响应",
         "properties" : {
           "subscription" : {
-            "$ref" : "#/components/schemas/SubscriptionView"
+            "$ref" : "#/components/schemas/SubscriptionView",
+            "description" : "订阅与共享源信息"
           },
           "entryCount" : {
             "type" : "integer",
-            "format" : "int64"
+            "format" : "int64",
+            "description" : "共享源当前已入库条目总数"
           }
         }
       },
       "FilterRuleListResponse" : {
         "type" : "object",
+        "description" : "过滤规则列表响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "按应用顺序排列的过滤规则",
             "items" : {
               "$ref" : "#/components/schemas/FilterRuleView"
             }
@@ -2147,171 +2602,215 @@
       },
       "FavoritePageResponse" : {
         "type" : "object",
+        "description" : "收藏条目分页响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "当前页收藏条目摘要",
             "items" : {
               "$ref" : "#/components/schemas/EntrySummary"
             }
           },
           "nextCursor" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "下一页 opaque 游标；没有更多数据时为 null"
           }
         }
       },
       "EntryPageResponse" : {
         "type" : "object",
+        "description" : "条目分页响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "当前页条目摘要",
             "items" : {
               "$ref" : "#/components/schemas/EntrySummary"
             }
           },
           "nextCursor" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "下一页 opaque 游标；没有更多数据时为 null"
           }
         }
       },
       "EntryDetailView" : {
         "type" : "object",
+        "description" : "条目详情：元数据、正文状态与净化正文（仅 READY 时返回内容）",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "条目主键"
           },
           "feedSourceId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "所属共享来源主键"
           },
           "sourceTitle" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题，可为空"
           },
           "sourceSiteUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源站点地址，可为空"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "条目标题"
           },
           "author" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "作者，可为空"
           },
           "summary" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "条目摘要，可为空"
           },
           "canonicalUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "原文地址，可为空"
           },
           "publishedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "发布时间，可为空"
           },
           "firstSeenAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "首次抓取时间（UTC）"
           },
           "lastSeenAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近可见时间（UTC）"
           },
           "favorite" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "当前用户是否已收藏"
           },
           "content" : {
-            "$ref" : "#/components/schemas/ArticleContentView"
+            "$ref" : "#/components/schemas/ArticleContentView",
+            "description" : "正文状态与净化内容"
           }
         }
       },
       "EntryResponse" : {
         "type" : "object",
+        "description" : "条目详情响应",
         "properties" : {
           "entry" : {
-            "$ref" : "#/components/schemas/EntryDetailView"
+            "$ref" : "#/components/schemas/EntryDetailView",
+            "description" : "条目元数据与正文状态"
           }
         }
       },
       "DeliveryBatchPageView" : {
         "type" : "object",
+        "description" : "当前用户投递批次分页响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "当前页批次摘要，按创建时间倒序",
             "items" : {
               "$ref" : "#/components/schemas/DeliveryBatchView"
             }
           },
           "nextCursor" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "下一页 opaque 游标；没有更多数据时为 null"
           }
         }
       },
       "CatalogFeedView" : {
         "type" : "object",
+        "description" : "来源目录条目：共享来源信息与当前用户订阅标记",
         "properties" : {
           "id" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "共享来源主键"
           },
           "feedUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "规范化后的 Feed 地址"
           },
           "siteUrl" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源站点主页，可为空"
           },
           "title" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源标题，可为空"
           },
           "description" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源描述，可为空"
           },
           "language" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源声明语言，可为空"
           },
           "status" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "来源状态，例如 ACTIVE、DISABLED、INVALID"
           },
           "subscribed" : {
-            "type" : "boolean"
+            "type" : "boolean",
+            "description" : "当前用户是否已订阅该来源"
           },
           "subscriptionId" : {
             "type" : "string",
-            "format" : "uuid"
+            "format" : "uuid",
+            "description" : "当前用户的订阅 ID；未订阅时为 null"
           },
           "lastPolledAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近一次轮询时间（UTC），可为空"
           },
           "nextPollAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "下次计划轮询时间（UTC），可为空"
           },
           "failureCount" : {
             "type" : "integer",
-            "format" : "int32"
+            "format" : "int32",
+            "description" : "连续失败次数"
           },
           "lastErrorCode" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "最近一次失败错误码，可为空"
           },
           "createdAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "创建时间（UTC）"
           },
           "updatedAt" : {
             "type" : "string",
-            "format" : "date-time"
+            "format" : "date-time",
+            "description" : "最近更新时间（UTC）"
           }
         }
       },
       "CatalogPageResponse" : {
         "type" : "object",
+        "description" : "来源目录分页响应",
         "properties" : {
           "items" : {
             "type" : "array",
+            "description" : "当前页来源条目",
             "items" : {
               "$ref" : "#/components/schemas/CatalogFeedView"
             }
           },
           "nextCursor" : {
-            "type" : "string"
+            "type" : "string",
+            "description" : "下一页 opaque 游标；没有更多数据时为 null"
           }
         }
       }

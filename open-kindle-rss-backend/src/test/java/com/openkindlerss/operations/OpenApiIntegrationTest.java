@@ -15,7 +15,9 @@ import com.openkindlerss.support.PostgresIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -136,6 +138,58 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
                     assertThat(parameter.path("name").asText()).isNotEqualTo("session"));
             }
         }));
+
+        // 控制器与模型注解：每个操作有中文标签、唯一 operationId、摘要、说明与参数说明；
+        // 每个公开模型及字段均有说明，且重名的请求模型使用独立 schema 名避免冲突。
+        Set<String> operationIds = new HashSet<>();
+        paths.fields().forEachRemaining(pathEntry -> pathEntry.getValue().fields().forEachRemaining(operationEntry -> {
+            JsonNode operation = operationEntry.getValue();
+            String label = operationEntry.getKey() + " " + pathEntry.getKey();
+            assertThat(operation.path("tags").isArray()).as("%s has tags", label).isTrue();
+            assertThat(operation.path("tags").size()).as("%s has at least one tag", label).isPositive();
+            assertThat(operation.path("operationId").asText()).as("%s operationId", label).isNotBlank();
+            assertThat(operationIds.add(operation.path("operationId").asText()))
+                .as("operationId is unique: %s", label).isTrue();
+            assertThat(operation.path("summary").asText()).as("%s summary", label).isNotBlank();
+            assertThat(operation.path("description").asText()).as("%s description", label).isNotBlank();
+            JsonNode parameters = operation.path("parameters");
+            if (parameters.isArray()) {
+                parameters.forEach(parameter -> assertThat(parameter.path("description").asText())
+                    .as("%s parameter %s description", label, parameter.path("name").asText())
+                    .isNotBlank());
+            }
+        }));
+        assertThat(document.path("tags").isArray()).isTrue();
+        assertThat(document.path("tags").size()).isEqualTo(7);
+        document.path("tags").forEach(tag -> {
+            assertThat(tag.path("name").asText()).isNotBlank();
+            assertThat(tag.path("description").asText()).isNotBlank();
+        });
+
+        JsonNode schemas = document.path("components").path("schemas");
+        for (String schemaName : new String[] {
+            "FilterRuleCreateRequest",
+            "FilterRuleUpdateRequest",
+            "FilterRulePreviewRequest",
+            "SubscriptionCreateRequest",
+            "SubscriptionUpdateRequest",
+            "DeliveryPreviewRequest"
+        }) {
+            assertThat(schemas.has(schemaName)).as("renamed request schema %s", schemaName).isTrue();
+        }
+        assertThat(schemas.path("FilterRuleUpdateRequest").path("properties").has("subscriptionIdPresent")).isFalse();
+        schemas.fields().forEachRemaining(schemaEntry -> {
+            if ("JsonNode".equals(schemaEntry.getKey())) {
+                return;
+            }
+            JsonNode properties = schemaEntry.getValue().path("properties");
+            assertThat(schemaEntry.getValue().path("description").asText())
+                .as("schema %s description", schemaEntry.getKey()).isNotBlank();
+            properties.fields().forEachRemaining(propertyEntry ->
+                assertThat(propertyEntry.getValue().path("description").asText())
+                    .as("schema %s.%s description", schemaEntry.getKey(), propertyEntry.getKey())
+                    .isNotBlank());
+        });
 
         // 受保护端点声明 cookieSession 安全方案，公开认证端点不声明。
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/me").path("get"))).isTrue();

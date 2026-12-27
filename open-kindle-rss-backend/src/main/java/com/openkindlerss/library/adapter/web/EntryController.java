@@ -7,6 +7,10 @@ import com.openkindlerss.library.application.EntryDetailView;
 import com.openkindlerss.library.application.EntryListService;
 import com.openkindlerss.library.application.EntryPage;
 import com.openkindlerss.library.application.EntrySummary;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
  */
 @RestController
 @RequestMapping("/api/v1/entries")
+@Tag(name = "条目", description = "条目列表与搜索、详情、正文重试与收藏状态")
 public class EntryController {
 
     private final EntryDetailService entryDetailService;
@@ -43,14 +48,25 @@ public class EntryController {
     }
 
     @GetMapping
+    @Operation(
+        operationId = "listEntries",
+        summary = "列出与搜索可见条目",
+        description = "仅返回当前用户订阅来源中的条目，支持关键词、来源、时间范围、收藏状态过滤与游标分页。")
     EntryPageResponse list(
         AuthenticatedSession session,
+        @Parameter(description = "在标题、作者、摘要等字段中匹配的关键词")
         @RequestParam(required = false) String query,
+        @Parameter(description = "限定来源主键")
         @RequestParam(required = false) UUID feedSourceId,
+        @Parameter(description = "起始时间（含）的 ISO-8601 时间戳")
         @RequestParam(required = false) String from,
+        @Parameter(description = "结束时间（不含）的 ISO-8601 时间戳")
         @RequestParam(required = false) String to,
+        @Parameter(description = "按当前用户收藏状态过滤；缺省表示不过滤")
         @RequestParam(required = false) Boolean favorite,
+        @Parameter(description = "每页数量上限；缺省使用服务端默认值")
         @RequestParam(required = false) Integer limit,
+        @Parameter(description = "上一页返回的 opaque 游标；首页不传")
         @RequestParam(required = false) String cursor) {
         EntryPage page = entryListService.list(
             session.userId(), query, feedSourceId, from, to, favorite, limit, cursor);
@@ -58,36 +74,70 @@ public class EntryController {
     }
 
     @GetMapping("/{id}")
-    EntryResponse detail(AuthenticatedSession session, @PathVariable UUID id) {
+    @Operation(
+        operationId = "getEntryDetail",
+        summary = "读取条目详情",
+        description = "返回条目元数据及正文抓取状态；仅正文 READY 时包含净化 HTML 与纯文本。")
+    EntryResponse detail(
+        AuthenticatedSession session,
+        @Parameter(description = "条目主键") @PathVariable UUID id) {
         return new EntryResponse(entryDetailService.get(session.userId(), id));
     }
 
     @PostMapping("/{id}/content/retry")
-    RetryResponse retryContent(AuthenticatedSession session, @PathVariable UUID id) {
+    @Operation(
+        operationId = "retryEntryContent",
+        summary = "重试条目正文抓取",
+        description = "为当前用户可见且可重试的条目重新排入正文抓取；不存在或归属其他用户时返回 404。")
+    RetryResponse retryContent(
+        AuthenticatedSession session,
+        @Parameter(description = "条目主键") @PathVariable UUID id) {
         return new RetryResponse(entryDetailService.retryContent(session.userId(), id));
     }
 
     @PutMapping("/{id}/favorite")
-    FavoriteResponse favorite(AuthenticatedSession session, @PathVariable UUID id) {
+    @Operation(
+        operationId = "favoriteEntry",
+        summary = "收藏条目",
+        description = "幂等设置当前用户对条目的收藏状态。")
+    FavoriteResponse favorite(
+        AuthenticatedSession session,
+        @Parameter(description = "条目主键") @PathVariable UUID id) {
         entryListService.addFavorite(session.userId(), id);
         return new FavoriteResponse(id, true);
     }
 
     @DeleteMapping("/{id}/favorite")
-    ResponseEntity<Void> unfavorite(AuthenticatedSession session, @PathVariable UUID id) {
+    @Operation(
+        operationId = "unfavoriteEntry",
+        summary = "取消收藏条目",
+        description = "幂等移除当前用户对该条目的收藏状态。")
+    ResponseEntity<Void> unfavorite(
+        AuthenticatedSession session,
+        @Parameter(description = "条目主键") @PathVariable UUID id) {
         entryListService.removeFavorite(session.userId(), id);
         return ResponseEntity.noContent().build();
     }
 
-    public record EntryPageResponse(List<EntrySummary> items, String nextCursor) {
+    @Schema(description = "条目分页响应")
+    public record EntryPageResponse(
+        @Schema(description = "当前页条目摘要") List<EntrySummary> items,
+        @Schema(description = "下一页 opaque 游标；没有更多数据时为 null") String nextCursor) {
     }
 
-    public record EntryResponse(EntryDetailView entry) {
+    @Schema(description = "条目详情响应")
+    public record EntryResponse(
+        @Schema(description = "条目元数据与正文状态") EntryDetailView entry) {
     }
 
-    public record RetryResponse(ArticleContentView content) {
+    @Schema(description = "正文抓取重试响应")
+    public record RetryResponse(
+        @Schema(description = "重试后条目正文状态与可用内容") ArticleContentView content) {
     }
 
-    public record FavoriteResponse(UUID entryId, boolean favorite) {
+    @Schema(description = "收藏状态响应")
+    public record FavoriteResponse(
+        @Schema(description = "条目主键", format = "uuid") UUID entryId,
+        @Schema(description = "设置后的收藏状态") boolean favorite) {
     }
 }

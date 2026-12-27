@@ -2,6 +2,7 @@ package com.openkindlerss.subscription.application;
 
 import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.CatalogProperties;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -152,14 +153,15 @@ public class SubscriptionBulkService {
     /**
      * 单条批量操作结果。
      */
+    @Schema(description = "单条批量操作结果")
     public record BulkResult(
-        int index,
-        String status,
-        UUID subscriptionId,
-        Boolean created,
-        String errorCode,
-        String message,
-        boolean retryable) {
+        @Schema(description = "对应输入操作的从 0 开始索引") int index,
+        @Schema(description = "操作状态：OK 或 ERROR", example = "OK") String status,
+        @Schema(description = "成功操作关联的订阅主键，失败时为空", format = "uuid") UUID subscriptionId,
+        @Schema(description = "SUBSCRIBE 成功时是否本次新建订阅") Boolean created,
+        @Schema(description = "失败时的稳定错误码，成功时为空") String errorCode,
+        @Schema(description = "失败时的可展示文案，成功时为空") String message,
+        @Schema(description = "失败是否可重试") boolean retryable) {
 
         static BulkResult error(int index, String code, String message, boolean retryable) {
             return new BulkResult(index, "ERROR", null, null, code, message, retryable);
