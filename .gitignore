@@ -56,3 +56,5 @@ secrets/
 !open-kindle-rss-frontend/tsconfig.node.json
 !open-kindle-rss-frontend/.oxlintrc.json
 !open-kindle-rss-frontend/.prettierrc.json
+# 版本化 OpenAPI 契约快照（避免被用户级 *.json 忽略规则漏提交）
+!docs/openapi/open-kindle-rss-v1.json
