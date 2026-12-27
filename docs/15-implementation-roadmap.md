@@ -73,7 +73,7 @@
 
 ## 跨阶段待办任务
 
-- **引入 Swagger/OpenAPI 接口文档**（2026-12-27 登记，待排期）：在启动时确认依赖与生成方式，接入 OpenAPI 3 与 Swagger UI；默认关闭或仅显式开关/开发环境可用，不公开暴露，遵守 docs/12 安全基线；同步 API 契约与 docs/06，并补配置校验、安全/集成测试和文档（详见 docs/17 待办任务表）。当前仅登记，未实现。
+- **引入 Swagger/OpenAPI 接口文档**（2026-12-27 完成）：后端引入 `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.3`，生成 OpenAPI 3.1.0 描述并提供 Swagger UI；默认 `OPENAPI_ENABLED=false`，显式启用后仅挂载在全局 `AuthInterceptor` 保护的 `/api/v1/` 下（默认 `/api/v1/openapi` 与 `/api/v1/swagger-ui.html`），关闭 Spring Boot 默认静态资源映射避免 `/webjars/**`、`/v3/api-docs` 等公开绕过，并校验 `openapi.*` 路径及 `springdoc.*` 配置一致性；契约快照 [docs/openapi/open-kindle-rss-v1.json](openapi/open-kindle-rss-v1.json) 纳入版本控制并由 `OpenApiIntegrationTest` 比对；配置校验与安全/集成测试、docs/06、docs/12、docs/14、docs/17 已同步。未执行真实浏览器加载 Swagger UI、容器/外部 CI 验证（与其他任务阻塞相同）。
 
 ## 每阶段固定交付物
 

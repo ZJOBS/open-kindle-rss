@@ -10,7 +10,7 @@
 - 当前已实现统一错误处理骨架（`common.web`）：每个响应携带服务端生成的 UUID `X-Request-Id`，错误体 `requestId` 与响应头一致并写入日志 MDC；字段验证返回 400 `VALIDATION_ERROR`，格式错误/畸形 JSON 返回 400 `INVALID_REQUEST`，未知路径 404 `NOT_FOUND`，方法不允许 405 `METHOD_NOT_ALLOWED`，媒体类型不支持 415 `UNSUPPORTED_MEDIA_TYPE`，不可接受 406 `NOT_ACCEPTABLE`；声明式 `ApiException` 返回指定状态/错误码/可重试性（如 401 `INVALID_OR_EXPIRED_TOKEN`/`UNAUTHENTICATED`、403 `CSRF_FAILED`、409 `CONFLICT`、429 `RATE_LIMITED`）；未预期异常只返回通用 500 `INTERNAL_ERROR`，日志仅记录 `requestId` 与异常类型，不输出异常消息或堆栈到响应。403/422/503 等业务状态码随对应模块实现接入同一格式。
 - 当前响应头策略（阶段 1 收尾）：所有后端响应附加 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`；`/api/**` 响应附加 `Cache-Control: no-store`。前端静态托管由 nginx 附加 CSP（允许同源脚本与 Ant Design 所需内联样式）、`Referrer-Policy: no-referrer`、`X-Content-Type-Options`、`X-Frame-Options` 与 `Permissions-Policy`；`index.html` 同时声明 `<meta name="referrer" content="no-referrer">`。
 - 认证与 CSRF 默认策略（阶段 1 收尾）：除 `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/verify`、`POST /api/v1/auth/logout` 外，所有 `/api/v1/**` 端点默认要求有效 `okr_session` 会话，缺失/无效/过期/撤销或禁用用户统一返回 401 `UNAUTHENTICATED`（`Authentication is required.`）。携带 `okr_session` Cookie 的 `POST`/`PUT`/`PATCH`/`DELETE` 请求还必须提供匹配的 `X-CSRF-Token` 头，否则返回 403 `CSRF_FAILED`（`CSRF validation failed.`、`retryable=false`）；`magic-link` 与 `verify` 不受 CSRF 校验。CSRF 令牌由服务端根据原始会话令牌派生，只在 `/auth/verify` 与 `/auth/me` 的 JSON 响应中返回，不写入 Cookie、URL 或日志。
-- 以下是资源和行为契约基线，不意味着已经有实现。具体 DTO、OpenAPI 文档在阶段实现时同步生成并纳入版本控制。
+- 以下是资源和行为契约基线；各节“已实现”记录当前落地范围，未标注项仍为规划。具体 DTO、OpenAPI 3 描述由后端 springdoc 从实现生成，当前已实现端点的版本化契约快照纳入 [docs/openapi/open-kindle-rss-v1.json](openapi/open-kindle-rss-v1.json)，机制见第 9 节。
 
 ## 2. 身份
 
@@ -169,3 +169,19 @@ API 必须把规则应用范围、比较语义、错误正则策略明确化；�
 - URL、邮箱、过滤表达式、分页和批量大小全部服务端验证。
 - 登录和发送接口限流；返回值避免枚举账户。
 - 遇到跨模块契约变更，更新本文和 OpenAPI schema，并在状态文件记录。
+
+## 9. OpenAPI 3 描述与 Swagger UI
+
+已实现（2026-12-27，跨阶段待办任务）：后端使用 `org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.3` 由 Spring MVC 控制器、参数和 DTO 生成 OpenAPI 3.1.0 描述，并提供 Swagger UI。未新增数据库迁移、微服务或对外基础设施；前端不变，Swagger UI 仅作为受保护的接口文档页面。
+
+- **默认关闭**：`OPENAPI_ENABLED=false`（`openapi.enabled`）为默认值。关闭时 OpenAPI 描述、Swagger 配置、Swagger UI 入口/资源以及 Spring Boot 默认静态资源路径（`/v3/api-docs`、`/swagger-ui.html`、`/swagger-ui/**`、`/webjars/swagger-ui/**`）全部不挂载并返回 404，不存在匿名文档入口。
+- **显式启用后的受保护端点**：
+  - `GET /api/v1/openapi`：OpenAPI 3.1.0 JSON 文档。
+  - `GET /api/v1/openapi/swagger-config`：Swagger UI 配置（`url` 指向 `/api/v1/openapi`）。
+  - `GET /api/v1/swagger-ui.html`：302 重定向到 `/api/v1/swagger-ui/index.html`。
+  - `GET /api/v1/swagger-ui/**`：Swagger UI 页面与静态资源。
+  以上端点全部位于 `/api/v1/**`，由全局 `AuthInterceptor` 要求有效 `okr_session` 会话；未认证统一返回 401 `UNAUTHENTICATED` 错误包络与 `X-Request-Id`，成功响应沿用 `/api/**` 的 `Cache-Control: no-store` 与安全响应头。Swagger UI 仅展示文档，不自动派生 CSRF 令牌；通过 UI 发出写请求仍需手工提供 `X-CSRF-Token`，实际业务端点校验规则不变。
+- **路径配置与校验**：`OPENAPI_API_DOCS_PATH`（`openapi.api-docs-path`，默认 `/api/v1/openapi`）与 `OPENAPI_SWAGGER_UI_PATH`（`openapi.swagger-ui-path`，默认 `/api/v1/swagger-ui.html`）可调整；两路径必须不同、位于 `/api/v1/` 下、由 `[A-Za-z0-9._-]` 安全路径段组成且不含空白/查询串/`..` 遍历段，否则启动失败。`springdoc.api-docs.*`/`springdoc.swagger-ui.*` 在默认配置中仅引用 `openapi.*`；应用启动时校验两者开关与路径一致，拒绝通过独立 `SPRINGDOC_*` 开关或路径绕过默认关闭/受保护路径约束，否则启动失败。
+- **公开静态入口关闭**：`spring.web.resources.add-mappings: false` 关闭 Spring Boot 默认静态资源映射，使 `/webjars/swagger-ui/**` 等默认 webjars 路径返回 404，不能绕过 `/api/v1/**` 认证边界；Springdoc 自身映射在 `/api/v1/swagger-ui/**` 下的受保护资源仍可用。
+- **契约内容**：标题 `Open Kindle RSS API`、版本 `v1`、相对站点根路径 server `/`；安全方案 `cookieSession`（`apiKey`、`in: cookie`、`name: okr_session`）。除 `POST /api/v1/auth/magic-link`、`POST /api/v1/auth/verify`、`POST /api/v1/auth/logout` 外，所有操作声明 `cookieSession` 安全要求；受保护写操作（`POST`/`PUT`/`PATCH`/`DELETE`）声明必填 `X-CSRF-Token` 请求头，`POST /api/v1/auth/logout` 声明可选（携带会话 Cookie 时必填），公开 `magic-link`/`verify` 不声明 CSRF 头。内部参数解析类型 `AuthenticatedSession` 不作为查询参数暴露，`AuthenticatedSession`/`UserAccount` 内部 schema 不进入公开契约；Actuator 端点不进入文档；契约仅含字段结构，不包含完整邮箱/secret 样例值。
+- **版本化快照与维护**：`docs/openapi/open-kindle-rss-v1.json` 纳入版本控制（`.gitignore` 显式放行），由 `OpenApiIntegrationTest` 比较运行时生成文档与快照，并断言契约不含 `password`/`secret`/示例邮箱或测试会话值。API 契约有意变更时先更新本文，再在 `open-kindle-rss-backend` 执行 `JAVA_HOME=<jdk25> ./mvnw -B -Dtest=OpenApiIntegrationTest -Dopenapi.updateSnapshot=true test` 显式更新快照并审查差异；未显式更新时快照不一致会使 `verify` 失败。测试证据见 docs/14、docs/17。

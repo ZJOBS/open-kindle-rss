@@ -1,0 +1,2328 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Open Kindle RSS API",
+    "description" : "个人自托管 RSS → EPUB → Kindle 投递服务。除显式公开的认证端点外，所有 /api/v1/** 端点要求有效的 okr_session Cookie 会话；携带会话 Cookie 的 POST/PUT/PATCH/DELETE 请求必须提供匹配的 X-CSRF-Token 请求头（令牌由 /api/v1/auth/verify 或 /api/v1/auth/me 返回）。错误响应统一为 { \"error\": { \"code\", \"message\", \"requestId\", \"retryable\" } }。",
+    "version" : "v1"
+  },
+  "servers" : [ {
+    "url" : "/",
+    "description" : "当前站点根路径"
+  } ],
+  "paths" : {
+    "/api/v1/entries/{id}/favorite" : {
+      "put" : {
+        "tags" : [ "entry-controller" ],
+        "operationId" : "favorite",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FavoriteResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "delete" : {
+        "tags" : [ "entry-controller" ],
+        "operationId" : "unfavorite",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery-plan" : {
+      "get" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "getPlan",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "put" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "savePlan",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PutPlanRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PlanResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/subscriptions" : {
+      "get" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "list",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "create",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreateResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/subscriptions/{id}/refresh" : {
+      "post" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "refresh",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RefreshResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/subscriptions/bulk" : {
+      "post" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "bulk",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/BulkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/filter-rules" : {
+      "get" : {
+        "tags" : [ "filter-rule-controller" ],
+        "operationId" : "list_1",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FilterRuleListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "filter-rule-controller" ],
+        "operationId" : "create_1",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FilterRuleResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/filter-rules/preview" : {
+      "post" : {
+        "tags" : [ "filter-rule-controller" ],
+        "operationId" : "preview",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FilterPreviewView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entries/{id}/content/retry" : {
+      "post" : {
+        "tags" : [ "entry-controller" ],
+        "operationId" : "retryContent",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RetryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/preview" : {
+      "post" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "preview_1",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PreviewRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryPreviewView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/batches" : {
+      "get" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "listBatches",
+        "parameters" : [ {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryBatchPageView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "post" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "createBatch",
+        "parameters" : [ {
+          "name" : "Idempotency-Key",
+          "in" : "header",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateBatchRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryBatchDetailView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/batches/{id}/send" : {
+      "post" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "sendBatch",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SendBatchRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryBatchDetailView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/batches/{id}/cancel" : {
+      "post" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "cancelBatch",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryBatchDetailView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/catalog/discover" : {
+      "post" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "discover",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DiscoverRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DiscoverResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/auth/verify" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "verify",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/VerifyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/magic-link" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "requestMagicLink",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/MagicLinkRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/MagicLinkRequestResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout" : {
+      "post" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "logout",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "携带 okr_session 会话 Cookie 时必填；无 Cookie 的幂等登出可省略。",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/subscriptions/{id}" : {
+      "delete" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "delete",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "update",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SubscriptionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/filter-rules/{id}" : {
+      "delete" : {
+        "tags" : [ "filter-rule-controller" ],
+        "operationId" : "delete_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      },
+      "patch" : {
+        "tags" : [ "filter-rule-controller" ],
+        "operationId" : "update_1",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FilterRuleResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/subscriptions/{id}/status" : {
+      "get" : {
+        "tags" : [ "subscription-controller" ],
+        "operationId" : "status",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StatusResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/favorites" : {
+      "get" : {
+        "tags" : [ "favorite-controller" ],
+        "operationId" : "list_2",
+        "parameters" : [ {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/FavoritePageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entries" : {
+      "get" : {
+        "tags" : [ "entry-controller" ],
+        "operationId" : "list_3",
+        "parameters" : [ {
+          "name" : "query",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "feedSourceId",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }, {
+          "name" : "from",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "to",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "favorite",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "boolean"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntryPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/entries/{id}" : {
+      "get" : {
+        "tags" : [ "entry-controller" ],
+        "operationId" : "detail",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EntryResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/batches/{id}" : {
+      "get" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "batchDetail",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliveryBatchDetailView"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/delivery/batches/{id}/download" : {
+      "get" : {
+        "tags" : [ "delivery-controller" ],
+        "operationId" : "downloadBatch",
+        "parameters" : [ {
+          "name" : "id",
+          "in" : "path",
+          "required" : true,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "type" : "string",
+                  "format" : "byte"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/catalog/feeds" : {
+      "get" : {
+        "tags" : [ "catalog-controller" ],
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "name" : "query",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "name" : "limit",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }, {
+          "name" : "cursor",
+          "in" : "query",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CatalogPageResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/auth/me" : {
+      "get" : {
+        "tags" : [ "auth-controller" ],
+        "operationId" : "me",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "FavoriteResponse" : {
+        "type" : "object",
+        "properties" : {
+          "entryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "favorite" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "JsonNode" : { },
+      "PutPlanRequest" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "kindleEmail" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "localTime" : {
+            "type" : "string"
+          },
+          "scheduleConfig" : {
+            "$ref" : "#/components/schemas/JsonNode"
+          }
+        }
+      },
+      "DeliveryPlanView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "kindleEmailMasked" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "localTime" : {
+            "type" : "string",
+            "format" : "time-local"
+          },
+          "scheduleConfig" : {
+            "$ref" : "#/components/schemas/ScheduleConfigView"
+          },
+          "ruleVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "planVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PlanResponse" : {
+        "type" : "object",
+        "properties" : {
+          "plan" : {
+            "$ref" : "#/components/schemas/DeliveryPlanView"
+          }
+        }
+      },
+      "ScheduleConfigView" : {
+        "type" : "object",
+        "properties" : {
+          "windowPolicy" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CreateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "displayName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "feedSourceId" ]
+      },
+      "CreateResponse" : {
+        "type" : "object",
+        "properties" : {
+          "subscription" : {
+            "$ref" : "#/components/schemas/SubscriptionView"
+          },
+          "created" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "SubscriptionView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedUrl" : {
+            "type" : "string"
+          },
+          "siteUrl" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "displayName" : {
+            "type" : "string"
+          },
+          "groupId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedStatus" : {
+            "type" : "string"
+          },
+          "pollStatus" : {
+            "type" : "string"
+          },
+          "lastPolledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nextPollAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failureCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PollOutcome" : {
+        "type" : "object",
+        "properties" : {
+          "pollRunId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "httpStatus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "entriesSeen" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "entriesInserted" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "polledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "etag" : {
+            "type" : "string"
+          },
+          "lastModified" : {
+            "type" : "string"
+          }
+        }
+      },
+      "RefreshResponse" : {
+        "type" : "object",
+        "properties" : {
+          "poll" : {
+            "$ref" : "#/components/schemas/PollOutcome"
+          }
+        }
+      },
+      "BulkOperationRequest" : {
+        "type" : "object",
+        "properties" : {
+          "type" : {
+            "type" : "string"
+          },
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "displayName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        }
+      },
+      "BulkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "operations" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BulkOperationRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0
+          }
+        },
+        "required" : [ "operations" ]
+      },
+      "BulkResponse" : {
+        "type" : "object",
+        "properties" : {
+          "results" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/BulkResult"
+            }
+          }
+        }
+      },
+      "BulkResult" : {
+        "type" : "object",
+        "properties" : {
+          "index" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "created" : {
+            "type" : "boolean"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "message" : {
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "FilterRuleResponse" : {
+        "type" : "object",
+        "properties" : {
+          "rule" : {
+            "$ref" : "#/components/schemas/FilterRuleView"
+          }
+        }
+      },
+      "FilterRuleView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "field" : {
+            "type" : "string",
+            "enum" : [ "TITLE", "AUTHOR", "SUMMARY", "BODY" ]
+          },
+          "operator" : {
+            "type" : "string",
+            "enum" : [ "CONTAINS", "NOT_CONTAINS", "EQUALS", "REGEX" ]
+          },
+          "value" : {
+            "type" : "string"
+          },
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "position" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "PreviewRequest" : {
+        "type" : "object",
+        "properties" : {
+          "limit" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "EntrySummary" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceTitle" : {
+            "type" : "string"
+          },
+          "sourceSiteUrl" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "canonicalUrl" : {
+            "type" : "string"
+          },
+          "publishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "firstSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "favorite" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "FilterPreviewItem" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/EntrySummary"
+          },
+          "excluded" : {
+            "type" : "boolean"
+          },
+          "matchedRuleIds" : {
+            "type" : "array",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          }
+        }
+      },
+      "FilterPreviewSummary" : {
+        "type" : "object",
+        "properties" : {
+          "evaluated" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "excluded" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "included" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "FilterPreviewView" : {
+        "type" : "object",
+        "properties" : {
+          "enabledRuleCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FilterPreviewItem"
+            }
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/FilterPreviewSummary"
+          }
+        }
+      },
+      "ArticleContentView" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "string"
+          },
+          "sanitizedHtml" : {
+            "type" : "string"
+          },
+          "plainText" : {
+            "type" : "string"
+          },
+          "extractorName" : {
+            "type" : "string"
+          },
+          "processorVersion" : {
+            "type" : "string"
+          },
+          "fetchedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "attemptCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "nextAttemptAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "retryable" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "RetryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "content" : {
+            "$ref" : "#/components/schemas/ArticleContentView"
+          }
+        }
+      },
+      "DeliveryPreviewItem" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/EntrySummary"
+          },
+          "contentSource" : {
+            "type" : "string"
+          },
+          "contentChars" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "estimatedBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "DeliveryPreviewSummary" : {
+        "type" : "object",
+        "properties" : {
+          "windowEntries" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "excludedByRules" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "included" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "truncated" : {
+            "type" : "boolean"
+          },
+          "scanTruncated" : {
+            "type" : "boolean"
+          },
+          "estimatedEpubBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "exceedsMaxEpubBytes" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "DeliveryPreviewView" : {
+        "type" : "object",
+        "properties" : {
+          "planVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "ruleVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "windowPolicy" : {
+            "type" : "string"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "windowStart" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "windowEnd" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "enabledRuleCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxItems" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "maxEpubBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryPreviewItem"
+            }
+          },
+          "summary" : {
+            "$ref" : "#/components/schemas/DeliveryPreviewSummary"
+          }
+        }
+      },
+      "CreateBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "at" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeliveryAttemptView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "attemptNo" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "smtpMessageId" : {
+            "type" : "string"
+          },
+          "errorCode" : {
+            "type" : "string"
+          },
+          "sanitizedDetail" : {
+            "type" : "string"
+          }
+        }
+      },
+      "DeliveryBatchDetailView" : {
+        "type" : "object",
+        "properties" : {
+          "batch" : {
+            "$ref" : "#/components/schemas/DeliveryBatchView"
+          },
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryBatchItemView"
+            }
+          },
+          "attempts" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryAttemptView"
+            }
+          }
+        }
+      },
+      "DeliveryBatchItemView" : {
+        "type" : "object",
+        "properties" : {
+          "feedEntryId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "ordinal" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "sourceTitle" : {
+            "type" : "string"
+          },
+          "url" : {
+            "type" : "string"
+          },
+          "publishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "contentSource" : {
+            "type" : "string"
+          },
+          "contentChars" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        }
+      },
+      "DeliveryBatchView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "triggerType" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "windowStart" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "windowEnd" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "timezone" : {
+            "type" : "string"
+          },
+          "planVersion" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "buildStartedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "readyAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "sentAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "itemCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "epubFilename" : {
+            "type" : "string"
+          },
+          "epubSha256" : {
+            "type" : "string"
+          },
+          "epubSizeBytes" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "epubGeneratorVersion" : {
+            "type" : "string"
+          },
+          "epubTemplateVersion" : {
+            "type" : "string"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "resentFromBatchId" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        }
+      },
+      "SendBatchRequest" : {
+        "type" : "object",
+        "properties" : {
+          "confirmResend" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "DiscoverRequest" : {
+        "type" : "object",
+        "properties" : {
+          "url" : {
+            "type" : "string",
+            "maxLength" : 2048,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "url" ]
+      },
+      "DiscoverResponse" : {
+        "type" : "object",
+        "properties" : {
+          "source" : {
+            "$ref" : "#/components/schemas/FeedSourceView"
+          },
+          "created" : {
+            "type" : "boolean"
+          }
+        }
+      },
+      "FeedSourceView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedUrl" : {
+            "type" : "string"
+          },
+          "siteUrl" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "language" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "VerifyRequest" : {
+        "type" : "object",
+        "properties" : {
+          "token" : {
+            "type" : "string",
+            "maxLength" : 512,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "token" ]
+      },
+      "SessionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "user" : {
+            "$ref" : "#/components/schemas/UserView"
+          },
+          "session" : {
+            "$ref" : "#/components/schemas/SessionView"
+          },
+          "csrfToken" : {
+            "type" : "string"
+          }
+        }
+      },
+      "SessionView" : {
+        "type" : "object",
+        "properties" : {
+          "expiresAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "UserView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "email" : {
+            "type" : "string"
+          }
+        }
+      },
+      "MagicLinkRequest" : {
+        "type" : "object",
+        "properties" : {
+          "email" : {
+            "type" : "string",
+            "maxLength" : 320,
+            "minLength" : 0
+          }
+        },
+        "required" : [ "email" ]
+      },
+      "MagicLinkRequestResponse" : {
+        "type" : "object",
+        "properties" : {
+          "message" : {
+            "type" : "string"
+          }
+        }
+      },
+      "UpdateRequest" : {
+        "type" : "object",
+        "properties" : {
+          "enabled" : {
+            "type" : "boolean"
+          },
+          "displayName" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0
+          }
+        }
+      },
+      "SubscriptionResponse" : {
+        "type" : "object",
+        "properties" : {
+          "subscription" : {
+            "$ref" : "#/components/schemas/SubscriptionView"
+          }
+        }
+      },
+      "SubscriptionListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/SubscriptionView"
+            }
+          }
+        }
+      },
+      "StatusResponse" : {
+        "type" : "object",
+        "properties" : {
+          "subscription" : {
+            "$ref" : "#/components/schemas/SubscriptionView"
+          },
+          "entryCount" : {
+            "type" : "integer",
+            "format" : "int64"
+          }
+        }
+      },
+      "FilterRuleListResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/FilterRuleView"
+            }
+          }
+        }
+      },
+      "FavoritePageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntrySummary"
+            }
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "EntryPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/EntrySummary"
+            }
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "EntryDetailView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedSourceId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "sourceTitle" : {
+            "type" : "string"
+          },
+          "sourceSiteUrl" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "author" : {
+            "type" : "string"
+          },
+          "summary" : {
+            "type" : "string"
+          },
+          "canonicalUrl" : {
+            "type" : "string"
+          },
+          "publishedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "firstSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "lastSeenAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "favorite" : {
+            "type" : "boolean"
+          },
+          "content" : {
+            "$ref" : "#/components/schemas/ArticleContentView"
+          }
+        }
+      },
+      "EntryResponse" : {
+        "type" : "object",
+        "properties" : {
+          "entry" : {
+            "$ref" : "#/components/schemas/EntryDetailView"
+          }
+        }
+      },
+      "DeliveryBatchPageView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/DeliveryBatchView"
+            }
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      },
+      "CatalogFeedView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "feedUrl" : {
+            "type" : "string"
+          },
+          "siteUrl" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "description" : {
+            "type" : "string"
+          },
+          "language" : {
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          },
+          "subscribed" : {
+            "type" : "boolean"
+          },
+          "subscriptionId" : {
+            "type" : "string",
+            "format" : "uuid"
+          },
+          "lastPolledAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nextPollAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "failureCount" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "lastErrorCode" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        }
+      },
+      "CatalogPageResponse" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CatalogFeedView"
+            }
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        }
+      }
+    },
+    "securitySchemes" : {
+      "cookieSession" : {
+        "type" : "apiKey",
+        "description" : "服务端签发的不透明 HttpResponse Cookie 会话令牌；值不写入文档。",
+        "name" : "okr_session",
+        "in" : "cookie"
+      }
+    }
+  }
+}

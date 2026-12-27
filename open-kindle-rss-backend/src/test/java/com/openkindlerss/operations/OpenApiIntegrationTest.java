@@ -68,11 +68,18 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(header().exists(RequestIdFilter.HEADER_NAME));
         }
 
-        // 未启用 Spring Boot 默认静态资源映射，/webjars/** 不能绕过 /api/v1/** 认证边界。
-        mockMvc.perform(get("/webjars/swagger-ui/index.html"))
-            .andExpect(status().isNotFound());
-        mockMvc.perform(get("/v3/api-docs"))
-            .andExpect(status().isNotFound());
+        // 未启用 Spring Boot 默认静态资源映射，默认公开文档入口与 /webjars/** 不能绕过 /api/v1/** 认证边界。
+        for (String defaultPublicPath : new String[] {
+            "/webjars/swagger-ui/index.html",
+            "/webjars/swagger-ui/swagger-ui-bundle.js",
+            "/v3/api-docs",
+            "/v3/api-docs/swagger-config",
+            "/swagger-ui.html",
+            "/swagger-ui/index.html"
+        }) {
+            mockMvc.perform(get(defaultPublicPath))
+                .andExpect(status().isNotFound());
+        }
     }
 
     @Test
@@ -215,6 +222,14 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             .as("runtime OpenAPI contract equals %s; update snapshot intentionally when the API changes",
                 CONTRACT_SNAPSHOT)
             .isEqualTo(expected);
+
+        // 公开契约只包含字段结构，不应携带 SMTP/数据库 secret 或真实邮箱样例值。
+        String snapshotText = Files.readString(CONTRACT_SNAPSHOT, StandardCharsets.UTF_8);
+        assertThat(snapshotText)
+            .doesNotContainIgnoringCase("password")
+            .doesNotContainIgnoringCase("secret")
+            .doesNotContain("@example.")
+            .doesNotContain("openapi-session-");
     }
 
     private static boolean hasCookieSecurity(JsonNode operation) {
