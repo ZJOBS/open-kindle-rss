@@ -39,6 +39,8 @@ public abstract class PostgresIntegrationTest {
         // 测试默认关闭自动轮询与自动正文抓取，避免后台 Quartz 触发影响断言；路由/手动操作仍可测试。
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
+        // delivery.automation.* 默认值在 application.yaml 中即为 false；不在此覆盖，
+        // 以便启用自动投递的子类测试可以通过 @DynamicPropertySource 显式开启。
     }
 
     private static Path createArtifactDirectory() {

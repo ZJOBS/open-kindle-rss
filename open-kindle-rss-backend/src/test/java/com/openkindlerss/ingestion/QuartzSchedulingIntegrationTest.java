@@ -2,6 +2,7 @@ package com.openkindlerss.ingestion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.openkindlerss.delivery.adapter.scheduler.DeliveryScheduleConfiguration;
 import com.openkindlerss.ingestion.adapter.scheduler.PollingScheduleConfiguration;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 
@@ -82,5 +83,17 @@ class QuartzSchedulingIntegrationTest {
             PollingScheduleConfiguration.JOB_GROUP);
         assertThat(triggerRow.get("trigger_state")).isIn("WAITING", "NORMAL");
         assertThat(triggerRow.get("trigger_type")).isEqualTo("SIMPLE");
+
+        // 默认 delivery.automation.enabled=false 时不登记自动投递计划作业/触发器。
+        JobKey deliveryJobKey = JobKey.jobKey(
+            DeliveryScheduleConfiguration.JOB_NAME, DeliveryScheduleConfiguration.JOB_GROUP);
+        TriggerKey deliveryTriggerKey = TriggerKey.triggerKey(
+            DeliveryScheduleConfiguration.TRIGGER_NAME, DeliveryScheduleConfiguration.JOB_GROUP);
+        assertThat(scheduler.checkExists(deliveryJobKey)).isFalse();
+        assertThat(scheduler.checkExists(deliveryTriggerKey)).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM quartz.qrtz_job_details WHERE job_name = ?",
+            Integer.class,
+            DeliveryScheduleConfiguration.JOB_NAME)).isZero();
     }
 }

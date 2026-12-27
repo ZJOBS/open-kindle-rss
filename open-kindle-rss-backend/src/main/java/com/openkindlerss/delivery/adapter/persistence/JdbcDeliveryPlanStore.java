@@ -3,12 +3,15 @@ package com.openkindlerss.delivery.adapter.persistence;
 import com.openkindlerss.delivery.application.DeliveryPlanDraft;
 import com.openkindlerss.delivery.application.DeliveryPlanStore;
 import com.openkindlerss.delivery.domain.DeliveryPlan;
+import com.openkindlerss.delivery.domain.DeliveryWindow;
 import com.openkindlerss.delivery.domain.DeliveryWindowPolicy;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,7 +35,7 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
     private static final String PLAN_COLUMNS =
         "id, user_id, enabled, kindle_email, timezone, local_time, "
             + "schedule_config->>'windowPolicy' AS window_policy, "
-            + "rule_version, plan_version, updated_at";
+            + "rule_version, plan_version, updated_at, next_window_start, next_window_end";
 
     private static final RowMapper<DeliveryPlan> PLAN_ROW_MAPPER =
         (rs, rowNum) -> mapPlan(rs);
@@ -52,13 +55,56 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
     }
 
     @Override
+    public Optional<DeliveryPlan> lockByUserId(UUID userId) {
+        return jdbcTemplate.query(
+            "SELECT " + PLAN_COLUMNS + " FROM app.delivery_plan "
+                + "WHERE user_id = ? FOR UPDATE",
+            PLAN_ROW_MAPPER,
+            userId).stream().findFirst();
+    }
+
+    @Override
+    public List<DeliveryPlan> findDueSchedules(Instant now, int limit) {
+        return jdbcTemplate.query(
+            "SELECT " + PLAN_COLUMNS + " FROM app.delivery_plan "
+                + "WHERE enabled = true AND (next_window_end IS NULL OR next_window_end <= ?) "
+                + "ORDER BY COALESCE(next_window_end, updated_at) ASC, user_id ASC LIMIT ?",
+            PLAN_ROW_MAPPER,
+            Timestamp.from(now),
+            limit);
+    }
+
+    @Override
     @Transactional
     public DeliveryPlan upsert(DeliveryPlanDraft draft) {
+        Optional<DeliveryPlan> existing = lockByUserId(draft.userId());
+        boolean preserveCursor = existing.isPresent()
+            && existing.get().enabled()
+            && draft.enabled()
+            && existing.get().nextWindowStart() != null
+            && existing.get().nextWindowEnd() != null
+            && existing.get().timezone().equals(draft.timezone())
+            && existing.get().localTime().equals(draft.localTime())
+            && existing.get().windowPolicy() == draft.windowPolicy();
+        Instant nextWindowStart = null;
+        Instant nextWindowEnd = null;
+        if (draft.enabled()) {
+            if (preserveCursor) {
+                nextWindowStart = existing.get().nextWindowStart();
+                nextWindowEnd = existing.get().nextWindowEnd();
+            } else {
+                // 首次启用、重新启用或计划时间规则变更时，从当前时刻之后的下一个日边界开始。
+                DeliveryWindow window = draft.windowPolicy().nextWindowAt(
+                    draft.updatedAt(), draft.localTime(), ZoneId.of(draft.timezone()));
+                nextWindowStart = window.start();
+                nextWindowEnd = window.end();
+            }
+        }
         String scheduleConfigJson = "{\"windowPolicy\":\"" + draft.windowPolicy().name() + "\"}";
         String sql = "INSERT INTO app.delivery_plan ("
             + "id, user_id, enabled, kindle_email, timezone, local_time, schedule_config, "
-            + "rule_version, plan_version, updated_at"
-            + ") VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?) "
+            + "rule_version, plan_version, updated_at, next_window_start, next_window_end"
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?, ?) "
             + "ON CONFLICT (user_id) DO UPDATE SET "
             + "enabled = EXCLUDED.enabled, "
             + "kindle_email = EXCLUDED.kindle_email, "
@@ -67,7 +113,9 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             + "schedule_config = EXCLUDED.schedule_config, "
             + "rule_version = EXCLUDED.rule_version, "
             + "plan_version = delivery_plan.plan_version + 1, "
-            + "updated_at = EXCLUDED.updated_at "
+            + "updated_at = EXCLUDED.updated_at, "
+            + "next_window_start = EXCLUDED.next_window_start, "
+            + "next_window_end = EXCLUDED.next_window_end "
             + "RETURNING " + PLAN_COLUMNS;
         return jdbcTemplate.queryForObject(
             sql,
@@ -80,7 +128,43 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             draft.localTime(),
             scheduleConfigJson,
             draft.windowPolicy().policyVersion(),
-            Timestamp.from(draft.updatedAt()));
+            Timestamp.from(draft.updatedAt()),
+            nextWindowStart == null ? null : Timestamp.from(nextWindowStart),
+            nextWindowEnd == null ? null : Timestamp.from(nextWindowEnd));
+    }
+
+    @Override
+    public boolean initializeSchedule(
+        UUID userId, Instant nextWindowStart, Instant nextWindowEnd) {
+        return jdbcTemplate.update(
+            "UPDATE app.delivery_plan SET next_window_start = ?, next_window_end = ? "
+                + "WHERE user_id = ? AND enabled = true AND next_window_end IS NULL",
+            Timestamp.from(nextWindowStart),
+            Timestamp.from(nextWindowEnd),
+            userId) == 1;
+    }
+
+    @Override
+    public boolean advanceSchedule(
+        UUID userId,
+        int expectedPlanVersion,
+        Instant expectedWindowEnd,
+        Instant nextWindowStart,
+        Instant nextWindowEnd) {
+        return jdbcTemplate.update(
+            "UPDATE app.delivery_plan SET next_window_start = ?, next_window_end = ? "
+                + "WHERE user_id = ? AND enabled = true AND plan_version = ? "
+                + "AND next_window_end = ?",
+            Timestamp.from(nextWindowStart),
+            Timestamp.from(nextWindowEnd),
+            userId,
+            expectedPlanVersion,
+            Timestamp.from(expectedWindowEnd)) == 1;
+    }
+
+    private static Instant instant(ResultSet rs, String column) throws SQLException {
+        Timestamp timestamp = rs.getTimestamp(column);
+        return timestamp == null ? null : timestamp.toInstant();
     }
 
     private static DeliveryPlan mapPlan(ResultSet rs) throws SQLException {
@@ -101,6 +185,8 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             windowPolicy,
             ruleVersion,
             rs.getInt("plan_version"),
-            updated);
+            updated,
+            instant(rs, "next_window_start"),
+            instant(rs, "next_window_end"));
     }
 }

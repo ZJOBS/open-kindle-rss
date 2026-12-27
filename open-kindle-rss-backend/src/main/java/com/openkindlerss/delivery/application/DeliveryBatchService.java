@@ -126,13 +126,56 @@ public class DeliveryBatchService {
         DeliveryPlan plan = maybePlan.get();
         DeliveryWindow window = plan.windowPolicy()
             .nextWindowAt(at, plan.localTime(), ZoneId.of(plan.timezone()));
+        return createScheduledOutcome(userId, plan, window)
+            .map(DeliveryBatchCreateOutcome::batch);
+    }
+
+    /**
+     * 为已启用计划按持久化的确定窗口创建或返回自动批次；用于自动调度在延迟或关机补跑时
+     * 保留原计划窗口，不按当前时刻重新选择窗口。
+     *
+     * <p>空窗口或计划未启用时返回空；命中 {@code (user_id, window_start, window_end,
+     * plan_version)} 唯一键时返回既有批次且不重算候选快照。
+     *
+     * @param userId      当前用户
+     * @param windowStart 计划窗口起点（含，UTC）
+     * @param windowEnd   计划窗口终点（不含，UTC）
+     */
+    public Optional<DeliveryBatchCreateOutcome> createScheduledForWindow(
+        UUID userId, Instant windowStart, Instant windowEnd) {
+        if (userId == null || windowStart == null || windowEnd == null) {
+            throw new IllegalArgumentException("userId, windowStart and windowEnd must not be null");
+        }
+        if (!windowEnd.isAfter(windowStart)) {
+            throw new IllegalArgumentException("windowEnd must be after windowStart");
+        }
+        Optional<DeliveryPlan> maybePlan = plans.findByUserId(userId);
+        if (maybePlan.isEmpty() || !maybePlan.get().enabled()) {
+            return Optional.empty();
+        }
+        DeliveryPlan plan = maybePlan.get();
+        ZoneId zone = ZoneId.of(plan.timezone());
+        DeliveryWindow window = new DeliveryWindow(
+            windowStart, windowEnd, zone, plan.windowPolicy());
+        DeliveryWindow expected = plan.windowPolicy().windowEndingOn(
+            windowEnd.atZone(zone).toLocalDate(), plan.localTime(), zone);
+        if (!expected.start().equals(windowStart) || !expected.end().equals(windowEnd)) {
+            throw new IllegalArgumentException(
+                "Window does not match delivery plan policy and local time");
+        }
+        return createScheduledOutcome(userId, plan, window);
+    }
+
+    private Optional<DeliveryBatchCreateOutcome> createScheduledOutcome(
+        UUID userId, DeliveryPlan plan, DeliveryWindow window) {
         Optional<DeliveryBatch> existing = batches.findScheduled(
             userId, window.start(), window.end(), plan.planVersion());
         if (existing.isPresent()) {
-            return existing;
+            return Optional.of(new DeliveryBatchCreateOutcome(existing.get(), false));
         }
 
-        DeliveryCandidateSelection selection = candidateSelector.select(userId, plan, at);
+        DeliveryCandidateSelection selection =
+            candidateSelector.selectForWindow(userId, plan, window);
         if (selection.selectedCandidates().isEmpty()) {
             return Optional.empty();
         }
@@ -162,7 +205,7 @@ public class DeliveryBatchService {
             null,
             null);
         List<DeliveryBatchItem> items = snapshotItems(batchId, selection.selectedCandidates());
-        return Optional.of(batches.createScheduled(batch, items).batch());
+        return Optional.of(batches.createScheduled(batch, items));
     }
 
     /**

@@ -103,6 +103,19 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
     }
 
     @Override
+    public List<DeliveryBatch> findReadyScheduledForAutoSend(int limit) {
+        // 仅返回当前仍启用计划的 READY 自动批次，避免已暂停计划的遗留批次占满窗口并饿死其他用户。
+        return jdbcTemplate.query(
+            "SELECT " + BATCH_COLUMNS_ALIASED + " FROM app.delivery_batch b "
+                + "JOIN app.delivery_plan p ON p.user_id = b.user_id "
+                + "WHERE b.trigger_type = 'SCHEDULED' AND b.status = 'READY' "
+                + "AND p.enabled = true "
+                + "ORDER BY b.created_at ASC, b.id ASC LIMIT ?",
+            BATCH_ROW_MAPPER,
+            limit);
+    }
+
+    @Override
     public List<DeliveryBatchSummary> listByUser(
         UUID userId, Instant beforeCreatedAt, UUID beforeId, int limit) {
         StringBuilder sql = new StringBuilder(

@@ -143,6 +143,7 @@
 - 应用在抓取/构建/发送各阶段重启，重启后租约/状态收敛。
 - misfire、时区跨日、DST 跳时/重复、迟到 feed 项、规则变更版本。
 - 单作业异常、DB 不可用、积压限速、计划 disable/enable。
+- 自动投递计划（阶段 7.1）：`delivery.automation.*` 默认关闭与范围校验；`DeliveryPlan` 游标初始化/保留/重置与 `plan_version` 条件推进；到期扫描每个计划每轮推进一个窗口、misfire/关机补跑保留原窗口、空窗口记录 `WINDOW_EMPTY`、多用户隔离与暂停计划跳过；Quartz 持久化作业仅在显式启用时注册；自动发送默认关闭、仅 `SCHEDULED/READY` 且计划启用、`UNCERTAIN`/`SENT`/`FAILED` 不自动重发、发送批量上限与跨用户公平；日志不输出完整邮箱/正文/artifact 路径/secret。
 
 ## 4. Fixture 和测试环境
 
@@ -156,7 +157,7 @@
 
 每次 PR/阶段提交至少执行：格式/静态检查、后端构建与单测、前端 lint/测试/类型检查/构建、数据库迁移集成测试、API/授权测试、EPUB 校验、安全依赖扫描。CI 工作流当前运行后端 `./mvnw -B verify`，前端 `npm ci`、`npm run lint`、`npm run test`、`npm run build`；阶段 5.3 已把固定版本 EPUBCheck `5.4.0` 作为 test 依赖接入后端 `verify`（`EpubCheckValidationTest` 与 `DeliveryEpubIntegrationTest` 实际校验生成/下载产物），阶段 6 已将 `SmtpMailSenderTest`、`DeliverySendIntegrationTest` 与 GreenMail 动态端口 `DeliverySmtpDeliveryIntegrationTest` 纳入 `verify`；Docker/镜像构建校验仍待目标环境执行。单个门禁不适用于阶段时，记录原因和替代证据。
 
-测试结果必须是实际命令输出；agent 不得声称跳过的项目已通过。阶段验收分档见 docs/16。跨阶段任务“引入 Swagger/OpenAPI 接口文档”已将 `OpenApiPropertiesTest`、`OpenApiSpringdocAlignmentConfigurationTest`、`OpenApiDisabledIntegrationTest`、`OpenApiIntegrationTest`、`OpenApiCustomPathIntegrationTest` 纳入 `./mvnw -B verify`（OpenAPI 配置/路径校验、默认关闭、启用后文档/UI 匿名只读、业务端点会话保护、契约内容与快照一致性）。
+测试结果必须是实际命令输出；agent 不得声称跳过的项目已通过。阶段验收分档见 docs/16。跨阶段任务“引入 Swagger/OpenAPI 接口文档”已将 `OpenApiPropertiesTest`、`OpenApiSpringdocAlignmentConfigurationTest`、`OpenApiDisabledIntegrationTest`、`OpenApiIntegrationTest`、`OpenApiCustomPathIntegrationTest` 纳入 `./mvnw -B verify`（OpenAPI 配置/路径校验、默认关闭、启用后文档/UI 匿名只读、业务端点会话保护、契约内容与快照一致性）。阶段 7.1 已将 `DeliveryAutomationPropertiesTest`、`DeliveryScheduleRunTest`、`DeliveryScheduleConfigurationTest`、`DeliveryAutomationIntegrationTest`、`DeliveryAutomationAutoSendIntegrationTest`、`DeliveryAutomationDefaultIntegrationTest`、`DeliveryQuartzSchedulingIntegrationTest` 与 `DatabaseMigrationIntegrationTest` 的 `V6` 迁移断言纳入 `./mvnw -B verify`；真实进程重启/Quartz misfire/容器验证仍按 docs/17 阻塞。
 
 ## 6. 追踪
 

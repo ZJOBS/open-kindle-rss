@@ -37,6 +37,12 @@ public interface DeliveryBatchStore {
         UUID userId, Instant windowStart, Instant windowEnd, int planVersion);
 
     /**
+     * 按创建时间升序列出最多 {@code limit} 个状态为 {@code READY} 且触发类型为
+     * {@code SCHEDULED} 的批次，供显式启用自动发送时按批次边界领取。
+     */
+    List<DeliveryBatch> findReadyScheduledForAutoSend(int limit);
+
+    /**
      * 按 {@code (created_at DESC, id DESC)} 列出当前用户批次，可选游标之前的数据。
      */
     List<DeliveryBatchSummary> listByUser(

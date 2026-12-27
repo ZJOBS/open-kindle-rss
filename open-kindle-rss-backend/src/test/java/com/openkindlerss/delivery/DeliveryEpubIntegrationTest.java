@@ -94,6 +94,7 @@ class DeliveryEpubIntegrationTest extends PostgresIntegrationTest {
     @BeforeEach
     void cleanTables() {
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
+        jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
         jdbcTemplate.update("UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");

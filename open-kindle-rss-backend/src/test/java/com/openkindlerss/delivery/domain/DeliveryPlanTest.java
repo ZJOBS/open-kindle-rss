@@ -25,11 +25,45 @@ class DeliveryPlanTest {
             DeliveryWindowPolicy.DAILY_V1,
             1,
             1,
-            Instant.parse("2026-12-21T00:00:00Z"));
+            Instant.parse("2026-12-21T00:00:00Z"),
+            Instant.parse("2026-12-21T08:00:00Z"),
+            Instant.parse("2026-12-22T08:00:00Z"));
 
         assertThat(plan.toString())
             .contains("kindleEmail=<redacted>")
             .doesNotContain("private.kindle")
             .doesNotContain("private.kindle@kindle.example");
+    }
+
+    @Test
+    void scheduleCursorRequiresCompleteOrderedWindow() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DeliveryPlan(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            true,
+            "private.kindle@kindle.example",
+            "Asia/Shanghai",
+            LocalTime.of(8, 0),
+            DeliveryWindowPolicy.DAILY_V1,
+            1,
+            1,
+            Instant.parse("2026-12-21T00:00:00Z"),
+            Instant.parse("2026-12-21T08:00:00Z"),
+            null))
+            .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DeliveryPlan(
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            true,
+            "private.kindle@kindle.example",
+            "Asia/Shanghai",
+            LocalTime.of(8, 0),
+            DeliveryWindowPolicy.DAILY_V1,
+            1,
+            1,
+            Instant.parse("2026-12-21T00:00:00Z"),
+            Instant.parse("2026-12-22T08:00:00Z"),
+            Instant.parse("2026-12-22T08:00:00Z")))
+            .isInstanceOf(IllegalArgumentException.class);
     }
 }

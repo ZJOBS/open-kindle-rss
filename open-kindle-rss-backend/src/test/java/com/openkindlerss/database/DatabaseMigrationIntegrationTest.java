@@ -23,6 +23,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         "delivery_batch",
         "delivery_batch_item",
         "delivery_plan",
+        "delivery_schedule_run",
         "favorite",
         "feed_entry",
         "feed_source",
@@ -40,11 +41,11 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6");
     }
 
     @Test
@@ -96,6 +97,109 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         assertThat(definition)
             .contains("epub_size_bytes")
             .contains("> 0");
+    }
+
+    @Test
+    void deliveryScheduleCursorAndRunTableHaveConstraintsCommentsAndNoCascade() {
+        List<Map<String, Object>> cursorColumns = jdbcTemplate.queryForList(
+            "SELECT column_name, data_type, is_nullable "
+                + "FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_plan' "
+                + "AND column_name IN ('next_window_start', 'next_window_end') "
+                + "ORDER BY column_name");
+        assertThat(cursorColumns).hasSize(2);
+        for (Map<String, Object> column : cursorColumns) {
+            assertThat(column.get("data_type")).isEqualTo("timestamp with time zone");
+            assertThat(column.get("is_nullable")).isEqualTo("YES");
+        }
+        String cursorCheck = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'ck_delivery_plan_next_window'",
+            String.class);
+        assertThat(cursorCheck)
+            .contains("next_window_start")
+            .contains("next_window_end");
+
+        String dueIndex = jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_delivery_plan_due_schedule'",
+            String.class);
+        assertThat(dueIndex)
+            .contains("next_window_end")
+            .contains("WHERE")
+            .contains("enabled");
+
+        List<Map<String, Object>> runColumns = jdbcTemplate.queryForList(
+            "SELECT column_name, data_type, is_nullable, character_maximum_length "
+                + "FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_schedule_run' "
+                + "ORDER BY ordinal_position");
+        assertThat(runColumns).hasSize(8);
+        Map<String, Map<String, Object>> byName = new java.util.HashMap<>();
+        for (Map<String, Object> column : runColumns) {
+            byName.put((String) column.get("column_name"), column);
+        }
+        assertThat(byName.get("id").get("data_type")).isEqualTo("uuid");
+        assertThat(byName.get("user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(byName.get("plan_version").get("data_type")).isEqualTo("integer");
+        assertThat(byName.get("window_start").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(byName.get("window_end").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(byName.get("outcome").get("data_type")).isEqualTo("character varying");
+        assertThat(byName.get("outcome").get("character_maximum_length")).isEqualTo(32);
+        assertThat(byName.get("batch_id").get("data_type")).isEqualTo("uuid");
+        assertThat(byName.get("batch_id").get("is_nullable")).isEqualTo("YES");
+        assertThat(byName.get("processed_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+
+        Integer comments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'delivery_schedule_run' "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(comments).isEqualTo(8);
+
+        String outcomeCheck = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'ck_delivery_schedule_run_outcome'",
+            String.class);
+        assertThat(outcomeCheck)
+            .contains("BATCH_CREATED")
+            .contains("BATCH_EXISTING")
+            .contains("WINDOW_EMPTY");
+        String batchCheck = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'ck_delivery_schedule_run_batch'",
+            String.class);
+        assertThat(batchCheck)
+            .contains("WINDOW_EMPTY")
+            .contains("batch_id IS NULL");
+        String uniqueDefinition = jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'uq_delivery_schedule_run_window'",
+            String.class);
+        assertThat(uniqueDefinition)
+            .contains("UNIQUE")
+            .contains("user_id")
+            .contains("plan_version")
+            .contains("window_start")
+            .contains("window_end");
+
+        List<Map<String, Object>> foreignKeys = jdbcTemplate.queryForList(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname IN ("
+                + "'delivery_schedule_run_user_id_fkey', "
+                + "'delivery_schedule_run_batch_id_fkey') "
+                + "ORDER BY conname");
+        assertThat(foreignKeys).hasSize(2);
+        for (Map<String, Object> foreignKey : foreignKeys) {
+            assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
+        }
     }
 
     @Test

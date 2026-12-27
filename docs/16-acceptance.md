@@ -123,6 +123,16 @@
 | SEC-04 | 发送日志/错误/响应脱敏与 SQL/租约保护自动化通过；独立日志审查未执行 | `SmtpMailSenderTest` 断言异常仅含稳定错误码且不泄露测试 secret/收件地址/正文/附件；`DeliverySendIntegrationTest` 与 `DeliverySmtpDeliveryIntegrationTest` 断言响应不含完整邮箱/`recipient_hash`/正文/artifact 路径，`delivery_attempt` 仅存 32 字节 `recipient_hash`；`DeliveryPropertiesTest` 覆盖发送租约范围校验；独立日志审计与真实 SMTP 未执行 |
 | OPS-02 | 过期/缺失发送租约核对为 `UNCERTAIN` 且不自动重发自动化通过；重启恢复任务未实现 | `DeliverySendIntegrationTest` 先置 `SENDING`+过期租约，`/send` 返回 409 `DELIVERY_BATCH_SEND_UNCERTAIN`、attempt 转 `UNKNOWN`/`SMTP_RESULT_UNKNOWN`、批次转 `UNCERTAIN` 并清租约，未确认不调用发送器；显式 `confirmResend=true` 创建新审计批次且原批次保持 `UNCERTAIN`；Quartz 计划/恢复任务与真实进程重启故障注入未执行（阶段 7） |
 
+## 10.5 阶段 7.1 当前覆盖（截至 2026-12-27，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-11 | Quartz 持久化自动计划作业与默认关闭/可暂停后端自动化通过；真实重启/misfire 故障注入未执行 | `DeliveryQuartzSchedulingIntegrationTest`（1 项，独立嵌入式 PostgreSQL 17.12.0）验证 `delivery.automation.enabled=true` 时 `delivery-plan-job`/`delivery-plan-trigger` 写入 `quartz.qrtz_*`（durable、SIMPLE、间隔 1h、重复 -1）；`QuartzSchedulingIntegrationTest` 在默认配置下断言作业/触发器不存在；`DeliveryAutomationDefaultIntegrationTest`（1 项）验证默认关闭时不注册/不扫描；`DeliveryScheduleConfigurationTest`（2 项）与 `DeliveryAutomationPropertiesTest`（4 项）覆盖启用开关与配置范围；`DeliveryAutomationIntegrationTest`（5 项）验证到期扫描、misfire 补跑保留原窗口（`PRESERVE_PLANNED_WINDOW`/`lateSeconds`/`misfireRecovery`）、每轮每计划只推进一个窗口、游标初始化仅一次/条件更新、暂停计划跳过与多用户隔离；真实进程重启/Quartz misfire 实测、多实例集群与容器未验证（docs/17） |
+| AC-07 | 自动构建与可选自动发送后端自动化通过；真实 SMTP/前端未验证 | `DeliveryAutomationIntegrationTest` 验证空窗口记录 `WINDOW_EMPTY`、批次创建/命中记录与有界构建；`DeliveryAutomationAutoSendIntegrationTest`（5 项，mock `MailSender`）验证仅显式开启自动发送时发送 `SCHEDULED/READY`（`SENT`）、`UNCERTAIN` 不自动重发、`FAILED` 不自动重试、暂停计划的 READY 批次不发送、`send-batch-size=1` 时跨用户有界发送；真实外部 SMTP/Kindle/前端与 V-06/V-07/V-08/V-10 未验证/TBD |
+| AC-08 | 相同计划窗口幂等与 `V6` 迁移自动化通过 | `DeliveryAutomationIntegrationTest` 覆盖相同窗口重复扫描命中既有批次（`BATCH_EXISTING`）不重复创建；`DatabaseMigrationIntegrationTest`（9 项）断言 Flyway `1..6`、`delivery_plan` 游标列类型/可空/CHECK/部分索引及 `delivery_schedule_run` 8 列类型/长度/可空、表/列中文注释、outcome/batch CHECK、唯一键与两个 NO ACTION 外键；既有 `V4`/`V5` 断言保持通过 |
+| OPS-02 | 自动发送默认关闭、暂停计划不发送且 `UNCERTAIN` 不自动重发自动化通过；恢复后暂停机制/人工核查流程未实现 | `DeliveryAutomationDefaultIntegrationTest` 验证默认 `enabled=false`/`auto-send-enabled=false` 时无作业且无自动副作用；`DeliveryAutomationAutoSendIntegrationTest` 验证暂停计划跳过与 READY 批次不发送、`UNCERTAIN` 不重发、`FAILED` 不重试；备份恢复后自动投递默认暂停的持久机制、`RecoveryJob`、人工积压核查流程与真实恢复演练未实现（docs/17） |
+| SEC-04 | 日志脱敏与配置默认关闭自动化通过；独立日志审查未执行 | `DeliveryAutomationIntegrationTest` 捕获日志断言包含 `PRESERVE_PLANNED_WINDOW`/`misfireRecovery=true`/`lateSeconds` 且不包含收件邮箱、标题、正文、artifact 路径；`DeliveryAutomationPropertiesTest` 断言非法配置错误不泄露 secret；独立日志审查与真实 SMTP 未执行 |
+
 ## 11. 阶段 1/2/3 当前覆盖（截至 2026-12-18，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |

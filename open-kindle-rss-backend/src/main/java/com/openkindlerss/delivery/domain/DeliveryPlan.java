@@ -18,8 +18,10 @@ import java.util.UUID;
  * @param localTime    计划时区内的本地投递时间
  * @param windowPolicy 版本化窗口规则
  * @param ruleVersion  窗口规则版本号
- * @param planVersion  计划版本号，每次保存递增
- * @param updatedAt    最近更新时间（UTC）
+ * @param planVersion      计划版本号，每次保存递增
+ * @param updatedAt        最近更新时间（UTC）
+ * @param nextWindowStart  自动调度下一待处理窗口起点（UTC），可空
+ * @param nextWindowEnd    自动调度下一待处理窗口终点（UTC），可空
  * @author zhangjie
  */
 public record DeliveryPlan(
@@ -32,7 +34,20 @@ public record DeliveryPlan(
     DeliveryWindowPolicy windowPolicy,
     int ruleVersion,
     int planVersion,
-    Instant updatedAt) {
+    Instant updatedAt,
+    Instant nextWindowStart,
+    Instant nextWindowEnd) {
+
+    public DeliveryPlan {
+        if ((nextWindowStart == null) != (nextWindowEnd == null)) {
+            throw new IllegalArgumentException(
+                "Delivery plan schedule cursor must provide both window boundaries");
+        }
+        if (nextWindowStart != null && !nextWindowEnd.isAfter(nextWindowStart)) {
+            throw new IllegalArgumentException(
+                "Delivery plan schedule cursor window must end after it starts");
+        }
+    }
 
     @Override
     public String toString() {
@@ -46,6 +61,8 @@ public record DeliveryPlan(
             + ", windowPolicy=" + windowPolicy
             + ", ruleVersion=" + ruleVersion
             + ", planVersion=" + planVersion
-            + ", updatedAt=" + updatedAt + "]";
+            + ", updatedAt=" + updatedAt
+            + ", nextWindowStart=" + nextWindowStart
+            + ", nextWindowEnd=" + nextWindowEnd + "]";
     }
 }

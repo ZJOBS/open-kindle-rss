@@ -150,6 +150,15 @@ delivery:
   build-lease-duration: ${DELIVERY_BUILD_LEASE_DURATION:2m}
   send-lease-duration: ${DELIVERY_SEND_LEASE_DURATION:2m}
   artifact-directory: ${DELIVERY_ARTIFACT_DIR:data/epubs}
+  # 自动投递计划调度与自动发送；默认全部关闭，首次部署或恢复后不自动产生真实邮件副作用。
+  automation:
+    enabled: ${DELIVERY_AUTOMATION_ENABLED:false}
+    schedule-interval: ${DELIVERY_AUTOMATION_SCHEDULE_INTERVAL:1m}
+    initial-delay: ${DELIVERY_AUTOMATION_INITIAL_DELAY:30s}
+    plan-batch-size: ${DELIVERY_AUTOMATION_PLAN_BATCH_SIZE:20}
+    build-batch-size: ${DELIVERY_AUTOMATION_BUILD_BATCH_SIZE:10}
+    send-batch-size: ${DELIVERY_AUTOMATION_SEND_BATCH_SIZE:5}
+    auto-send-enabled: ${DELIVERY_AUTOMATION_AUTO_SEND_ENABLED:false}
 
 # EPUB 3 生成的单章与 ZIP 结构限制；总大小上限沿用 delivery.max-epub-bytes。
 epub:

@@ -54,7 +54,21 @@ public class DeliveryCandidateSelector {
         ZoneId zone = ZoneId.of(plan.timezone());
         DeliveryWindow window = plan.windowPolicy()
             .nextWindowAt(at, plan.localTime(), zone);
+        return selectForWindow(userId, plan, window);
+    }
 
+    /**
+     * 使用已确定的计划窗口选出候选条目，不按当前时刻重算窗口。
+     *
+     * <p>自动调度在关机补跑或 misfire 后沿用持久游标中的原窗口，避免把历史窗口静默改成
+     * 当前日窗口；手动手动创建/预览仍通过 {@link #select(UUID, DeliveryPlan, Instant)} 计算窗口。
+     *
+     * @param userId 当前用户 ID
+     * @param plan   当前用户投递计划
+     * @param window 已计算或持久化的计划窗口
+     */
+    public DeliveryCandidateSelection selectForWindow(
+        UUID userId, DeliveryPlan plan, DeliveryWindow window) {
         int maxCandidates = properties.getMaxCandidates();
         List<WindowEntryCandidate> rows = windowEntries.listWindowCandidates(
             userId, window.start(), window.end(), maxCandidates + 1);

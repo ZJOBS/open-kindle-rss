@@ -40,7 +40,7 @@ READY batch → 记录 DeliveryAttempt(CREATED)
 - **失败/不确定后的保护**：进行中的发送持有有效租约时不允许并发发送；租约已过期或缺失的 `SENDING` 批次在下次发送请求时事务内核对，将当前 `SENDING` 尝试转 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）、批次转 `UNCERTAIN` 并清租约，返回 409 `DELIVERY_BATCH_SEND_UNCERTAIN`，不自动重发。SMTP `ACCEPTED` 仅表示服务器接受，不代表 Kindle 设备已收到或阅读。
 - **显式重发审计**：`SENT`/`FAILED`/`UNCERTAIN` 批次禁止隐式重发，必须 `{"confirmResend":true}`；服务先确认投递计划仍存在，再克隆原不可变条目快照创建新的 `MANUAL`/`PLANNED` 批次（新 `trigger_request_id`、`resent_from_batch_id` 指向原批次，保留窗口/时区/计划版本），同步构建并发送；成功发送/发送后明确失败或不确定返回 201 新批次详情，构建失败返回 201 新批次 `FAILED`（无 attempt），原批次状态不变。每次确认调用都会创建新审计批次，不要求 `Idempotency-Key`。
 - **脱敏**：API、错误与日志不包含完整 Kindle 邮箱、`recipient_hash`、邮件正文/标题快照、附件字节、内部 artifact 路径或 SMTP secret；响应中的尝试记录只含 `id/attemptNo/status/startedAt/finishedAt/smtpMessageId/errorCode/sanitizedDetail`。发送/构建日志仅记录批次 ID、尝试 ID、结果状态与稳定错误码。
-- **尚未实现/未验证**：无自动重试策略、无 Quartz 自动发送（阶段 7）；真实 SMTP 服务商与真实 Kindle 设备闭环未验证（测试使用本地 GreenMail SMTP sink 与 mock `MailSender`）；原版 V-10 重发/重试语义仍 TBD。
+- **尚未实现/未验证**：尚无自动重试策略；阶段 7.1 自动计划调度默认关闭，仅在显式 `delivery.automation.enabled=true` 且 `auto-send-enabled=true` 时对计划仍启用的 `SCHEDULED/READY` 批次调用既有发送服务，`UNCERTAIN` 与终态批次不自动重发；真实 SMTP 服务商与真实 Kindle 设备闭环未验证（测试使用本地 GreenMail SMTP sink 与 mock `MailSender`）；原版 V-10 重发/重试语义仍 TBD。
 
 ## 4. 重试和重复投递
 
