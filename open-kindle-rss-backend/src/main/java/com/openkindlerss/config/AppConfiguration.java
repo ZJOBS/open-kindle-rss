@@ -19,7 +19,8 @@ import org.springframework.context.annotation.Configuration;
     ContentFetchProperties.class,
     LibraryProperties.class,
     DeliveryProperties.class,
-    EpubProperties.class
+    EpubProperties.class,
+    OpenApiProperties.class
 })
 public class AppConfiguration {
 

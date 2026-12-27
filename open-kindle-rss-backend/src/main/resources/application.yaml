@@ -56,6 +56,10 @@ spring:
     default-schema: app
     create-schemas: true
     validate-migration-naming: true
+  # 后端仅提供 API；禁用默认静态资源映射（含 /webjars/**），避免 Swagger UI 资源绕过 /api/v1 认证边界。
+  web:
+    resources:
+      add-mappings: false
   main:
     banner-mode: "off"
   jackson:
@@ -78,6 +82,21 @@ app:
   login-token-ttl: ${APP_LOGIN_TOKEN_TTL:15m}
   session-ttl: ${APP_SESSION_TTL:30d}
   mail-from-address: ${SMTP_FROM_ADDRESS:no-reply@example.invalid}
+
+# OpenAPI 3 描述与 Swagger UI 默认关闭；启用后仍仅挂载在受会话认证保护的 /api/v1 路径下。
+openapi:
+  enabled: ${OPENAPI_ENABLED:false}
+  api-docs-path: ${OPENAPI_API_DOCS_PATH:/api/v1/openapi}
+  swagger-ui-path: ${OPENAPI_SWAGGER_UI_PATH:/api/v1/swagger-ui.html}
+
+# springdoc 复用 openapi.* 开关与受保护路径，不单独暴露 /v3/api-docs 或 /swagger-ui。
+springdoc:
+  api-docs:
+    enabled: ${openapi.enabled}
+    path: ${openapi.api-docs-path}
+  swagger-ui:
+    enabled: ${openapi.enabled}
+    path: ${openapi.swagger-ui-path}
 
 # magic link 登录请求限流；默认值为本项目候选配置，窗口范围 1s–24h。
 rate-limit:
