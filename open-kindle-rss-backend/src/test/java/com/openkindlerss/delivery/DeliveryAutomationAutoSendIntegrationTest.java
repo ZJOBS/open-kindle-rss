@@ -99,6 +99,11 @@ class DeliveryAutomationAutoSendIntegrationTest extends PostgresIntegrationTest 
         jdbcTemplate.update("DELETE FROM app.poll_run");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.feed_source");
+        // 阶段 7.2 引入持久安全门控且默认暂停；既有自动调度用例先显式恢复门控以验证调度逻辑。
+        jdbcTemplate.update(
+            "UPDATE app.delivery_safety_state SET auto_delivery_paused = false, "
+                + "pause_reason = NULL, paused_at = NULL, updated_at = now(), "
+                + "last_resumed_at = NULL, last_resumed_by_user_id = NULL WHERE id = 1");
     }
 
     @Test
@@ -321,6 +326,43 @@ class DeliveryAutomationAutoSendIntegrationTest extends PostgresIntegrationTest 
             "SELECT status FROM app.delivery_batch", String.class))
             .containsExactly("SENT", "SENT");
         verify(mailSender, times(2)).send(any(MailMessage.class));
+    }
+
+    @Test
+    void pausedSafetyGateBlocksScheduledWindowsBuildAndAutoSend() {
+        UUID userId = createUser("autosend-gate");
+        plans.upsert(new DeliveryPlanDraft(
+            userId,
+            true,
+            "gate-" + userId + "@kindle.example",
+            "UTC",
+            DELIVERY_TIME,
+            DeliveryWindowPolicy.DAILY_V1,
+            Instant.parse("2026-06-13T07:00:00Z")));
+        UUID source = insertSource("Gate Source");
+        subscribe(userId, source);
+        UUID entry = insertEntry(source, "Gate Entry", Instant.parse("2026-06-13T06:00:00Z"));
+        insertContent(entry);
+
+        // 模拟备份恢复后持久门控暂停：即使自动调度与自动发送显式开启，整轮也不产生副作用。
+        jdbcTemplate.update(
+            "UPDATE app.delivery_safety_state SET auto_delivery_paused = true, "
+                + "pause_reason = 'BACKUP_RESTORE_SUSPECTED', paused_at = now(), "
+                + "updated_at = now(), last_resumed_at = NULL, "
+                + "last_resumed_by_user_id = NULL WHERE id = 1");
+
+        DeliveryAutomationRunResult result = automationService.run(
+            Instant.parse("2026-06-15T10:00:00Z"));
+        assertThat(result).isEqualTo(DeliveryAutomationRunResult.none());
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_schedule_run", Integer.class)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_attempt", Integer.class)).isZero();
+        DeliveryPlan unchanged = plans.findByUserId(userId).orElseThrow();
+        assertThat(unchanged.nextWindowEnd()).isEqualTo(Instant.parse("2026-06-13T08:00:00Z"));
+        verifyNoInteractions(mailSender);
     }
 
     private UUID createUser(String prefix) {

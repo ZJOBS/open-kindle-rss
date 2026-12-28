@@ -9,7 +9,7 @@ Quartz 使用 JDBC JobStoreTX，持久化在 PostgreSQL 17；不使用内存 Job
 1. SourcePollJob：按 FeedSource.next_poll_at 领取到期源，批量触发轮询。
 2. ContentFetchJob：领取 PENDING/到期 RETRY_WAIT 的正文。
 3. DeliveryPlanJob：按 DeliveryPlan timezone/local_time 生成窗口并调用批次服务。
-4. RecoveryJob：修复租约过期的 FETCHING/BUILDING/SENDING 状态，推进有界清理任务。
+4. RecoveryJob：报告过期的 POLLING/FETCHING/BUILDING 租约，保守核对过期或缺失租约的 SENDING 批次为 UNCERTAIN（不自动重发）；阶段 7.2 已实现（有界清理任务仍留待后续薄片）。
 
 Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口标识；JobDataMap 不保存敏感凭据或大块文章数据。
 
@@ -34,7 +34,7 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 - 快照候选复用 `DeliveryCandidateSelector`/`DeliverySelectedContent`（与只读预览同一套启用订阅、窗口、规则评估、排序和截断语义），内容来源写入 `delivery_batch_item.content_source`（`FULL_TEXT` 仅当 `article_content.status=READY` 且净化 HTML 非空白，否则 `SUMMARY` 安全摘要回退）。
 - 构建租约原语 `DeliveryBatchBuildService`/`JdbcDeliveryBatchStore`：`claimNextBuildable(owner, now, leaseDuration)` 以 `FOR UPDATE SKIP LOCKED` 原子领取最早的 `PLANNED` 或 `lease_until <= now` 的 `BUILDING`，写入 `status=BUILDING`、`lease_owner`、`lease_until` 并保留首个 `build_started_at`；`renewLease`、`markReady`、`markFailed` 均要求 `status='BUILDING'` 且 `lease_owner` 匹配当前持有者，完成/失败清除租约；过期持有者不能续租或回写。阶段 5.2 仅提供状态转换原语与租约恢复查询，生产路径不生成 EPUB、不写 `READY`。租约时长由 `delivery.build-lease-duration`（`DELIVERY_BUILD_LEASE_DURATION`，默认 `2m`，范围 `10s`–`1h`）配置。
 - 取消命令以当前用户 `user_id` 为边界并锁行后按状态条件更新：`PLANNED`/`BUILDING`/`READY`/`PARTIAL`/`FAILED` → `CANCELLED` 并清除租约；`SENDING`/`SENT`/`UNCERTAIN` 不可取消；已取消幂等。`FOR UPDATE SKIP LOCKED` 领取与取消行锁互斥，已取消批次不会被后续构建任务领取。
-- 本阶段未实现独立 `RecoveryJob` 与 Quartz 自动投递；阶段 5.3 已补实际 EPUB 生成与 `READY` 产物校验，阶段 6 已补手动 SMTP 发送与发送租约核对（见 docs/09、docs/06），阶段 7.1 已补默认关闭的自动计划调度薄片（见第 11 节）；租约恢复由领取查询直接回收过期 `BUILDING`。
+- 本阶段未实现独立 `RecoveryJob` 与 Quartz 自动投递；阶段 5.3 已补实际 EPUB 生成与 `READY` 产物校验，阶段 6 已补手动 SMTP 发送与发送租约核对（见 docs/09、docs/06），阶段 7.1 已补默认关闭的自动计划调度薄片（见第 11 节），阶段 7.2 已补独立恢复作业与备份恢复安全门控（见第 12 节）；过期 `BUILDING` 仍由构建领取查询直接回收，恢复作业只报告其数量。
 
 ### 阶段 5.3 已实现范围（构建编排与受控 artifact）
 
@@ -79,6 +79,8 @@ Job 只做编排和调用应用服务。作业 key 使用稳定源/用户/窗口
 
 PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用户需要保留的已生成 EPUB 文件（如果配置为归档）及其元信息。恢复到另一个 NAS 后，确认时间区、SMTP secrets、挂载路径，避免 Quartz 误补发旧批次。恢复操作后默认暂停邮件自动投递，人工检查积压批次再启用。
 
+阶段 7.2 已实现上述恢复暂停与人工核查机制（本项目候选）：迁移 `V7` 创建 `app.runtime_instance_state` 保存数据库侧随机实例令牌、`app.delivery_safety_state` 持久安全门控（默认暂停 `INITIAL_SAFE_DEFAULT`）与 `app.delivery_safety_event` 审计事件。应用启动时先比对数据库令牌与本地卷标记文件 `delivery.safety.instance-marker-file`（Compose 位于 `app_data` 卷 `/var/lib/open-kindle-rss/runtime/instance-token`）：首次初始化写入令牌；二者一致为正常启动；文件缺失/损坏（如恢复到新卷）或令牌不一致（如只恢复数据库备份）视为 `BACKUP_RESTORE_SUSPECTED`，暂停自动投递、写 `BACKUP_RESTORE_DETECTED` 审计与积压快照并轮换令牌重写文件。暂停持久化在数据库且只阻断自动计划扫描、自动构建与自动发送，手动端点不受影响；人工通过 `GET /api/v1/operations/delivery-safety` 核查当前用户各状态批次数量后，须在 `POST /api/v1/operations/delivery-safety/resume` 显式提交 `confirmBacklogReviewed=true` 且实例无 `SENDING` 批次才可恢复，恢复写 `MANUAL_RESUME` 审计与 `UNCERTAIN`/`SENDING` 快照，不自动重发 `UNCERTAIN` 批次。真实备份/恢复演练、跨 NAS 恢复与 NAS 关机实测仍未执行。
+
 ## 8. 故障注入验收
 
 需覆盖进程在抓取中、EPUB 构建中、状态转 SENDING 前后退出；DB 短暂不可用；SMTP 明确拒绝和结果不确定；Quartz misfire；时区/DST 边界。验收标准见 docs/16。恢复完成前不得将“SMTP 不确定”自动标成已发送或失败。
@@ -87,7 +89,7 @@ PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用
 
 - **Quartz 配置**：`spring.quartz.job-store-type=jdbc`、`initialize-schema=never`、`driverDelegateClass=PostgreSQLDelegate`、`tablePrefix=quartz.qrtz_`、单实例 `isClustered=false`；表由 Flyway `V3__quartz_schema.sql` 管理。`PollingScheduleConfiguration` 注册持久化作业 `ingestion/source-poll-job` 与固定间隔触发器 `ingestion/source-poll-trigger`（相对启动延迟 `polling.initial-delay`，间隔 `polling.schedule-interval`，misfire 使用 `NEXT_WITH_REMAINING_COUNT`）。`@DisallowConcurrentExecution` 限制同一作业并发；`polling.enabled=false` 时不登记作业与触发器，手动刷新仍可用。
 - **轮询应用服务**：`FeedPollService` 每次自动运行按 `next_poll_at` 领取最多 `polling.batch-size`（默认 10）个到期 `ACTIVE` 源，逐源处理并隔离失败；手动刷新 `POST /api/v1/subscriptions/{id}/refresh` 同步触发单个共享源，忽略 `next_poll_at` 但遵守租约与状态。网络抓取在数据库事务之外，成功/失败结果与 `poll_run` 回写在短事务内完成。
-- **租约与恢复**：`JdbcFeedSourcePollStore` 以条件 `UPDATE` 写入 `poll_status=POLLING`、`lease_owner`、`lease_until`；租约过期（包括进程崩溃遗留的 `POLLING`）可被下一次自动运行重新领取。完成时清除租约，成功/304 重置失败计数并设置 `next_poll_at=now+schedule-interval`；可重试失败设置 `poll_status=RETRY_WAIT` 与指数退避（`polling.retry-base` 默认 5m、`polling.retry-max` 默认 6h、`polling.jitter-ratio` 默认 0.2）；永久失败标记源 `INVALID`。当前未实现独立 `RecoveryJob`，过期租约由轮询查询直接回收；崩溃中断的 `poll_run` 占位记录保持 `FAILED`。
+- **租约与恢复**：`JdbcFeedSourcePollStore` 以条件 `UPDATE` 写入 `poll_status=POLLING`、`lease_owner`、`lease_until`；租约过期（包括进程崩溃遗留的 `POLLING`）可被下一次自动运行重新领取。完成时清除租约，成功/304 重置失败计数并设置 `next_poll_at=now+schedule-interval`；可重试失败设置 `poll_status=RETRY_WAIT` 与指数退避（`polling.retry-base` 默认 5m、`polling.retry-max` 默认 6h、`polling.jitter-ratio` 默认 0.2）；永久失败标记源 `INVALID`。阶段 7.2 已实现独立 `RecoveryJob`；对轮询租约它只统计报告过期/缺失 `POLLING` 数量，过期租约仍由轮询查询直接回收；崩溃中断的 `poll_run` 占位记录保持 `FAILED`。
 - **配置边界**：`PollingProperties` 启动时校验：`schedule-interval` 10s–24h、`initial-delay` 0–1h、`batch-size` 1–500、`lease-duration` 10s–1h、`retry-base` ≥1s、`retry-max` ≥ `retry-base`、`jitter-ratio` 0–0.5。默认值均为本项目候选配置。
 - **验证现状**：`QuartzSchedulingIntegrationTest` 验证启用自动轮询时作业/触发器写入并可从 `quartz.qrtz_*` 读取；`PollingIntegrationTest` 验证租约并发阻断、过期租约恢复与重复轮询幂等。尚未执行真实进程在抓取中退出的故障注入、Quartz misfire 实测、集群模式或多副本验证；多实例部署前必须单独验证集群锁语义（当前默认单实例）。
 
@@ -95,7 +97,7 @@ PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用
 
 - `ContentScheduleConfiguration` 注册持久化作业 `content/article-fetch-job` 与固定间隔触发器 `content/article-fetch-trigger`（相对启动延迟 `content.fetch.initial-delay`，间隔 `content.fetch.schedule-interval`，misfire 使用 `NEXT_WITH_REMAINING_COUNT`），由 `content.fetch.enabled` 控制是否登记；作业带 `@DisallowConcurrentExecution`，只调用 `ArticleContentService.fetchDue()`。
 - `JdbcArticleContentStore` 为尚无记录的 `feed_entry` 补建 `PENDING`，以 `FOR UPDATE SKIP LOCKED` 原子领取到期 `PENDING`/`RETRY_WAIT` 或租约过期 `FETCHING` 任务并更新 `lease_owner`/`lease_until`/`attempt_count`；抓取、提取与净化在数据库事务外执行，完成后以 `lease_owner` + `FETCHING` 条件更新回写。每次自动运行生成独立租约持有者 ID，手动重试清空租约后旧任务不能覆盖结果。
-- 可重试失败按 `content.fetch.retry-base` 指数退避、`retry-max` 封顶并加抖动，达到 `max-attempts` 后进入 `UNAVAILABLE`；永久失败与无原文 URL 直接 `UNAVAILABLE`。当前未实现独立恢复作业或按来源并发限流；多实例前仍需单独验证调度锁语义（当前默认单实例）。
+- 可重试失败按 `content.fetch.retry-base` 指数退避、`retry-max` 封顶并加抖动，达到 `max-attempts` 后进入 `UNAVAILABLE`；永久失败与无原文 URL 直接 `UNAVAILABLE`。阶段 7.2 已实现独立恢复作业：它只统计报告过期/缺失 `FETCHING` 租约数量，过期租约仍由领取查询回收，恢复作业不改写正文状态；按来源并发限流仍未实现；多实例前仍需单独验证调度锁语义（当前默认单实例）。
 
 ## 11. 阶段 7.1 已实现范围（自动投递计划调度薄片）
 
@@ -104,4 +106,14 @@ PostgreSQL 备份包括业务表、Quartz 表和 schema 版本。还需备份用
 - **逐窗口补处理与幂等**：`DeliveryAutomationService.run(now)` 扫描最多 `plan-batch-size` 个到期/未初始化计划；每个计划在事务内 `FOR UPDATE` 锁计划行，每次只推进一个待处理窗口：以持久窗口（而非当前日）调用 `DeliveryBatchService.createScheduledForWindow`（校验窗口符合当前计划策略与本地时间），新建或命中既有 `(user_id, window_start, window_end, plan_version)` 批次，写入 `delivery_schedule_run`（`BATCH_CREATED`/`BATCH_EXISTING`/`WINDOW_EMPTY`，空窗口同样记录），再以期望 `plan_version` 与窗口终点条件推进游标。misfire/关机期间每个原窗口按后续轮次逐窗口补处理，不静默跳过也不把窗口改成当前日；每轮处理量由计划数上限与每计划单窗口节流，更完整积压恢复/人工干预策略留待后续恢复薄片。
 - **日志与决策**：窗口处理日志记录 `userId`、`planVersion`、原窗口起止、计划触发时间、实际开始时间、`lateSeconds`、`misfireRecovery`（实际开始晚于窗口终点超过一个调度间隔）、`decision=PRESERVE_PLANNED_WINDOW`、结果与批次 ID；不输出收件邮箱、正文、artifact 路径、附件字节或 SMTP 凭据。异常仅记录异常类名与稳定错误码，并隔离单计划/单构建/单发送失败。
 - **自动构建与可选自动发送**：每次扫描窗口后按 `build-batch-size` 有界调用既有 `DeliveryBatchBuildService.buildNext`（保留租约/过期构建回收/失败清理语义）；仅在 `auto-send-enabled=true` 时按 `send-batch-size` 查询 `SCHEDULED/READY` 批次（连接当前 `enabled=true` 的计划，避免暂停计划的遗留批次占满窗口），发送前再次确认计划存在且启用，再调用既有 `DeliveryBatchSendService.send(userId, batchId, false)`。发送结果仍由既有状态机写入；`UNCERTAIN` 不会被自动重发，`SENT`/`FAILED` 等终态不会自动重试，并发状态变化/取消按既有 409 跳过并记录日志。默认关闭自动发送且自动计划本身默认关闭。
-- **未实现/仍待后续薄片**：独立 `RecoveryJob`、备份恢复后自动投递默认暂停的持久标记与人工核查流程、跨窗口积压限速/人工释放、artifact 清理 dry-run 与保留策略、运维状态/指标面板、真实进程重启/misfire/多实例集群验证；`DAILY_V1` 的“当天”归属、DST/迟到内容/空窗口是否发送等原版语义（V-06/V-07/V-08/V-10）仍为 TBD；当前空窗口记录 `WINDOW_EMPTY` 的行为为本项目候选默认值。
+- **后续实现**：独立 `RecoveryJob` 与备份恢复后自动投递默认暂停的持久门控已由阶段 7.2 补充（见第 12 节）；跨窗口积压限速/人工释放、artifact 清理 dry-run 与保留策略、运维状态/指标面板、真实进程重启/misfire/多实例集群验证仍待后续薄片；`DAILY_V1` 的“当天”归属、DST/迟到内容/空窗口是否发送等原版语义（V-06/V-07/V-08/V-10）仍为 TBD；当前空窗口记录 `WINDOW_EMPTY` 的行为为本项目候选默认值。
+
+## 12. 阶段 7.2 已实现范围（恢复作业与备份恢复安全门控）
+
+- **配置与注册**：`DeliverySafetyProperties` 绑定 `delivery.safety.instance-marker-file`（`DELIVERY_SAFETY_INSTANCE_MARKER_FILE`，默认 `data/runtime/instance-token`，非空且 ≤1024 字符、不含 NUL）；`OperationsRecoveryProperties` 绑定 `operations.recovery.*`：`enabled=true`（`OPERATIONS_RECOVERY_ENABLED`，测试基类覆盖为 `false`）、`schedule-interval=5m`（10s–24h）、`initial-delay=30s`（0–1h）、`batch-size=100`（1–1000），启动时校验范围。`RecoveryScheduleConfiguration` 在 `operations.recovery.enabled=true`（默认）时注册持久化 Quartz 作业 `operations/recovery-job` 与固定间隔触发器 `operations/recovery-trigger`（`NEXT_WITH_REMAINING_COUNT`）；`RecoveryJob` 带 `@DisallowConcurrentExecution`，只调用 `RecoveryService.runDue()`。关闭周期作业不影响启动恢复与手动 `/operations/recovery/run`。
+- **启动恢复流程**：`RecoveryStartupRunner` 在 Spring 上下文就绪后立即执行（不等待 Quartz 首次触发）：先调用 `DeliverySafetyService.verifyInstanceMarker()` 核对实例标记（初始化/匹配/疑似恢复），再以同一时钟执行一次 `RecoveryService.run(now)` 并记录计数日志；任一步异常仅记录异常类型并隔离，避免阻断 readiness。启动扫描不抓取外网、不发送邮件、不自动重发任何批次。
+- **安全门控与审计持久化**：迁移 `V7` 创建 `runtime_instance_state`、`delivery_safety_state`（单例行默认 `auto_delivery_paused=true`/`INITIAL_SAFE_DEFAULT`）与 `delivery_safety_event`（写入初始 `INITIAL_PAUSED` 事件）；`DeliverySafetyService` 在事务内锁门控行更新状态并追加审计事件与当时全局 `UNCERTAIN`/`SENDING` 计数快照，人工暂停/恢复记录操作者用户 ID，系统事件不记录操作者。暂停/恢复为实例级；`DeliveryAutomationService` 在 `enabled` 后先检查 `isAutomationPaused()`，暂停时返回空结果并记录 `AUTO_DELIVERY_PAUSED`，不扫描窗口、不构建、不发送；门控查询异常时返回失败计数而不继续自动调度；手动批次/发送端点不受影响。
+- **疑似备份恢复检测**：`verifyInstanceMarker()` 在数据库无令牌时初始化随机 UUID 并原子写入本地标记文件；数据库与文件令牌一致时返回 `MATCHED` 不轮换；文件缺失/损坏/非法或与数据库不一致时保守判定 `BACKUP_RESTORE_SUSPECTED`，在事务内锁门控行、暂停自动投递（`BACKUP_RESTORE_SUSPECTED`）、写 `BACKUP_RESTORE_DETECTED` 事件与积压快照、轮换数据库令牌，随后原子重写本地标记文件（同目录临时文件 + 原子移动，不支持时回退普通替换）。日志只记录是否可读与结果，不输出令牌、邮箱、正文或 secret。标记文件写入失败被隔离并只记录异常类型，下一次启动会保守判定为疑似恢复。
+- **恢复扫描**：`RecoveryService.run(now)` 通过 application 端口统计过期或缺失租约的 `POLLING` 源、`FETCHING` 正文与 `BUILDING` 批次（只报告，由既有领取查询回收）；按 `batch-size` 上限查询过期/缺失租约的 `SENDING` 批次（跨用户，按 `lease_until NULLS FIRST, id ASC`），逐个调用既有 `DeliveryBatchStore.reconcileStaleSending` 将当前 `SENDING` 尝试转 `UNKNOWN`（`SMTP_RESULT_UNKNOWN`）、批次转 `UNCERTAIN` 并清租约；绝不调用 `MailSender`、不自动重发 `UNCERTAIN` 或终态批次。单个扫描/批次异常被隔离并计入 `failures`；未处理完的过期 `SENDING` 由后续扫描继续处理。原过期轮询/正文/构建租约仍分别由轮询、正文与构建领取查询回收，恢复作业不与正在续租/完成的工作竞争。
+- **人工核查/恢复 API**：`OperationsController` 提供 `GET /api/v1/operations/delivery-safety`、`POST /api/v1/operations/delivery-safety/pause`、`POST /api/v1/operations/delivery-safety/resume`、`POST /api/v1/operations/recovery/run`，均受全局会话与 CSRF 保护；恢复必须 `confirmBacklogReviewed=true` 且实例无 `SENDING` 批次，否则 409 `DELIVERY_SAFETY_CONFIRMATION_REQUIRED`/`DELIVERY_SAFETY_SENDING_IN_PROGRESS`；批次计数按当前用户隔离；契约见 docs/06 第 7 节，OpenAPI 契约快照已同步为 8 标签/30 路径/37 操作/61 schema。
+- **验证现状与未实现**：`DeliverySafetyIntegrationTest` 覆盖 API 认证/CSRF、确认缺失 409、`SENDING` 拒绝恢复、成功恢复审计与快照、幂等、暂停；`DeliverySafetyStartupIntegrationTest` 使用独立嵌入式 PostgreSQL 覆盖标记初始化、匹配不轮换、缺失与不一致触发暂停/轮换/事件且日志不泄露令牌；`RecoveryIntegrationTest` 覆盖跨用户过期 `SENDING` 核对、有效租约保留、其它过期租约仅报告、`batch-size` 分批与 `MailSender` 零交互；`DeliveryAutomationAutoSendIntegrationTest` 新增暂停门控阻止自动窗口/构建/发送；`QuartzSchedulingIntegrationTest` 验证 `recovery-job`/`recovery-trigger` 持久注册与 misfire；`DatabaseMigrationIntegrationTest` 扩展至 10 项覆盖 V7 三表约束/注释/NO ACTION 外键/索引。真实进程重启/崩溃、Quartz misfire 实测、真实备份恢复演练、NAS 卷权限、容器与外部 SMTP/Kindle 仍未验证；跨窗口积压限速/人工释放、artifact 清理 dry-run/保留策略、指标面板与运维页面仍待后续薄片；`management` 健康/指标端点未新增安全门控专用指标。

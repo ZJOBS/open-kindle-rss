@@ -30,6 +30,9 @@
   }, {
     "name" : "过滤规则",
     "description" : "当前用户过滤规则 CRUD 与只读预览"
+  }, {
+    "name" : "运维与恢复",
+    "description" : "自动投递安全门控、人工核查恢复与恢复作业扫描"
   } ],
   "paths" : {
     "/api/v1/entries/{id}/favorite" : {
@@ -306,6 +309,111 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/BulkResponse"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/operations/recovery/run" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "立即执行一次恢复扫描",
+        "description" : "统计过期轮询/正文/构建租约，并将受批量上限约束的过期或缺失租约 SENDING 批次保守核对为 UNCERTAIN；不发送邮件、不自动重发 UNCERTAIN 批次。",
+        "operationId" : "runRecoveryScan",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RecoveryReport"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/operations/delivery-safety/resume" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "确认核查积压后恢复自动投递",
+        "description" : "仅在请求体显式提交 confirmBacklogReviewed=true 且不存在 SENDING 批次时恢复自动投递，记录操作者审计与 UNCERTAIN 批次数量快照；不自动重发 UNCERTAIN 批次。",
+        "operationId" : "resumeDeliveryAutomation",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ResumeDeliveryAutomationRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliverySafetyStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/operations/delivery-safety/pause" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "暂停自动投递",
+        "description" : "持久暂停自动计划扫描、自动构建与自动发送并记录审计事件；已暂停时幂等返回当前状态，手动批次与手动发送端点不受影响。",
+        "operationId" : "pauseDeliveryAutomation",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliverySafetyStatus"
                 }
               }
             }
@@ -1006,6 +1114,30 @@
         } ]
       }
     },
+    "/api/v1/operations/delivery-safety" : {
+      "get" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "读取自动投递安全门控与积压摘要",
+        "description" : "返回实例级自动投递暂停状态、暂停原因、最近恢复信息与当前用户各状态投递批次数量；用于备份恢复后人工核查积压批次。",
+        "operationId" : "getDeliverySafety",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/DeliverySafetyStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
     "/api/v1/favorites" : {
       "get" : {
         "tags" : [ "收藏" ],
@@ -1690,6 +1822,141 @@
           "retryable" : {
             "type" : "boolean",
             "description" : "失败是否可重试"
+          }
+        }
+      },
+      "RecoveryReport" : {
+        "type" : "object",
+        "description" : "恢复作业单次扫描结果摘要；不包含邮箱、正文、存储路径或凭据",
+        "properties" : {
+          "runAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "本次恢复扫描时间（UTC）"
+          },
+          "stalePollLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "过期或缺失租约的 POLLING Feed 源数量"
+          },
+          "staleContentLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "过期或缺失租约的 FETCHING 正文任务数量"
+          },
+          "staleBuildLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "过期或缺失租约的 BUILDING 投递批次数量"
+          },
+          "staleSendingLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次扫描到的过期或缺失租约 SENDING 批次数量"
+          },
+          "reconciledSendingBatches" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次保守核对转为 UNCERTAIN 的发送批次数"
+          },
+          "failures" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次恢复扫描中被隔离的异常数量"
+          }
+        }
+      },
+      "ResumeDeliveryAutomationRequest" : {
+        "type" : "object",
+        "description" : "恢复自动投递请求；必须显式确认已人工核查积压批次与 UNCERTAIN 批次",
+        "properties" : {
+          "confirmBacklogReviewed" : {
+            "type" : "boolean",
+            "description" : "是否确认已核查积压批次；必须为 true 才能恢复自动投递"
+          }
+        }
+      },
+      "DeliveryBatchCounts" : {
+        "type" : "object",
+        "description" : "各状态投递批次数量统计",
+        "properties" : {
+          "planned" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "PLANNED 状态批次数量"
+          },
+          "building" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "BUILDING 状态批次数量"
+          },
+          "ready" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "READY 状态批次数量"
+          },
+          "sending" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "SENDING 状态批次数量"
+          },
+          "sent" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "SENT 状态批次数量"
+          },
+          "partial" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "PARTIAL 状态批次数量"
+          },
+          "failed" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "FAILED 状态批次数量"
+          },
+          "uncertain" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "UNCERTAIN 状态批次数量；需人工核查且不会自动重发"
+          },
+          "cancelled" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "CANCELLED 状态批次数量"
+          }
+        }
+      },
+      "DeliverySafetyStatus" : {
+        "type" : "object",
+        "description" : "自动投递安全门控状态与当前用户投递批次状态统计",
+        "properties" : {
+          "autoDeliveryPaused" : {
+            "type" : "boolean",
+            "description" : "自动投递是否暂停；为 true 时自动计划扫描、自动构建与自动发送均跳过"
+          },
+          "pauseReason" : {
+            "type" : "string",
+            "description" : "当前暂停原因：INITIAL_SAFE_DEFAULT、BACKUP_RESTORE_SUSPECTED 或 MANUAL_PAUSE；恢复后为空"
+          },
+          "pausedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "当前暂停开始时间（UTC），恢复后为空"
+          },
+          "updatedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "最近状态更新时间（UTC）"
+          },
+          "lastResumedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "最近一次人工恢复时间（UTC），可为空"
+          },
+          "batchCounts" : {
+            "$ref" : "#/components/schemas/DeliveryBatchCounts",
+            "description" : "当前用户各状态投递批次数量"
           }
         }
       },

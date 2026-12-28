@@ -20,6 +20,8 @@ import org.springframework.context.annotation.Configuration;
     LibraryProperties.class,
     DeliveryProperties.class,
     DeliveryAutomationProperties.class,
+    DeliverySafetyProperties.class,
+    OperationsRecoveryProperties.class,
     EpubProperties.class,
     OpenApiProperties.class
 })

@@ -148,6 +148,16 @@ public class JdbcFeedSourcePollStore implements FeedSourcePollStore {
             owner) == 1;
     }
 
+    @Override
+    public int countStalePollingLeases(Instant now) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.feed_source WHERE poll_status = 'POLLING' "
+                + "AND (lease_until IS NULL OR lease_until <= ?)",
+            Integer.class,
+            Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
     private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
         Timestamp timestamp = rs.getTimestamp(column);
         return timestamp == null ? null : timestamp.toInstant();

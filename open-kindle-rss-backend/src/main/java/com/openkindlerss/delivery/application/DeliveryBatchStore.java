@@ -3,10 +3,12 @@ package com.openkindlerss.delivery.application;
 import com.openkindlerss.delivery.domain.DeliveryAttemptStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
 import com.openkindlerss.delivery.domain.DeliveryBatchItem;
+import com.openkindlerss.delivery.domain.DeliveryBatchStatus;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -128,6 +130,27 @@ public interface DeliveryBatchStore {
      */
     DeliveryBatchSendReconcileOutcome reconcileStaleSending(
         UUID batchId, UUID userId, Instant now);
+
+    /**
+     * 按租约到期时间升序查找最多 {@code limit} 个状态为 {@code SENDING} 且租约过期或缺失的批次，
+     * 供恢复作业逐个保守核对为 {@code UNCERTAIN}，不自动重发。
+     */
+    List<StaleSendingBatch> findStaleSending(Instant now, int limit);
+
+    /**
+     * 统计当前用户各状态投递批次数量；未出现的状态按 0 补齐。
+     */
+    Map<DeliveryBatchStatus, Integer> countByUser(UUID userId);
+
+    /**
+     * 统计全实例各状态投递批次数量；用于安全门控审计快照，未出现的状态按 0 补齐。
+     */
+    Map<DeliveryBatchStatus, Integer> countAllByStatus();
+
+    /**
+     * 统计当前 {@code BUILDING} 且构建租约已过期或缺失的批次数；仅报告，由构建领取查询回收。
+     */
+    int countStaleBuildLeases(Instant now);
 
     /**
      * 以当前发送租约持有者条件回写投递结果：尝试转为 {@code ACCEPTED}/{@code REJECTED}/{@code UNKNOWN}，

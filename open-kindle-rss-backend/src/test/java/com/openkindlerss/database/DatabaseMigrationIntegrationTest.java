@@ -23,6 +23,8 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         "delivery_batch",
         "delivery_batch_item",
         "delivery_plan",
+        "delivery_safety_event",
+        "delivery_safety_state",
         "delivery_schedule_run",
         "favorite",
         "feed_entry",
@@ -30,6 +32,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         "filter_rule",
         "login_token",
         "poll_run",
+        "runtime_instance_state",
         "subscription",
         "user_feed_group",
         "user_session");
@@ -41,11 +44,11 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7");
     }
 
     @Test
@@ -200,6 +203,126 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         for (Map<String, Object> foreignKey : foreignKeys) {
             assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
         }
+    }
+
+    @Test
+    void deliverySafetyAndRuntimeInstanceTablesHaveConstraintsCommentsAndNoCascade() {
+        assertThat(columnCount("runtime_instance_state")).isEqualTo(3);
+        assertThat(columnCount("delivery_safety_state")).isEqualTo(7);
+        assertThat(columnCount("delivery_safety_event")).isEqualTo(7);
+
+        Map<String, Map<String, Object>> safetyColumns = columns("delivery_safety_state");
+        assertThat(safetyColumns.get("id").get("data_type")).isEqualTo("smallint");
+        assertThat(safetyColumns.get("auto_delivery_paused").get("data_type")).isEqualTo("boolean");
+        assertThat(safetyColumns.get("pause_reason").get("data_type"))
+            .isEqualTo("character varying");
+        assertThat(safetyColumns.get("pause_reason").get("character_maximum_length"))
+            .isEqualTo(64);
+        assertThat(safetyColumns.get("paused_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(safetyColumns.get("last_resumed_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(safetyColumns.get("last_resumed_by_user_id").get("data_type"))
+            .isEqualTo("uuid");
+
+        Map<String, Map<String, Object>> eventColumns = columns("delivery_safety_event");
+        assertThat(eventColumns.get("id").get("data_type")).isEqualTo("uuid");
+        assertThat(eventColumns.get("event_type").get("data_type"))
+            .isEqualTo("character varying");
+        assertThat(eventColumns.get("event_type").get("character_maximum_length")).isEqualTo(32);
+        assertThat(eventColumns.get("actor_user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(eventColumns.get("uncertain_batch_count").get("data_type")).isEqualTo("integer");
+        assertThat(eventColumns.get("sending_batch_count").get("data_type")).isEqualTo("integer");
+        assertThat(eventColumns.get("occurred_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+
+        assertThat(constraintDefinition("ck_runtime_instance_state_singleton"))
+            .contains("id = 1");
+        assertThat(constraintDefinition("ck_delivery_safety_state_singleton"))
+            .contains("id = 1");
+        assertThat(constraintDefinition("ck_delivery_safety_state_pause_consistency"))
+            .contains("auto_delivery_paused")
+            .contains("pause_reason")
+            .contains("paused_at");
+        assertThat(constraintDefinition("ck_delivery_safety_state_pause_reason"))
+            .contains("INITIAL_SAFE_DEFAULT")
+            .contains("BACKUP_RESTORE_SUSPECTED")
+            .contains("MANUAL_PAUSE");
+        assertThat(constraintDefinition("ck_delivery_safety_event_type"))
+            .contains("INITIAL_PAUSED")
+            .contains("BACKUP_RESTORE_DETECTED")
+            .contains("MANUAL_PAUSE")
+            .contains("MANUAL_RESUME");
+        assertThat(constraintDefinition("ck_delivery_safety_event_pause_reason"))
+            .contains("MANUAL_RESUME")
+            .contains("pause_reason IS NULL");
+        assertThat(constraintDefinition("ck_delivery_safety_event_actor"))
+            .contains("MANUAL_PAUSE")
+            .contains("MANUAL_RESUME")
+            .contains("actor_user_id");
+        assertThat(constraintDefinition("ck_delivery_safety_event_counts"))
+            .contains("uncertain_batch_count >= 0")
+            .contains("sending_batch_count >= 0");
+
+        Integer comments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' "
+                + "AND c.relname IN ("
+                + "'runtime_instance_state', 'delivery_safety_state', 'delivery_safety_event') "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(comments).isEqualTo(17);
+
+        List<Map<String, Object>> foreignKeys = jdbcTemplate.queryForList(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname IN ("
+                + "'delivery_safety_state_last_resumed_by_user_id_fkey', "
+                + "'delivery_safety_event_actor_user_id_fkey') "
+                + "ORDER BY conname");
+        assertThat(foreignKeys).hasSize(2);
+        for (Map<String, Object> foreignKey : foreignKeys) {
+            assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
+        }
+
+        String index = jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_delivery_safety_event_occurred'",
+            String.class);
+        assertThat(index).contains("occurred_at");
+    }
+
+    private int columnCount(String table) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = ?",
+            Integer.class,
+            table);
+        return count == null ? 0 : count;
+    }
+
+    private Map<String, Map<String, Object>> columns(String table) {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+            "SELECT column_name, data_type, character_maximum_length "
+                + "FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = ?",
+            table);
+        Map<String, Map<String, Object>> byName = new java.util.HashMap<>();
+        for (Map<String, Object> row : rows) {
+            byName.put((String) row.get("column_name"), row);
+        }
+        return byName;
+    }
+
+    private String constraintDefinition(String name) {
+        return jdbcTemplate.queryForObject(
+            "SELECT pg_get_constraintdef(oid) FROM pg_catalog.pg_constraint "
+                + "WHERE conname = ?",
+            String.class,
+            name);
     }
 
     @Test

@@ -92,6 +92,11 @@ class DeliveryAutomationIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("DELETE FROM app.poll_run");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.feed_source");
+        // 阶段 7.2 引入持久安全门控且默认暂停；既有自动调度用例先显式恢复门控以验证调度逻辑。
+        jdbcTemplate.update(
+            "UPDATE app.delivery_safety_state SET auto_delivery_paused = false, "
+                + "pause_reason = NULL, paused_at = NULL, updated_at = now(), "
+                + "last_resumed_at = NULL, last_resumed_by_user_id = NULL WHERE id = 1");
     }
 
     @Test

@@ -36,8 +36,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       批次尝试，结果交由既有发送状态机处理，不重发 {@code SENT}/{@code FAILED}/{@code UNCERTAIN}。</li>
  * </ol>
  *
- * <p>默认配置关闭自动计划与自动发送；所有用户数据访问通过用户 ID 隔离，日志不输出完整邮箱、
- * 正文、artifact 路径或 SMTP 凭据。
+ * <p>默认配置关闭自动计划与自动发送，且持久安全门控默认暂停；门控暂停时整轮自动调度（窗口扫描、
+ * 自动构建与自动发送）均跳过，手动端点不受影响。只有显式恢复门控后才执行自动调度。所有用户数据
+ * 访问通过用户 ID 隔离，日志不输出完整邮箱、正文、artifact 路径或 SMTP 凭据。
  *
  * @author zhangjie
  */
@@ -50,6 +51,7 @@ public class DeliveryAutomationService {
     private final DeliveryPlanStore plans;
     private final DeliveryBatchStore batches;
     private final DeliveryScheduleRunStore scheduleRuns;
+    private final DeliverySafetyService safetyService;
     private final DeliveryBatchService batchService;
     private final DeliveryBatchBuildService buildService;
     private final DeliveryBatchSendService sendService;
@@ -61,6 +63,7 @@ public class DeliveryAutomationService {
         DeliveryPlanStore plans,
         DeliveryBatchStore batches,
         DeliveryScheduleRunStore scheduleRuns,
+        DeliverySafetyService safetyService,
         DeliveryBatchService batchService,
         DeliveryBatchBuildService buildService,
         DeliveryBatchSendService sendService,
@@ -70,6 +73,7 @@ public class DeliveryAutomationService {
         this.plans = plans;
         this.batches = batches;
         this.scheduleRuns = scheduleRuns;
+        this.safetyService = safetyService;
         this.batchService = batchService;
         this.buildService = buildService;
         this.sendService = sendService;
@@ -95,6 +99,20 @@ public class DeliveryAutomationService {
         }
         if (!properties.isEnabled()) {
             return DeliveryAutomationRunResult.none();
+        }
+        try {
+            if (safetyService.isAutomationPaused()) {
+                log.info(
+                    "Delivery automation skipped reason={} paused={}",
+                    "AUTO_DELIVERY_PAUSED",
+                    true);
+                return DeliveryAutomationRunResult.none();
+            }
+        } catch (RuntimeException exception) {
+            log.warn(
+                "Delivery automation safety gate check failed errorType={}",
+                exception.getClass().getName());
+            return new DeliveryAutomationRunResult(0, 0, 0, 0, 0, 0, 0, 1);
         }
         int initialized = 0;
         int processed = 0;

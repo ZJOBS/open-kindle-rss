@@ -59,4 +59,10 @@ public interface ArticleContentStore {
      * 手动重试：插入或重置为 PENDING 并清空旧正文结果与尝试次数。
      */
     void resetForRetry(UUID entryId, Instant now);
+
+    /**
+     * 统计当前 {@code FETCHING} 且抓取租约已过期或缺失的正文记录数量；仅用于恢复报告，
+     * 由后续领取查询回收已过期租约。
+     */
+    int countStaleFetchingLeases(Instant now);
 }

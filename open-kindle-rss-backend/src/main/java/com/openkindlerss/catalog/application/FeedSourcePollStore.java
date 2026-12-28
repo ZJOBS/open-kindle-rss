@@ -55,4 +55,9 @@ public interface FeedSourcePollStore {
         Instant nextPollAt,
         String errorCode,
         boolean invalid);
+
+    /**
+     * 统计当前 {@code POLLING} 且轮询租约已过期或缺失的源数量；仅用于恢复报告，由后续领取查询回收。
+     */
+    int countStalePollingLeases(Instant now);
 }

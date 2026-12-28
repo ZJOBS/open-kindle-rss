@@ -9,6 +9,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -30,7 +33,17 @@ import org.springframework.test.context.DynamicPropertySource;
 class DeliveryQuartzSchedulingIntegrationTest {
 
     private static final EmbeddedPostgres POSTGRES = startPostgres();
+    private static final Path MARKER_FILE = createMarkerFile();
     private static final Path ARTIFACT_DIRECTORY = createArtifactDirectory();
+
+    private static Path createMarkerFile() {
+        try {
+            return Files.createTempDirectory("open-kindle-rss-quartz-runtime-")
+                .resolve("instance-token");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
 
     private static EmbeddedPostgres startPostgres() {
         try {
@@ -56,6 +69,7 @@ class DeliveryQuartzSchedulingIntegrationTest {
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
         registry.add("delivery.artifact-directory", () -> ARTIFACT_DIRECTORY.toString());
+        registry.add("delivery.safety.instance-marker-file", () -> MARKER_FILE.toString());
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
         registry.add("delivery.automation.enabled", () -> "true");

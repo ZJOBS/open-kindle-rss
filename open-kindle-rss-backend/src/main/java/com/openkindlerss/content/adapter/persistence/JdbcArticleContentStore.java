@@ -236,4 +236,15 @@ public class JdbcArticleContentStore implements ArticleContentStore {
 
     private record EntryRow(UUID id, String canonicalUrl, String title) {
     }
+
+    @Override
+    public int countStaleFetchingLeases(Instant now) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_content WHERE status = 'FETCHING' "
+                + "AND (lease_until IS NULL OR lease_until <= ?)",
+            Integer.class,
+            Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
 }

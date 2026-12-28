@@ -159,6 +159,17 @@ delivery:
     build-batch-size: ${DELIVERY_AUTOMATION_BUILD_BATCH_SIZE:10}
     send-batch-size: ${DELIVERY_AUTOMATION_SEND_BATCH_SIZE:5}
     auto-send-enabled: ${DELIVERY_AUTOMATION_AUTO_SEND_ENABLED:false}
+  # 自动投递安全门控与备份恢复检测；本地卷标记文件只保存随机实例令牌，不保存 secret。
+  safety:
+    instance-marker-file: ${DELIVERY_SAFETY_INSTANCE_MARKER_FILE:data/runtime/instance-token}
+
+# 恢复作业：扫描过期租约并将过期发送批次保守核对为 UNCERTAIN（不自动重发）；默认启用周期扫描。
+operations:
+  recovery:
+    enabled: ${OPERATIONS_RECOVERY_ENABLED:true}
+    schedule-interval: ${OPERATIONS_RECOVERY_SCHEDULE_INTERVAL:5m}
+    initial-delay: ${OPERATIONS_RECOVERY_INITIAL_DELAY:30s}
+    batch-size: ${OPERATIONS_RECOVERY_BATCH_SIZE:100}
 
 # EPUB 3 生成的单章与 ZIP 结构限制；总大小上限沿用 delivery.max-epub-bytes。
 epub:

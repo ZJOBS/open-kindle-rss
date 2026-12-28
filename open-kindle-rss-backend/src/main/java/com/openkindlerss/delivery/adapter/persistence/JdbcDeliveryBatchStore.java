@@ -6,6 +6,7 @@ import com.openkindlerss.delivery.application.DeliveryBatchSendClaim;
 import com.openkindlerss.delivery.application.DeliveryBatchSendReconcileOutcome;
 import com.openkindlerss.delivery.application.DeliveryBatchStore;
 import com.openkindlerss.delivery.application.DeliveryBatchSummary;
+import com.openkindlerss.delivery.application.StaleSendingBatch;
 import com.openkindlerss.delivery.domain.DeliveryAttempt;
 import com.openkindlerss.delivery.domain.DeliveryAttemptStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
@@ -21,7 +22,9 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -472,6 +475,55 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             .orElseThrow(() -> new IllegalStateException("Reconciled delivery batch disappeared"));
         return new DeliveryBatchSendReconcileOutcome(
             DeliveryBatchSendReconcileOutcome.Status.RECONCILED, reconciled);
+    }
+
+    @Override
+    public List<StaleSendingBatch> findStaleSending(Instant now, int limit) {
+        return jdbcTemplate.query(
+            "SELECT id, user_id FROM app.delivery_batch "
+                + "WHERE status = 'SENDING' AND (lease_until IS NULL OR lease_until <= ?) "
+                + "ORDER BY lease_until NULLS FIRST, id ASC LIMIT ?",
+            (rs, rowNum) -> new StaleSendingBatch(
+                rs.getObject("id", UUID.class),
+                rs.getObject("user_id", UUID.class)),
+            Timestamp.from(now),
+            limit);
+    }
+
+    @Override
+    public Map<DeliveryBatchStatus, Integer> countByUser(UUID userId) {
+        return queryStatusCounts(
+            "SELECT status, count(*) AS status_count FROM app.delivery_batch "
+                + "WHERE user_id = ? GROUP BY status",
+            userId);
+    }
+
+    @Override
+    public Map<DeliveryBatchStatus, Integer> countAllByStatus() {
+        return queryStatusCounts(
+            "SELECT status, count(*) AS status_count FROM app.delivery_batch GROUP BY status");
+    }
+
+    @Override
+    public int countStaleBuildLeases(Instant now) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch WHERE status = 'BUILDING' "
+                + "AND (lease_until IS NULL OR lease_until <= ?)",
+            Integer.class,
+            Timestamp.from(now));
+        return count == null ? 0 : count;
+    }
+
+    private Map<DeliveryBatchStatus, Integer> queryStatusCounts(String sql, Object... arguments) {
+        Map<DeliveryBatchStatus, Integer> counts = new EnumMap<>(DeliveryBatchStatus.class);
+        for (DeliveryBatchStatus status : DeliveryBatchStatus.values()) {
+            counts.put(status, 0);
+        }
+        jdbcTemplate.query(sql, rs -> {
+            DeliveryBatchStatus status = DeliveryBatchStatus.valueOf(rs.getString("status"));
+            counts.put(status, rs.getInt("status_count"));
+        }, arguments);
+        return counts;
     }
 
     @Override

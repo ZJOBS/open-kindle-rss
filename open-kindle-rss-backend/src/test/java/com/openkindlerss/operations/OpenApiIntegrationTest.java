@@ -52,7 +52,8 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/catalog/feeds",
             "/api/v1/entries",
             "/api/v1/filter-rules",
-            "/api/v1/delivery/batches"
+            "/api/v1/delivery/batches",
+            "/api/v1/operations/delivery-safety"
         }) {
             mockMvc.perform(get(protectedPath))
                 .andExpect(status().isUnauthorized())
@@ -126,7 +127,11 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/delivery/preview",
             "/api/v1/delivery/batches",
             "/api/v1/delivery/batches/{id}/send",
-            "/api/v1/delivery/batches/{id}/download"
+            "/api/v1/delivery/batches/{id}/download",
+            "/api/v1/operations/delivery-safety",
+            "/api/v1/operations/delivery-safety/pause",
+            "/api/v1/operations/delivery-safety/resume",
+            "/api/v1/operations/recovery/run"
         }) {
             assertThat(paths.has(expectedPath)).as("OpenAPI path %s", expectedPath).isTrue();
         }
@@ -160,7 +165,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             }
         }));
         assertThat(document.path("tags").isArray()).isTrue();
-        assertThat(document.path("tags").size()).isEqualTo(7);
+        assertThat(document.path("tags").size()).isEqualTo(8);
         document.path("tags").forEach(tag -> {
             assertThat(tag.path("name").asText()).isNotBlank();
             assertThat(tag.path("description").asText()).isNotBlank();
@@ -173,7 +178,11 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "FilterRulePreviewRequest",
             "SubscriptionCreateRequest",
             "SubscriptionUpdateRequest",
-            "DeliveryPreviewRequest"
+            "DeliveryPreviewRequest",
+            "DeliverySafetyStatus",
+            "DeliveryBatchCounts",
+            "RecoveryReport",
+            "ResumeDeliveryAutomationRequest"
         }) {
             assertThat(schemas.has(schemaName)).as("renamed request schema %s", schemaName).isTrue();
         }
@@ -194,6 +203,12 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         // 受保护端点声明 cookieSession 安全方案，公开认证端点不声明。
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/me").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/catalog/discover").path("post"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety").path("get"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety/pause").path("post")))
+            .isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety/resume").path("post")))
+            .isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/recovery/run").path("post"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/magic-link").path("post"))).isFalse();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/verify").path("post"))).isFalse();
 
@@ -202,6 +217,9 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertCsrfHeader(paths.path("/api/v1/delivery/batches/{id}/send").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/entries/{id}/favorite").path("put"), true);
         assertCsrfHeader(paths.path("/api/v1/entries/{id}/favorite").path("delete"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/delivery-safety/pause").path("post"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/delivery-safety/resume").path("post"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/recovery/run").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/auth/logout").path("post"), false);
         assertThat(paths.path("/api/v1/auth/magic-link").path("post").path("parameters").isMissingNode())
             .isTrue();

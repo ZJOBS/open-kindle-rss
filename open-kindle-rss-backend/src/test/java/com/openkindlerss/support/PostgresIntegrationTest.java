@@ -21,6 +21,7 @@ public abstract class PostgresIntegrationTest {
     private static final EmbeddedPostgres POSTGRES = startPostgres();
     private static final String JDBC_URL = POSTGRES.getJdbcUrl("postgres", "postgres");
     private static final Path ARTIFACT_DIRECTORY = createArtifactDirectory();
+    private static final Path INSTANCE_MARKER = createInstanceMarkerPath();
 
     protected static String jdbcUrl() {
         return JDBC_URL;
@@ -36,9 +37,11 @@ public abstract class PostgresIntegrationTest {
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
         registry.add("delivery.artifact-directory", () -> ARTIFACT_DIRECTORY.toString());
+        registry.add("delivery.safety.instance-marker-file", () -> INSTANCE_MARKER.toString());
         // 测试默认关闭自动轮询与自动正文抓取，避免后台 Quartz 触发影响断言；路由/手动操作仍可测试。
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
+        registry.add("operations.recovery.enabled", () -> "false");
         // delivery.automation.* 默认值在 application.yaml 中即为 false；不在此覆盖，
         // 以便启用自动投递的子类测试可以通过 @DynamicPropertySource 显式开启。
     }
@@ -46,6 +49,15 @@ public abstract class PostgresIntegrationTest {
     private static Path createArtifactDirectory() {
         try {
             return Files.createTempDirectory("open-kindle-rss-test-epubs-");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
+    }
+
+    private static Path createInstanceMarkerPath() {
+        try {
+            return Files.createTempDirectory("open-kindle-rss-test-runtime-")
+                .resolve("instance-token");
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }

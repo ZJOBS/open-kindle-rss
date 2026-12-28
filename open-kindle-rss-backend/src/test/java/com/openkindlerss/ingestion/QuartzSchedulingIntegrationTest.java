@@ -4,9 +4,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.delivery.adapter.scheduler.DeliveryScheduleConfiguration;
 import com.openkindlerss.ingestion.adapter.scheduler.PollingScheduleConfiguration;
+import com.openkindlerss.operations.adapter.scheduler.RecoveryScheduleConfiguration;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +33,7 @@ import org.springframework.test.context.DynamicPropertySource;
 class QuartzSchedulingIntegrationTest {
 
     private static final EmbeddedPostgres POSTGRES = startPostgres();
+    private static final Path MARKER_FILE = createMarkerFile();
 
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
@@ -37,9 +42,19 @@ class QuartzSchedulingIntegrationTest {
             () -> POSTGRES.getJdbcUrl("postgres", "postgres"));
         registry.add("spring.datasource.username", () -> "postgres");
         registry.add("spring.datasource.password", () -> "");
+        registry.add("delivery.safety.instance-marker-file", () -> MARKER_FILE.toString());
         registry.add("polling.enabled", () -> "true");
         registry.add("polling.initial-delay", () -> "1h");
         registry.add("polling.schedule-interval", () -> "1h");
+    }
+
+    private static Path createMarkerFile() {
+        try {
+            return Files.createTempDirectory("open-kindle-rss-quartz-runtime-")
+                .resolve("instance-token");
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
+        }
     }
 
     private static EmbeddedPostgres startPostgres() {
@@ -95,5 +110,38 @@ class QuartzSchedulingIntegrationTest {
             "SELECT count(*) FROM quartz.qrtz_job_details WHERE job_name = ?",
             Integer.class,
             DeliveryScheduleConfiguration.JOB_NAME)).isZero();
+
+        // 恢复作业默认登记为持久 Quartz 作业与固定间隔触发器，misfire 使用下一次继续扫描语义。
+        JobKey recoveryJobKey = JobKey.jobKey(
+            RecoveryScheduleConfiguration.JOB_NAME, RecoveryScheduleConfiguration.JOB_GROUP);
+        TriggerKey recoveryTriggerKey = TriggerKey.triggerKey(
+            RecoveryScheduleConfiguration.TRIGGER_NAME, RecoveryScheduleConfiguration.JOB_GROUP);
+        assertThat(scheduler.checkExists(recoveryJobKey)).isTrue();
+        assertThat(scheduler.checkExists(recoveryTriggerKey)).isTrue();
+        Map<String, Object> recoveryJobRow = jdbcTemplate.queryForMap(
+            "SELECT job_class_name, is_durable FROM quartz.qrtz_job_details "
+                + "WHERE job_name = ? AND job_group = ?",
+            RecoveryScheduleConfiguration.JOB_NAME,
+            RecoveryScheduleConfiguration.JOB_GROUP);
+        assertThat(recoveryJobRow)
+            .containsEntry(
+                "job_class_name",
+                "com.openkindlerss.operations.adapter.scheduler.RecoveryJob")
+            .containsEntry("is_durable", true);
+        Map<String, Object> recoveryTriggerRow = jdbcTemplate.queryForMap(
+            "SELECT trigger_state, trigger_type FROM quartz.qrtz_triggers "
+                + "WHERE trigger_name = ? AND trigger_group = ?",
+            RecoveryScheduleConfiguration.TRIGGER_NAME,
+            RecoveryScheduleConfiguration.JOB_GROUP);
+        assertThat(recoveryTriggerRow.get("trigger_state")).isIn("WAITING", "NORMAL");
+        assertThat(recoveryTriggerRow.get("trigger_type")).isEqualTo("SIMPLE");
+        Map<String, Object> recoverySimpleRow = jdbcTemplate.queryForMap(
+            "SELECT repeat_count, repeat_interval FROM quartz.qrtz_simple_triggers "
+                + "WHERE trigger_name = ? AND trigger_group = ?",
+            RecoveryScheduleConfiguration.TRIGGER_NAME,
+            RecoveryScheduleConfiguration.JOB_GROUP);
+        assertThat(((Number) recoverySimpleRow.get("repeat_count")).longValue()).isEqualTo(-1L);
+        assertThat(((Number) recoverySimpleRow.get("repeat_interval")).longValue())
+            .isEqualTo(300_000L);
     }
 }

@@ -59,7 +59,7 @@
 
 实现用户本地计划、Quartz 计划 upsert、misfire 策略、恢复 job、积压节流、状态视图、清理策略、备份/恢复演练、日志和指标。
 
-**当前进度（2026-12-27）：** 7.1 自动投递计划调度薄片后端已完成并通过自动化测试：默认关闭/可暂停的 `delivery.automation.*`、Quartz `DeliveryPlanJob`、持久窗口游标（迁移 `V6`）、逐窗口补跑保留原窗口与 `delivery_schedule_run` 决策记录、有界自动构建与可选自动发送（不自动重发 `UNCERTAIN`/终态，暂停计划不发送）。剩余：独立 `RecoveryJob` 与备份恢复后自动投递默认暂停持久机制、积压节流/人工释放策略、清理任务 dry-run 与保留策略、运维状态/指标面板、备份/恢复演练与真实进程/容器/多实例验证。
+**当前进度（2026-12-28）：** 7.1 自动投递计划调度薄片后端已完成并通过自动化测试：默认关闭/可暂停的 `delivery.automation.*`、Quartz `DeliveryPlanJob`、持久窗口游标（迁移 `V6`）、逐窗口补跑保留原窗口与 `delivery_schedule_run` 决策记录、有界自动构建与可选自动发送（不自动重发 `UNCERTAIN`/终态，暂停计划不发送）。7.2 恢复作业与备份恢复安全门控后端已完成并通过自动化测试：迁移 `V7` 持久安全门控（默认暂停 `INITIAL_SAFE_DEFAULT`）、审计事件与实例运行令牌；启动时比对本地卷标记文件检测疑似备份恢复并自动暂停/轮换令牌；默认启用的 Quartz 持久化 `RecoveryJob` 报告过期 `POLLING`/`FETCHING`/`BUILDING` 租约并有界核对过期/缺失租约 `SENDING` 为 `UNCERTAIN`（不自动重发）；`/api/v1/operations/delivery-safety` 与 `/api/v1/operations/recovery/run` 人工核查/暂停/确认恢复/手动扫描 API；OpenAPI 契约同步。剩余：跨窗口积压节流/人工释放策略、artifact 清理任务 dry-run 与保留策略、运维状态/指标面板、真实备份/恢复演练、真实进程重启/misfire/容器/多实例验证与前端接入。
 
 **退出条件：** 时区/DST、NAS 关机补跑、发送不确定、数据库恢复演练均有结果；自动计划默认可关闭且可暂停。
 

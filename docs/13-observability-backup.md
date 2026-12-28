@@ -40,6 +40,8 @@ feed 正文数据库可能包含大量版权内容；备份位置应由用户控
 
 不得只验证备份文件存在；必须实际恢复。备份加密密码不能只存放在被备份的同一设备。
 
+阶段 7.2 已实现恢复门控与疑似恢复检测（本项目候选）：应用启动时比对数据库 `app.runtime_instance_state` 随机实例令牌与本地卷标记文件 `delivery.safety.instance-marker-file`（Compose `/var/lib/open-kindle-rss/runtime/instance-token`，位于 `app_data` 卷；只保存随机 UUID，不是 secret）。只恢复数据库或只恢复新卷导致文件缺失/损坏/令牌不一致时，持久门控自动暂停（`BACKUP_RESTORE_SUSPECTED`）并记录 `BACKUP_RESTORE_DETECTED` 审计与当时全局 `UNCERTAIN`/`SENDING` 计数。恢复流程由使用者通过受保护运维 API 核查本人各状态批次计数（`GET /api/v1/operations/delivery-safety`），确认积压已人工核查后调用 `POST /api/v1/operations/delivery-safety/resume` 显式提交 `confirmBacklogReviewed=true`；仍存在 `SENDING` 批次时必须等待发送完成或先 `POST /api/v1/operations/recovery/run` 将过期/缺失租约的 `SENDING` 保守核对为 `UNCERTAIN`。恢复/扫描不会自动重发 `UNCERTAIN` 或终态批次，恢复后仍需人工决定是否显式重发。真实备份/恢复演练、换 NAS 与卷权限仍未验证。
+
 ## 6. 数据清理与容量
 
 正文、feed 条目、成功/失败轮询记录、登录 token、会话、旧临时文件和归档 EPUB 的保留期独立配置。清理任务先统计 dry-run，用户确认后执行；默认不得清理收藏或未完成/UNCERTAIN 批次引用的内容。删除策略要与 docs/02、docs/05 同步。
