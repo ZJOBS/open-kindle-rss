@@ -67,6 +67,11 @@ public interface ArticleContentStore {
     int countStaleFetchingLeases(Instant now);
 
     /**
+     * 统计实例级正文各状态数量与过期抓取租约数量；只读、不修改数据。
+     */
+    ArticleContentStatusSummary statusSummary(Instant now);
+
+    /**
      * 统计在截止时间前更新、已完成提取且未被收藏或被未完成/UNCERTAIN 批次引用的正文记录数量。
      */
     int countCleanupEligible(Instant cutoff);

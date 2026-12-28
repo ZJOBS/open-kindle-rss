@@ -168,3 +168,13 @@
 | SEC-04 | 清理响应/审计/日志脱敏自动化部分通过；独立日志审查未执行 | `CleanupIntegrationTest` 断言 dry-run/apply 响应与 `cleanup_run` 审计仅存计数/UUID/操作者 ID，不存邮箱、token、正文或 artifact 路径；`OperationsCleanupService` 日志仅记录运行 UUID、模式、触发、类别计数与异常类名；`OperationsCleanupPropertiesTest` 非法配置错误不泄露 secret；独立日志审计与真实 SMTP 未执行 |
 | AC-11 | 清理周期 Quartz 作业默认关闭、显式启用持久化且只能 dry-run 自动化通过；真实 misfire/重启/多实例未执行 | `CleanupScheduleConfigurationTest` 验证默认 `enabled=false` 不注册、启用时注册持久化 `cleanup-job`/`cleanup-trigger`（`NEXT_WITH_REMAINING_COUNT`）；`CleanupQuartzSchedulingIntegrationTest` 验证 `quartz.qrtz_job_details`/`qrtz_triggers`/`qrtz_simple_triggers` 持久化；`CleanupIntegrationTest` 验证周期服务只统计不修改数据；`CleanupJob` 带 `@DisallowConcurrentExecution`；真实进程重启/Quartz misfire 实测与集群未验证 |
 | AC-12 | 归档 EPUB 卷清理仅删除受控目录文件并保留非终态自动化通过；NAS 卷权限/容器未验证 | `CleanupIntegrationTest` 验证终态 artifact 删除后 `artifact_location` 为空且 `artifact_purged_at` 非空、非终态与受保护批次文件保留；`FilesystemEpubArtifactStoreTest` 验证只删除配置根目录内普通文件、拒绝符号链接/目录/越界/绝对路径；真实 Docker 卷权限与备份恢复演练未执行 |
+
+## 10.8 阶段 7.4 当前覆盖（截至 2026-12-28，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| OPS-04 | 健康端点隔离与受保护运维状态摘要自动化通过；Actuator/Micrometer 详细指标开放与真实磁盘/Quartz 故障场景未验证 | `HealthEndpointTest` 保持 liveness 仅进程、readiness 含 `readinessState`/`db`、`show-details=never`、`/actuator/env` 404；`OperationsStatusIntegrationTest` 验证 `GET /api/v1/operations/status` 未认证 401、认证后 200 只读返回 Quartz 运行与作业/触发器计数、自动开关、Feed/正文/投递/邮件/存储容量/最近清理摘要，且响应不含邮箱、正文、`secret`、SMTP 主机或 artifact 目录路径；`QuartzSchedulerStatusReaderTest` 覆盖运行/最早触发与 standby/异常/空指针安全降级；真实磁盘不足、卷变化、故障注入与前端状态页面未执行 |
+| AC-11 | Quartz 状态可观测（运行/作业触发器计数/最早下次触发）自动化通过；真实 misfire/重启/集群未执行 | `OperationsStatusIntegrationTest` 在嵌入式 PostgreSQL 17.12.0 验证运行中调度器 `running=true` 且默认零作业/零触发器；`QuartzSchedulerStatusReaderTest` 验证作业/触发器计数和最早 `nextFireTime`，standby/异常降级 `running=false`；真实进程重启、Quartz misfire 与多实例集群未验证（docs/17） |
+| SEC-04 | 运维状态响应脱敏与 SMTP 配置布尔边界自动化通过；独立日志审查未执行 | `OperationsStatusIntegrationTest` 断言响应不含两个用户邮箱、正文文本、`secret`、artifact 目录路径或 SMTP 主机，且当前用户批次计数与另一用户隔离；`SmtpMailConfigurationStatusProviderTest` 断言主机/用户名/密码/发件地址不出现在状态对象 `toString()`，默认占位发件地址不算已配置；`QuartzSchedulerStatusReader` 日志仅记录异常类名；独立日志审查与真实 SMTP 未执行 |
+| OPS-02 | 状态摘要复用安全门控与当前用户批次计数、不对 UNCERTAIN 做任何自动操作自动化通过；真实恢复演练未执行 | `OperationsStatusIntegrationTest` 验证门控状态 `autoDeliveryPaused`/`pauseReason` 与 `batchCounts`（含 `UNCERTAIN`/`SENDING`/`READY`）随持久门控返回且按当前会话用户隔离；读取状态不触发计划/构建/发送/清理；真实备份恢复与进程重启未执行 |
+| AC-12 | 状态容量探测只读、不创建目录/不返回路径、失败降级自动化覆盖；容器卷权限未验证 | `OperationsStatusIntegrationTest` 断言 artifact/临时卷返回可用与总字节且响应不含 artifact 目录路径；`FileStoreStorageStatusReader` 沿不存在路径向上查询父目录、读取失败返回 `available=false`/0；真实 Docker/NAS 卷容量告警未验证 |

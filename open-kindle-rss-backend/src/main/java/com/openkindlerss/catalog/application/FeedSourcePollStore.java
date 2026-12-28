@@ -60,4 +60,9 @@ public interface FeedSourcePollStore {
      * 统计当前 {@code POLLING} 且轮询租约已过期或缺失的源数量；仅用于恢复报告，由后续领取查询回收。
      */
     int countStalePollingLeases(Instant now);
+
+    /**
+     * 统计实例级共享 Feed 源状态、轮询状态、失败来源数与过期轮询租约数；只读、不修改数据。
+     */
+    FeedSourceStatusSummary statusSummary(Instant now);
 }

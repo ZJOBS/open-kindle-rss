@@ -3,9 +3,13 @@ package com.openkindlerss.operations.adapter.persistence;
 import com.openkindlerss.operations.application.CleanupAuditRecord;
 import com.openkindlerss.operations.application.CleanupAuditStore;
 import com.openkindlerss.operations.application.CleanupCategoryResult;
+import com.openkindlerss.operations.application.CleanupMode;
 import com.openkindlerss.operations.application.CleanupRunReport;
+import com.openkindlerss.operations.application.CleanupRunSummary;
+import com.openkindlerss.operations.application.CleanupTrigger;
 
 import java.sql.Timestamp;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,6 +65,30 @@ public class JdbcCleanupAuditStore implements CleanupAuditStore {
             count(report.artifacts(), false),
             count(report.artifacts(), true),
             report.failures());
+    }
+
+    @Override
+    public Optional<CleanupRunSummary> findLatest() {
+        return jdbcTemplate.query(
+            "SELECT id, mode, trigger_type, started_at, finished_at, "
+                + "login_token_candidates + session_candidates + poll_run_candidates "
+                + "+ article_content_candidates + feed_entry_candidates + artifact_candidates "
+                + "AS total_candidates, "
+                + "login_token_affected + session_affected + poll_run_affected "
+                + "+ article_content_affected + feed_entry_affected + artifact_affected "
+                + "AS total_affected, failures "
+                + "FROM app.cleanup_run ORDER BY started_at DESC, id DESC LIMIT 1",
+            (rs, rowNum) -> new CleanupRunSummary(
+                rs.getObject("id", UUID.class),
+                CleanupMode.valueOf(rs.getString("mode")),
+                CleanupTrigger.valueOf(rs.getString("trigger_type")),
+                rs.getTimestamp("started_at").toInstant(),
+                rs.getTimestamp("finished_at").toInstant(),
+                rs.getLong("total_candidates"),
+                rs.getLong("total_affected"),
+                rs.getInt("failures")))
+            .stream()
+            .findFirst();
     }
 
     private static int count(CleanupCategoryResult result, boolean affected) {

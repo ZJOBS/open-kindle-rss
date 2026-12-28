@@ -5,6 +5,8 @@ import com.openkindlerss.delivery.application.DeliverySafetyStatus;
 import com.openkindlerss.identity.application.AuthenticatedSession;
 import com.openkindlerss.operations.application.CleanupRunReport;
 import com.openkindlerss.operations.application.OperationsCleanupService;
+import com.openkindlerss.operations.application.OperationsStatus;
+import com.openkindlerss.operations.application.OperationsStatusService;
 import com.openkindlerss.operations.application.RecoveryReport;
 import com.openkindlerss.operations.application.RecoveryService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,14 +40,29 @@ public class OperationsController {
     private final DeliverySafetyService safetyService;
     private final RecoveryService recoveryService;
     private final OperationsCleanupService cleanupService;
+    private final OperationsStatusService statusService;
 
     public OperationsController(
         DeliverySafetyService safetyService,
         RecoveryService recoveryService,
-        OperationsCleanupService cleanupService) {
+        OperationsCleanupService cleanupService,
+        OperationsStatusService statusService) {
         this.safetyService = safetyService;
         this.recoveryService = recoveryService;
         this.cleanupService = cleanupService;
+        this.statusService = statusService;
+    }
+
+    @GetMapping("/status")
+    @Operation(
+        operationId = "getOperationsStatus",
+        summary = "读取运维状态与指标摘要",
+        description = "只读汇总 Quartz 调度器运行状态与作业/触发器计数、自动作业配置开关、Feed 源状态与"
+            + "失败/过期租约计数、正文各状态与抓取积压、自动投递门控与当前用户批次计数、SMTP 配置"
+            + "存在性、存储卷容量及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，"
+            + "不公开 Actuator 详细指标，不修改任何状态。")
+    OperationsStatus getOperationsStatus(AuthenticatedSession session) {
+        return statusService.statusForUser(session.userId());
     }
 
     @GetMapping("/delivery-safety")

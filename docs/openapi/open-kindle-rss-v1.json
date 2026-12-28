@@ -1187,6 +1187,30 @@
         } ]
       }
     },
+    "/api/v1/operations/status" : {
+      "get" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "读取运维状态与指标摘要",
+        "description" : "只读汇总 Quartz 调度器运行状态与作业/触发器计数、自动作业配置开关、Feed 源状态与失败/过期租约计数、正文各状态与抓取积压、自动投递门控与当前用户批次计数、SMTP 配置存在性、存储卷容量及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，不公开 Actuator 详细指标，不修改任何状态。",
+        "operationId" : "getOperationsStatus",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OperationsStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
     "/api/v1/operations/delivery-safety" : {
       "get" : {
         "tags" : [ "运维与恢复" ],
@@ -3037,6 +3061,294 @@
             "type" : "integer",
             "format" : "int64",
             "description" : "共享源当前已入库条目总数"
+          }
+        }
+      },
+      "ArticleContentStatusSummary" : {
+        "type" : "object",
+        "description" : "条目正文各状态与过期抓取租约摘要；仅含计数",
+        "properties" : {
+          "totalContents" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "正文记录总数"
+          },
+          "pending" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 PENDING 的正文数量"
+          },
+          "fetching" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 FETCHING 的正文数量"
+          },
+          "ready" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 READY 的正文数量"
+          },
+          "unavailable" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 UNAVAILABLE 的正文数量"
+          },
+          "retryWait" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 RETRY_WAIT 的正文数量"
+          },
+          "staleFetchingLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "处于 FETCHING 但抓取租约已过期或缺失的正文数量"
+          }
+        }
+      },
+      "AutomationFlags" : {
+        "type" : "object",
+        "description" : "自动轮询、正文抓取、自动投递、自动发送、周期恢复与周期清理配置开关状态",
+        "properties" : {
+          "pollingEnabled" : {
+            "type" : "boolean",
+            "description" : "是否启用自动 Feed 轮询调度"
+          },
+          "contentFetchEnabled" : {
+            "type" : "boolean",
+            "description" : "是否启用自动正文抓取调度"
+          },
+          "deliveryAutomationEnabled" : {
+            "type" : "boolean",
+            "description" : "是否启用自动投递计划调度"
+          },
+          "deliveryAutoSendEnabled" : {
+            "type" : "boolean",
+            "description" : "是否启用自动投递发送；仅在投递调度启用时可为 true"
+          },
+          "recoveryEnabled" : {
+            "type" : "boolean",
+            "description" : "是否注册周期恢复作业"
+          },
+          "cleanupEnabled" : {
+            "type" : "boolean",
+            "description" : "是否注册周期清理 dry-run 作业"
+          }
+        }
+      },
+      "CleanupRunSummary" : {
+        "type" : "object",
+        "description" : "最近一次清理运行审计摘要；仅元数据与汇总计数",
+        "properties" : {
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "清理运行 ID"
+          },
+          "mode" : {
+            "type" : "string",
+            "description" : "清理模式：DRY_RUN 只统计列出候选；APPLY 显式确认后执行清理",
+            "enum" : [ "DRY_RUN", "APPLY" ]
+          },
+          "triggerType" : {
+            "type" : "string",
+            "description" : "触发方式：MANUAL 操作者调用 API；SCHEDULED 周期 dry-run 作业",
+            "enum" : [ "MANUAL", "SCHEDULED" ]
+          },
+          "startedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "清理运行开始时间（UTC）"
+          },
+          "finishedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "清理运行结束时间（UTC）"
+          },
+          "totalCandidates" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "各类别候选总数之和"
+          },
+          "totalAffected" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "各类别实际处理数量之和"
+          },
+          "failures" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次被隔离的单项异常总数"
+          }
+        }
+      },
+      "FeedSourceStatusSummary" : {
+        "type" : "object",
+        "description" : "Feed 源状态与轮询失败/过期租约摘要；仅含计数",
+        "properties" : {
+          "totalSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "共享 Feed 源总数"
+          },
+          "activeSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 ACTIVE 的共享源数量"
+          },
+          "disabledSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 DISABLED 的共享源数量"
+          },
+          "invalidSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "状态为 INVALID 的共享源数量"
+          },
+          "idleSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "轮询状态为 IDLE 的共享源数量"
+          },
+          "pollingSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "轮询状态为 POLLING 的共享源数量"
+          },
+          "retryWaitSources" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "轮询状态为 RETRY_WAIT 的共享源数量"
+          },
+          "sourcesWithFailures" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "failure_count 大于 0 的共享源数量"
+          },
+          "stalePollingLeases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "处于 POLLING 但轮询租约已过期或缺失的共享源数量"
+          }
+        }
+      },
+      "MailConfigurationStatus" : {
+        "type" : "object",
+        "description" : "SMTP 配置存在性摘要；仅布尔标志，不暴露主机、凭据、邮箱或真实连接状态",
+        "properties" : {
+          "smtpHostConfigured" : {
+            "type" : "boolean",
+            "description" : "是否已配置非空 SMTP 主机"
+          },
+          "fromAddressConfigured" : {
+            "type" : "boolean",
+            "description" : "是否已配置非默认占位发件地址"
+          },
+          "configured" : {
+            "type" : "boolean",
+            "description" : "主机与非默认发件地址是否均已配置"
+          }
+        }
+      },
+      "OperationsStatus" : {
+        "type" : "object",
+        "description" : "运维状态与指标摘要；仅含计数、布尔标志与时间，不含邮箱、正文、令牌、敏感密钥或路径",
+        "properties" : {
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "摘要生成时间（UTC）"
+          },
+          "scheduler" : {
+            "$ref" : "#/components/schemas/SchedulerStatus",
+            "description" : "Quartz 调度器运行状态与作业/触发器摘要"
+          },
+          "automation" : {
+            "$ref" : "#/components/schemas/AutomationFlags",
+            "description" : "自动轮询、正文抓取、自动投递、恢复与清理配置开关状态"
+          },
+          "feeds" : {
+            "$ref" : "#/components/schemas/FeedSourceStatusSummary",
+            "description" : "Feed 源状态与轮询失败/过期租约摘要"
+          },
+          "content" : {
+            "$ref" : "#/components/schemas/ArticleContentStatusSummary",
+            "description" : "正文各状态与过期抓取租约摘要"
+          },
+          "deliverySafety" : {
+            "$ref" : "#/components/schemas/DeliverySafetyStatus",
+            "description" : "自动投递安全门控状态与当前会话用户各状态批次计数"
+          },
+          "mail" : {
+            "$ref" : "#/components/schemas/MailConfigurationStatus",
+            "description" : "SMTP 配置存在性摘要"
+          },
+          "storage" : {
+            "$ref" : "#/components/schemas/StorageStatusSummary",
+            "description" : "EPUB artifact 与临时目录所在存储卷容量摘要"
+          },
+          "latestCleanup" : {
+            "$ref" : "#/components/schemas/CleanupRunSummary",
+            "description" : "最近一次清理运行审计摘要；尚无清理运行时为空"
+          }
+        }
+      },
+      "SchedulerStatus" : {
+        "type" : "object",
+        "description" : "Quartz 调度器运行状态、作业/触发器计数与最早下一触发时间摘要",
+        "properties" : {
+          "running" : {
+            "type" : "boolean",
+            "description" : "Quartz 调度器是否已启动、未关闭且不处于待机模式"
+          },
+          "registeredJobCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "已注册持久化作业数量"
+          },
+          "registeredTriggerCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "已注册触发器数量"
+          },
+          "earliestNextFireAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "所有触发器中最早的下一触发时间（UTC）；无触发器或不可读时为空"
+          }
+        }
+      },
+      "StorageStatusSummary" : {
+        "type" : "object",
+        "description" : "EPUB artifact 目录与临时目录所在卷容量摘要；不暴露路径",
+        "properties" : {
+          "artifactVolume" : {
+            "$ref" : "#/components/schemas/StorageVolumeStatus",
+            "description" : "受控 EPUB artifact 目录所在卷容量"
+          },
+          "temporaryVolume" : {
+            "$ref" : "#/components/schemas/StorageVolumeStatus",
+            "description" : "系统临时目录所在卷容量"
+          }
+        }
+      },
+      "StorageVolumeStatus" : {
+        "type" : "object",
+        "description" : "存储卷容量摘要；仅可用/总字节数，不暴露路径或设备名",
+        "properties" : {
+          "available" : {
+            "type" : "boolean",
+            "description" : "容量信息是否可读取"
+          },
+          "usableBytes" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "当前可用字节数"
+          },
+          "totalBytes" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "卷总字节数"
           }
         }
       },

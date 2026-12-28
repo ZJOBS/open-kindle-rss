@@ -1,6 +1,7 @@
 package com.openkindlerss.content.adapter.persistence;
 
 import com.openkindlerss.content.application.ArticleContentRecord;
+import com.openkindlerss.content.application.ArticleContentStatusSummary;
 import com.openkindlerss.content.application.ArticleContentStore;
 import com.openkindlerss.content.application.ArticleFetchTarget;
 import com.openkindlerss.content.domain.ArticleContentStatus;
@@ -321,6 +322,29 @@ public class JdbcArticleContentStore implements ArticleContentStore {
             Integer.class,
             Timestamp.from(now));
         return count == null ? 0 : count;
+    }
+
+    @Override
+    public ArticleContentStatusSummary statusSummary(Instant now) {
+        return jdbcTemplate.queryForObject(
+            "SELECT count(*) AS total_contents, "
+                + "count(*) FILTER (WHERE status = 'PENDING') AS pending, "
+                + "count(*) FILTER (WHERE status = 'FETCHING') AS fetching, "
+                + "count(*) FILTER (WHERE status = 'READY') AS ready, "
+                + "count(*) FILTER (WHERE status = 'UNAVAILABLE') AS unavailable, "
+                + "count(*) FILTER (WHERE status = 'RETRY_WAIT') AS retry_wait, "
+                + "count(*) FILTER (WHERE status = 'FETCHING' "
+                + "AND (lease_until IS NULL OR lease_until <= ?)) AS stale_fetching_leases "
+                + "FROM app.article_content",
+            (rs, rowNum) -> new ArticleContentStatusSummary(
+                rs.getInt("total_contents"),
+                rs.getInt("pending"),
+                rs.getInt("fetching"),
+                rs.getInt("ready"),
+                rs.getInt("unavailable"),
+                rs.getInt("retry_wait"),
+                rs.getInt("stale_fetching_leases")),
+            Timestamp.from(now));
     }
 
 }

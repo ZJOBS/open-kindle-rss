@@ -53,6 +53,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/entries",
             "/api/v1/filter-rules",
             "/api/v1/delivery/batches",
+            "/api/v1/operations/status",
             "/api/v1/operations/delivery-safety"
         }) {
             mockMvc.perform(get(protectedPath))
@@ -128,6 +129,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/delivery/batches",
             "/api/v1/delivery/batches/{id}/send",
             "/api/v1/delivery/batches/{id}/download",
+            "/api/v1/operations/status",
             "/api/v1/operations/delivery-safety",
             "/api/v1/operations/delivery-safety/pause",
             "/api/v1/operations/delivery-safety/resume",
@@ -187,7 +189,16 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "ResumeDeliveryAutomationRequest",
             "CleanupRunReport",
             "CleanupCategoryResult",
-            "CleanupApplyRequest"
+            "CleanupApplyRequest",
+            "OperationsStatus",
+            "SchedulerStatus",
+            "AutomationFlags",
+            "FeedSourceStatusSummary",
+            "ArticleContentStatusSummary",
+            "MailConfigurationStatus",
+            "StorageStatusSummary",
+            "StorageVolumeStatus",
+            "CleanupRunSummary"
         }) {
             assertThat(schemas.has(schemaName)).as("renamed request schema %s", schemaName).isTrue();
         }
@@ -208,6 +219,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         // 受保护端点声明 cookieSession 安全方案，公开认证端点不声明。
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/me").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/catalog/discover").path("post"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/status").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety/pause").path("post")))
             .isTrue();

@@ -1,6 +1,7 @@
 package com.openkindlerss.catalog.adapter.persistence;
 
 import com.openkindlerss.catalog.application.FeedSourcePollStore;
+import com.openkindlerss.catalog.application.FeedSourceStatusSummary;
 import com.openkindlerss.catalog.application.PollableFeedSource;
 
 import java.sql.Timestamp;
@@ -156,6 +157,33 @@ public class JdbcFeedSourcePollStore implements FeedSourcePollStore {
             Integer.class,
             Timestamp.from(now));
         return count == null ? 0 : count;
+    }
+
+    @Override
+    public FeedSourceStatusSummary statusSummary(Instant now) {
+        return jdbcTemplate.queryForObject(
+            "SELECT count(*) AS total_sources, "
+                + "count(*) FILTER (WHERE status = 'ACTIVE') AS active_sources, "
+                + "count(*) FILTER (WHERE status = 'DISABLED') AS disabled_sources, "
+                + "count(*) FILTER (WHERE status = 'INVALID') AS invalid_sources, "
+                + "count(*) FILTER (WHERE poll_status = 'IDLE') AS idle_sources, "
+                + "count(*) FILTER (WHERE poll_status = 'POLLING') AS polling_sources, "
+                + "count(*) FILTER (WHERE poll_status = 'RETRY_WAIT') AS retry_wait_sources, "
+                + "count(*) FILTER (WHERE failure_count > 0) AS sources_with_failures, "
+                + "count(*) FILTER (WHERE poll_status = 'POLLING' "
+                + "AND (lease_until IS NULL OR lease_until <= ?)) AS stale_polling_leases "
+                + "FROM app.feed_source",
+            (rs, rowNum) -> new FeedSourceStatusSummary(
+                rs.getInt("total_sources"),
+                rs.getInt("active_sources"),
+                rs.getInt("disabled_sources"),
+                rs.getInt("invalid_sources"),
+                rs.getInt("idle_sources"),
+                rs.getInt("polling_sources"),
+                rs.getInt("retry_wait_sources"),
+                rs.getInt("sources_with_failures"),
+                rs.getInt("stale_polling_leases")),
+            Timestamp.from(now));
     }
 
     private static Instant instant(java.sql.ResultSet rs, String column) throws java.sql.SQLException {
