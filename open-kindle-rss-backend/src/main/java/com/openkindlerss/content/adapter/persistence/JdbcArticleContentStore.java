@@ -36,10 +36,86 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class JdbcArticleContentStore implements ArticleContentStore {
 
+    private static final String CLEANUP_ELIGIBLE_CONDITION = """
+        c.status IN ('READY', 'UNAVAILABLE')
+        AND c.updated_at < ?
+        AND (c.sanitized_html IS NOT NULL OR c.plain_text IS NOT NULL)
+        AND NOT EXISTS (
+            SELECT 1 FROM app.favorite f WHERE f.feed_entry_id = c.feed_entry_id
+        )
+        AND NOT EXISTS (
+            SELECT 1
+            FROM app.delivery_batch_item i
+            JOIN app.delivery_batch b ON b.id = i.batch_id
+            WHERE i.feed_entry_id = c.feed_entry_id
+              AND b.status IN ('PLANNED', 'BUILDING', 'READY', 'SENDING', 'UNCERTAIN')
+        )
+        """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcArticleContentStore(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Override
+    public int countCleanupEligible(Instant cutoff) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_content c WHERE " + CLEANUP_ELIGIBLE_CONDITION,
+            Integer.class,
+            Timestamp.from(cutoff));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<UUID> findCleanupEligibleEntryIds(Instant cutoff, int limit) {
+        return jdbcTemplate.query(
+            "SELECT c.feed_entry_id FROM app.article_content c WHERE "
+                + CLEANUP_ELIGIBLE_CONDITION
+                + " ORDER BY c.updated_at ASC, c.feed_entry_id ASC LIMIT ?",
+            (rs, rowNum) -> rs.getObject("feed_entry_id", UUID.class),
+            Timestamp.from(cutoff),
+            limit);
+    }
+
+    @Override
+    @Transactional
+    public boolean purgeCleanupEligible(UUID entryId, Instant cutoff, Instant now) {
+        if (entryId == null || cutoff == null || now == null) {
+            return false;
+        }
+        // 先锁条目行，阻止清理判定后新增收藏或不可变批次快照引用。
+        List<UUID> lockedEntries = jdbcTemplate.query(
+            "SELECT id FROM app.feed_entry WHERE id = ? FOR UPDATE",
+            (rs, rowNum) -> rs.getObject("id", UUID.class),
+            entryId);
+        if (lockedEntries.isEmpty()) {
+            return false;
+        }
+        List<UUID> lockedContents = jdbcTemplate.query(
+            "SELECT c.feed_entry_id FROM app.article_content c WHERE c.feed_entry_id = ? AND "
+                + CLEANUP_ELIGIBLE_CONDITION + " FOR UPDATE",
+            (rs, rowNum) -> rs.getObject("feed_entry_id", UUID.class),
+            entryId,
+            Timestamp.from(cutoff));
+        if (lockedContents.isEmpty()) {
+            return false;
+        }
+        int updated = jdbcTemplate.update(
+            "UPDATE app.article_content SET status = 'UNAVAILABLE', sanitized_html = NULL, "
+                + "plain_text = NULL, extractor_name = NULL, processor_version = NULL, "
+                + "fetched_at = NULL, next_attempt_at = NULL, "
+                + "last_error_code = 'CONTENT_RETENTION_EXPIRED', lease_owner = NULL, "
+                + "lease_until = NULL, updated_at = ? "
+                + "WHERE feed_entry_id = ? AND status IN ('READY', 'UNAVAILABLE')",
+            Timestamp.from(now),
+            entryId);
+        if (updated != 1) {
+            return false;
+        }
+        jdbcTemplate.update(
+            "UPDATE app.feed_entry SET content_hash = NULL WHERE id = ?", entryId);
+        return true;
     }
 
     @Override

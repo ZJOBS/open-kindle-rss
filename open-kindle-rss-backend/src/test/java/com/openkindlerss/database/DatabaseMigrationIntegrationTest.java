@@ -19,6 +19,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     private static final List<String> BUSINESS_TABLES = List.of(
         "app_user",
         "article_content",
+        "cleanup_run",
         "delivery_attempt",
         "delivery_batch",
         "delivery_batch_item",
@@ -44,11 +45,11 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
     }
 
     @Test
@@ -293,6 +294,62 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
                 + "WHERE schemaname = 'app' AND indexname = 'idx_delivery_safety_event_occurred'",
             String.class);
         assertThat(index).contains("occurred_at");
+    }
+
+    @Test
+    void cleanupRetentionMigrationHasConstraintsCommentsAndNoCascade() {
+        Map<String, Map<String, Object>> batchColumns = columns("delivery_batch");
+        assertThat(batchColumns.get("artifact_purged_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(constraintDefinition("ck_delivery_batch_artifact_purged"))
+            .contains("artifact_location IS NULL")
+            .contains("SENT")
+            .contains("PARTIAL")
+            .contains("FAILED")
+            .contains("CANCELLED");
+
+        assertThat(columnCount("cleanup_run")).isEqualTo(20);
+        Map<String, Map<String, Object>> cleanupColumns = columns("cleanup_run");
+        assertThat(cleanupColumns.get("id").get("data_type")).isEqualTo("uuid");
+        assertThat(cleanupColumns.get("mode").get("data_type")).isEqualTo("character varying");
+        assertThat(cleanupColumns.get("mode").get("character_maximum_length")).isEqualTo(16);
+        assertThat(cleanupColumns.get("trigger_type").get("data_type"))
+            .isEqualTo("character varying");
+        assertThat(cleanupColumns.get("trigger_type").get("character_maximum_length"))
+            .isEqualTo(16);
+        assertThat(cleanupColumns.get("actor_user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(cleanupColumns.get("started_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(cleanupColumns.get("finished_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(cleanupColumns.get("artifact_candidates").get("data_type"))
+            .isEqualTo("integer");
+        assertThat(cleanupColumns.get("failures").get("data_type")).isEqualTo("integer");
+
+        assertThat(constraintDefinition("ck_cleanup_run_mode"))
+            .contains("DRY_RUN")
+            .contains("APPLY");
+        assertThat(constraintDefinition("ck_cleanup_run_trigger_type"))
+            .contains("MANUAL")
+            .contains("SCHEDULED");
+        assertThat(constraintDefinition("ck_cleanup_run_dry_run_no_affected"))
+            .contains("DRY_RUN")
+            .contains("artifact_affected = 0");
+        assertThat(constraintDefinition("ck_cleanup_run_actor"))
+            .contains("actor_user_id IS NOT NULL");
+        assertThat(constraintDefinition("ck_cleanup_run_scheduled_dry_run"))
+            .contains("SCHEDULED")
+            .contains("DRY_RUN");
+
+        Map<String, Object> foreignKey = jdbcTemplate.queryForMap(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'cleanup_run_actor_user_id_fkey'");
+        assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
+        String index = jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_cleanup_run_started_at'",
+            String.class);
+        assertThat(index).contains("started_at");
     }
 
     private int columnCount(String table) {

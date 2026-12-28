@@ -25,14 +25,14 @@
     "name" : "订阅管理",
     "description" : "当前用户订阅列表、创建、更新、取消、批量操作与刷新"
   }, {
+    "name" : "运维与恢复",
+    "description" : "自动投递安全门控、人工核查恢复、恢复作业扫描与数据保留期清理"
+  }, {
     "name" : "收藏",
     "description" : "当前用户收藏条目列表"
   }, {
     "name" : "过滤规则",
     "description" : "当前用户过滤规则 CRUD 与只读预览"
-  }, {
-    "name" : "运维与恢复",
-    "description" : "自动投递安全门控、人工核查恢复与恢复作业扫描"
   } ],
   "paths" : {
     "/api/v1/entries/{id}/favorite" : {
@@ -414,6 +414,79 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/DeliverySafetyStatus"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/operations/cleanup/dry-run" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "执行一次数据与 artifact 清理 dry-run",
+        "description" : "按独立保留期统计过期登录令牌/会话/已完成轮询记录、可清理正文载荷与 Feed 条目、终态批次 EPUB artifact，返回各类别候选总数与最多批量上限个内部 UUID；不删除或修改任何数据，不清理收藏、未完成/UNCERTAIN 批次引用内容或非终态批次产物。",
+        "operationId" : "runCleanupDryRun",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CleanupRunReport"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
+    "/api/v1/operations/cleanup/apply" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "显式确认后执行数据与 artifact 清理",
+        "description" : "必须显式提交 confirmApply=true 才执行；按保留期逐项重新校验保护条件后清理，跳过收藏、任何投递批次快照引用条目、进行中正文以及未完成/UNCERTAIN 批次引用内容与产物，单项异常隔离并计入失败数；清理结果写入审计表。",
+        "operationId" : "applyCleanup",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CleanupApplyRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CleanupRunReport"
                 }
               }
             }
@@ -1957,6 +2030,119 @@
           "batchCounts" : {
             "$ref" : "#/components/schemas/DeliveryBatchCounts",
             "description" : "当前用户各状态投递批次数量"
+          }
+        }
+      },
+      "CleanupCategoryResult" : {
+        "type" : "object",
+        "description" : "单个清理类别的候选与处理结果；仅含内部 UUID 与计数",
+        "properties" : {
+          "candidateCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "符合条件的候选总数"
+          },
+          "candidateIds" : {
+            "type" : "array",
+            "description" : "本次最多列出/处理的候选对象 UUID 列表（按最早到期/完成/更新时间排序）",
+            "items" : {
+              "type" : "string",
+              "format" : "uuid"
+            }
+          },
+          "truncated" : {
+            "type" : "boolean",
+            "description" : "候选总数是否超过本次批量上限"
+          },
+          "affectedCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次实际删除/清理/标记的数量；dry-run 恒为 0"
+          },
+          "failedCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次被隔离的单项异常数量"
+          }
+        }
+      },
+      "CleanupRunReport" : {
+        "type" : "object",
+        "description" : "数据与 EPUB artifact 清理运行结果摘要；dry-run 不删除任何数据",
+        "properties" : {
+          "runId" : {
+            "type" : "string",
+            "format" : "uuid",
+            "description" : "本次清理运行 ID（对应审计记录）"
+          },
+          "mode" : {
+            "type" : "string",
+            "description" : "清理模式：DRY_RUN 只统计列出候选；APPLY 在显式确认后执行清理",
+            "enum" : [ "DRY_RUN", "APPLY" ]
+          },
+          "triggerType" : {
+            "type" : "string",
+            "description" : "触发方式：MANUAL 由已认证操作者调用；SCHEDULED 由周期 dry-run 作业调用",
+            "enum" : [ "MANUAL", "SCHEDULED" ]
+          },
+          "runAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "本次清理运行开始时间（UTC）"
+          },
+          "batchSize" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "每个类别最多列出/处理的候选数量上限"
+          },
+          "loginTokens" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "过期登录令牌清理结果"
+          },
+          "sessions" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "过期或已撤销会话清理结果"
+          },
+          "pollRuns" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "已完成轮询记录清理结果"
+          },
+          "articleContents" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "超过保留期且未被收藏或未完成/UNCERTAIN 批次引用的正文载荷清理结果"
+          },
+          "feedEntries" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "超过保留期且未被收藏、任何批次快照或进行中正文引用的 Feed 条目清理结果"
+          },
+          "artifacts" : {
+            "$ref" : "#/components/schemas/CleanupCategoryResult",
+            "description" : "超过保留期的终态投递批次 EPUB artifact 清理结果"
+          },
+          "totalCandidates" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "各类别候选总数之和"
+          },
+          "totalAffected" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "各类别实际处理数量之和；dry-run 恒为 0"
+          },
+          "failures" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "本次被隔离的单项异常总数"
+          }
+        }
+      },
+      "CleanupApplyRequest" : {
+        "type" : "object",
+        "description" : "执行清理请求；必须显式确认后才允许破坏性清理",
+        "properties" : {
+          "confirmApply" : {
+            "type" : "boolean",
+            "description" : "是否确认执行清理；必须为 true 才执行，否则返回 409 CLEANUP_CONFIRMATION_REQUIRED"
           }
         }
       },

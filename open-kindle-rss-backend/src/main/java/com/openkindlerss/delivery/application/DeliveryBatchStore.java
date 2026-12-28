@@ -165,4 +165,20 @@ public interface DeliveryBatchStore {
         String smtpMessageId,
         String errorCode,
         String sanitizedDetail);
+
+    /**
+     * 统计可清理 artifact 的终态批次数：仅限 SENT/PARTIAL/FAILED/CANCELLED、尚未清理且
+     * 完成/就绪/创建时间早于截止时间，不包含 UNCERTAIN 或未完成状态。
+     */
+    int countArtifactCleanupEligible(Instant cutoff);
+
+    /**
+     * 按最早完成/就绪/创建时间优先列出最多 {@code limit} 个可清理 artifact 的批次内部候选项。
+     */
+    List<ArtifactCleanupCandidate> findArtifactCleanupEligible(Instant cutoff, int limit);
+
+    /**
+     * 在artifact 文件成功删除或本来不存在后，条件清除批次 artifact 位置并记录清理时间。
+     */
+    boolean markArtifactPurged(UUID batchId, Instant cutoff, Instant now);
 }

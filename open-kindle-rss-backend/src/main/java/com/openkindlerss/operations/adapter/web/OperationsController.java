@@ -3,6 +3,8 @@ package com.openkindlerss.operations.adapter.web;
 import com.openkindlerss.delivery.application.DeliverySafetyService;
 import com.openkindlerss.delivery.application.DeliverySafetyStatus;
 import com.openkindlerss.identity.application.AuthenticatedSession;
+import com.openkindlerss.operations.application.CleanupRunReport;
+import com.openkindlerss.operations.application.OperationsCleanupService;
 import com.openkindlerss.operations.application.RecoveryReport;
 import com.openkindlerss.operations.application.RecoveryService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,26 +18,34 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 运维恢复与自动投递安全门控 API。
+ * 运维恢复、自动投递安全门控与数据保留期清理 API。
  *
  * <p>所有端点由全局认证拦截器保护，写端点受 CSRF 校验；批次计数按当前会话用户隔离，
  * 安全门控本身为实例级开关，由允许登录的部署操作者显式暂停/确认后恢复。恢复扫描仅保守把
- * 过期 {@code SENDING} 核对为 {@code UNCERTAIN}，不自动重发任何邮件。
+ * 过期 {@code SENDING} 核对为 {@code UNCERTAIN}，不自动重发任何邮件。清理端点的 dry-run
+ * 只统计并列出候选，显式清理必须提交 {@code confirmApply=true} 且不会清理收藏、未完成/
+ * {@code UNCERTAIN} 批次引用内容或非终态批次 artifact。
  *
  * @author zhangjie
  */
 @RestController
 @RequestMapping("/api/v1/operations")
-@Tag(name = "运维与恢复", description = "自动投递安全门控、人工核查恢复与恢复作业扫描")
+@Tag(
+    name = "运维与恢复",
+    description = "自动投递安全门控、人工核查恢复、恢复作业扫描与数据保留期清理")
 public class OperationsController {
 
     private final DeliverySafetyService safetyService;
     private final RecoveryService recoveryService;
+    private final OperationsCleanupService cleanupService;
 
     public OperationsController(
-        DeliverySafetyService safetyService, RecoveryService recoveryService) {
+        DeliverySafetyService safetyService,
+        RecoveryService recoveryService,
+        OperationsCleanupService cleanupService) {
         this.safetyService = safetyService;
         this.recoveryService = recoveryService;
+        this.cleanupService = cleanupService;
     }
 
     @GetMapping("/delivery-safety")
@@ -81,9 +91,40 @@ public class OperationsController {
         return recoveryService.runDue();
     }
 
+    @PostMapping("/cleanup/dry-run")
+    @Operation(
+        operationId = "runCleanupDryRun",
+        summary = "执行一次数据与 artifact 清理 dry-run",
+        description = "按独立保留期统计过期登录令牌/会话/已完成轮询记录、可清理正文载荷与 Feed 条目、"
+            + "终态批次 EPUB artifact，返回各类别候选总数与最多批量上限个内部 UUID；不删除或修改"
+            + "任何数据，不清理收藏、未完成/UNCERTAIN 批次引用内容或非终态批次产物。")
+    CleanupRunReport runCleanupDryRun(AuthenticatedSession session) {
+        return cleanupService.dryRunManual(session.userId());
+    }
+
+    @PostMapping("/cleanup/apply")
+    @Operation(
+        operationId = "applyCleanup",
+        summary = "显式确认后执行数据与 artifact 清理",
+        description = "必须显式提交 confirmApply=true 才执行；按保留期逐项重新校验保护条件后清理，"
+            + "跳过收藏、任何投递批次快照引用条目、进行中正文以及未完成/UNCERTAIN 批次引用内容与产物，"
+            + "单项异常隔离并计入失败数；清理结果写入审计表。")
+    CleanupRunReport applyCleanup(
+        AuthenticatedSession session,
+        @RequestBody(required = false) CleanupApplyRequest request) {
+        boolean confirmed = request != null && Boolean.TRUE.equals(request.confirmApply());
+        return cleanupService.applyManual(session.userId(), confirmed);
+    }
+
     @Schema(description = "恢复自动投递请求；必须显式确认已人工核查积压批次与 UNCERTAIN 批次")
     public record ResumeDeliveryAutomationRequest(
         @Schema(description = "是否确认已核查积压批次；必须为 true 才能恢复自动投递")
         Boolean confirmBacklogReviewed) {
+    }
+
+    @Schema(description = "执行清理请求；必须显式确认后才允许破坏性清理")
+    public record CleanupApplyRequest(
+        @Schema(description = "是否确认执行清理；必须为 true 才执行，否则返回 409 CLEANUP_CONFIRMATION_REQUIRED")
+        Boolean confirmApply) {
     }
 }

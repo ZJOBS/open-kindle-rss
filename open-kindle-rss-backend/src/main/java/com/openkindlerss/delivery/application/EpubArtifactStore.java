@@ -28,4 +28,10 @@ public interface EpubArtifactStore {
      * 删除指定相对位置的 artifact；路径非法或删除失败时返回 false。
      */
     boolean delete(String relativeLocation);
+
+    /**
+     * 幂等清理 artifact：文件已删除或本来不存在返回 {@code true}；路径非法、符号链接、
+     * 非普通文件或 I/O 失败返回 {@code false}。
+     */
+    boolean deleteIfPresent(String relativeLocation);
 }

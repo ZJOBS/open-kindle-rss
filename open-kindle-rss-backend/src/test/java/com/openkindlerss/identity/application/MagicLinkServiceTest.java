@@ -263,6 +263,21 @@ class MagicLinkServiceTest {
             return false;
         }
 
+        @Override
+        public int countExpiredBefore(Instant cutoff) {
+            return 0;
+        }
+
+        @Override
+        public List<UUID> findExpiredIdsBefore(Instant cutoff, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public int deleteExpiredByIds(List<UUID> tokenIds, Instant cutoff) {
+            return 0;
+        }
+
         List<LoginTokenDeliveryStatus> statusHistory() {
             return updates;
         }

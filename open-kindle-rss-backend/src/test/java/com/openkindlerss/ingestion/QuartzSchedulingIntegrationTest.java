@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.openkindlerss.delivery.adapter.scheduler.DeliveryScheduleConfiguration;
 import com.openkindlerss.ingestion.adapter.scheduler.PollingScheduleConfiguration;
+import com.openkindlerss.operations.adapter.scheduler.CleanupScheduleConfiguration;
 import com.openkindlerss.operations.adapter.scheduler.RecoveryScheduleConfiguration;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 
@@ -143,5 +144,17 @@ class QuartzSchedulingIntegrationTest {
         assertThat(((Number) recoverySimpleRow.get("repeat_count")).longValue()).isEqualTo(-1L);
         assertThat(((Number) recoverySimpleRow.get("repeat_interval")).longValue())
             .isEqualTo(300_000L);
+
+        // 清理 dry-run 作业默认关闭，不登记持久化作业或触发器。
+        JobKey cleanupJobKey = JobKey.jobKey(
+            CleanupScheduleConfiguration.JOB_NAME, CleanupScheduleConfiguration.JOB_GROUP);
+        TriggerKey cleanupTriggerKey = TriggerKey.triggerKey(
+            CleanupScheduleConfiguration.TRIGGER_NAME, CleanupScheduleConfiguration.JOB_GROUP);
+        assertThat(scheduler.checkExists(cleanupJobKey)).isFalse();
+        assertThat(scheduler.checkExists(cleanupTriggerKey)).isFalse();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM quartz.qrtz_job_details WHERE job_name = ?",
+            Integer.class,
+            CleanupScheduleConfiguration.JOB_NAME)).isZero();
     }
 }

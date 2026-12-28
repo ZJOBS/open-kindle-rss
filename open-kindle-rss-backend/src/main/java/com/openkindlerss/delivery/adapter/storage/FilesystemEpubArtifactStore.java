@@ -117,6 +117,28 @@ public class FilesystemEpubArtifactStore implements EpubArtifactStore {
         }
     }
 
+    @Override
+    public boolean deleteIfPresent(String relativeLocation) {
+        Path path = resolveInsideRoot(relativeLocation);
+        if (path == null) {
+            return false;
+        }
+        try {
+            if (Files.isSymbolicLink(path)) {
+                return false;
+            }
+            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) {
+                return true;
+            }
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+            return Files.deleteIfExists(path);
+        } catch (IOException | SecurityException exception) {
+            return false;
+        }
+    }
+
     private Path resolveInsideRoot(String relativeLocation) {
         if (relativeLocation == null || relativeLocation.isBlank()
             || relativeLocation.indexOf('\0') >= 0 || relativeLocation.contains("\\")) {

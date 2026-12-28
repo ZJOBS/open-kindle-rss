@@ -42,6 +42,7 @@ public abstract class PostgresIntegrationTest {
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
         registry.add("operations.recovery.enabled", () -> "false");
+        registry.add("operations.cleanup.enabled", () -> "false");
         // delivery.automation.* 默认值在 application.yaml 中即为 false；不在此覆盖，
         // 以便启用自动投递的子类测试可以通过 @DynamicPropertySource 显式开启。
     }

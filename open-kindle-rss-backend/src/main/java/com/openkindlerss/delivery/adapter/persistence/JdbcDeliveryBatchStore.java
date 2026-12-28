@@ -1,5 +1,6 @@
 package com.openkindlerss.delivery.adapter.persistence;
 
+import com.openkindlerss.delivery.application.ArtifactCleanupCandidate;
 import com.openkindlerss.delivery.application.DeliveryBatchCancelOutcome;
 import com.openkindlerss.delivery.application.DeliveryBatchCreateOutcome;
 import com.openkindlerss.delivery.application.DeliveryBatchSendClaim;
@@ -64,6 +65,13 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
 
     private static final RowMapper<DeliveryBatch> BATCH_ROW_MAPPER =
         (rs, rowNum) -> mapBatch(rs);
+
+    private static final String ARTIFACT_CLEANUP_CONDITION = """
+        status IN ('SENT', 'PARTIAL', 'FAILED', 'CANCELLED')
+        AND artifact_location IS NOT NULL
+        AND artifact_purged_at IS NULL
+        AND COALESCE(sent_at, ready_at, created_at) < ?
+        """;
 
     private final JdbcTemplate jdbcTemplate;
 
@@ -585,6 +593,39 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             throw new IllegalStateException("Delivery batch send completion raced with another update");
         }
         return true;
+    }
+
+    @Override
+    public int countArtifactCleanupEligible(Instant cutoff) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch WHERE " + ARTIFACT_CLEANUP_CONDITION,
+            Integer.class,
+            Timestamp.from(cutoff));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<ArtifactCleanupCandidate> findArtifactCleanupEligible(
+        Instant cutoff, int limit) {
+        return jdbcTemplate.query(
+            "SELECT id, artifact_location FROM app.delivery_batch WHERE "
+                + ARTIFACT_CLEANUP_CONDITION
+                + " ORDER BY COALESCE(sent_at, ready_at, created_at) ASC, id ASC LIMIT ?",
+            (rs, rowNum) -> new ArtifactCleanupCandidate(
+                rs.getObject("id", UUID.class),
+                rs.getString("artifact_location")),
+            Timestamp.from(cutoff),
+            limit);
+    }
+
+    @Override
+    public boolean markArtifactPurged(UUID batchId, Instant cutoff, Instant now) {
+        return jdbcTemplate.update(
+            "UPDATE app.delivery_batch SET artifact_location = NULL, artifact_purged_at = ? "
+                + "WHERE id = ? AND " + ARTIFACT_CLEANUP_CONDITION,
+            Timestamp.from(now),
+            batchId,
+            Timestamp.from(cutoff)) == 1;
     }
 
     private Optional<DeliveryAttempt> findAttempt(UUID attemptId) {

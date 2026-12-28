@@ -15,6 +15,7 @@ import java.util.UUID;
 import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Feed 条目 JDBC 持久化适配器。
@@ -27,10 +28,77 @@ import org.springframework.stereotype.Component;
 @Component
 public class JdbcFeedEntryStore implements FeedEntryStore {
 
+    private static final String CLEANUP_ELIGIBLE_CONDITION = """
+        e.first_seen_at < ?
+        AND NOT EXISTS (
+            SELECT 1 FROM app.favorite f WHERE f.feed_entry_id = e.id
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM app.delivery_batch_item i WHERE i.feed_entry_id = e.id
+        )
+        AND NOT EXISTS (
+            SELECT 1 FROM app.article_content c
+            WHERE c.feed_entry_id = e.id
+              AND c.status IN ('PENDING', 'FETCHING', 'RETRY_WAIT')
+        )
+        """;
+
     private final JdbcTemplate jdbcTemplate;
 
     public JdbcFeedEntryStore(JdbcTemplate jdbcTemplate) {
         this.jdbcTemplate = jdbcTemplate;
+    }
+
+    @Override
+    public int countCleanupEligible(Instant cutoff) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.feed_entry e WHERE " + CLEANUP_ELIGIBLE_CONDITION,
+            Integer.class,
+            Timestamp.from(cutoff));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<UUID> findCleanupEligibleIds(Instant cutoff, int limit) {
+        return jdbcTemplate.query(
+            "SELECT e.id FROM app.feed_entry e WHERE " + CLEANUP_ELIGIBLE_CONDITION
+                + " ORDER BY e.first_seen_at ASC, e.id ASC LIMIT ?",
+            (rs, rowNum) -> rs.getObject("id", UUID.class),
+            Timestamp.from(cutoff),
+            limit);
+    }
+
+    @Override
+    @Transactional
+    public boolean deleteCleanupEligible(UUID entryId, Instant cutoff) {
+        if (entryId == null || cutoff == null) {
+            return false;
+        }
+        List<UUID> locked = jdbcTemplate.query(
+            "SELECT e.id FROM app.feed_entry e WHERE e.id = ? AND "
+                + CLEANUP_ELIGIBLE_CONDITION + " FOR UPDATE",
+            (rs, rowNum) -> rs.getObject("id", UUID.class),
+            entryId,
+            Timestamp.from(cutoff));
+        if (locked.isEmpty()) {
+            return false;
+        }
+        // 锁定该条目的正文行并再次确认无进行中的正文任务，避免与领取/重试竞争。
+        List<String> contentStatuses = jdbcTemplate.query(
+            "SELECT status FROM app.article_content WHERE feed_entry_id = ? FOR UPDATE",
+            (rs, rowNum) -> rs.getString("status"),
+            entryId);
+        boolean hasActiveContent = contentStatuses.stream().anyMatch(status ->
+            "PENDING".equals(status) || "FETCHING".equals(status) || "RETRY_WAIT".equals(status));
+        if (hasActiveContent) {
+            return false;
+        }
+        jdbcTemplate.update("DELETE FROM app.article_content WHERE feed_entry_id = ?", entryId);
+        int deleted = jdbcTemplate.update("DELETE FROM app.feed_entry WHERE id = ?", entryId);
+        if (deleted != 1) {
+            throw new IllegalStateException("Cleanup eligible entry disappeared during deletion");
+        }
+        return true;
     }
 
     @Override

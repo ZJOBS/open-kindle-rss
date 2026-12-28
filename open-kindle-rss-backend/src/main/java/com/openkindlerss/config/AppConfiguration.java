@@ -22,6 +22,7 @@ import org.springframework.context.annotation.Configuration;
     DeliveryAutomationProperties.class,
     DeliverySafetyProperties.class,
     OperationsRecoveryProperties.class,
+    OperationsCleanupProperties.class,
     EpubProperties.class,
     OpenApiProperties.class
 })

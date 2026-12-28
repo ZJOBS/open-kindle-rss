@@ -72,7 +72,7 @@ secrets:
 ## 4. 持久化与权限
 
 - PostgreSQL 数据卷必须使用 NAS 持久化目录；升级/重建容器不得删除卷。
-- `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于保存已生成的 EPUB artifact（Compose 注入 `DELIVERY_ARTIFACT_DIR=/var/lib/open-kindle-rss/epubs`）和必要本地状态（阶段 7.2 起含本地卷实例运行标记 `/var/lib/open-kindle-rss/runtime/instance-token`，通过 `DELIVERY_SAFETY_INSTANCE_MARKER_FILE` 配置，只保存随机 UUID 而非 secret）；阶段 5.3 每次构建尝试在 `<batchId>/<随机>.epub` 写入独立文件（同目录临时文件原子移动），失败/取消/租约丢失时由 Java 业务层清理本次产物，当前尚无自动保留/清理策略；临时抓取工作目录单独放在可清理位置。备份/恢复时需核对数据库记录的 `artifact_location`、大小与 SHA-256，并保留或一起恢复该标记文件：备份恢复导致数据库令牌与本地文件不一致或文件缺失时，启动会自动暂停自动投递（`BACKUP_RESTORE_SUSPECTED`），需人工核查后通过受保护运维 API 显式确认恢复。
+- `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于保存已生成的 EPUB artifact（Compose 注入 `DELIVERY_ARTIFACT_DIR=/var/lib/open-kindle-rss/epubs`）和必要本地状态（阶段 7.2 起含本地卷实例运行标记 `/var/lib/open-kindle-rss/runtime/instance-token`，通过 `DELIVERY_SAFETY_INSTANCE_MARKER_FILE` 配置，只保存随机 UUID 而非 secret）；阶段 5.3 每次构建尝试在 `<batchId>/<随机>.epub` 写入独立文件（同目录临时文件原子移动），失败/取消/租约丢失时由 Java 业务层清理本次产物；阶段 7.3 起由默认关闭的 `operations.cleanup.*` 周期 dry-run 统计并经受保护 `POST /api/v1/operations/cleanup/apply` 显式确认后按保留期（artifact 默认 90d）删除终态批次归档文件，不删除 `PLANNED`/`BUILDING`/`READY`/`SENDING`/`UNCERTAIN` 批次产物，旧临时抓取目录仍未纳入自动清理；临时抓取工作目录单独放在可清理位置。备份/恢复时需核对数据库记录的 `artifact_location`、大小与 SHA-256，并保留或一起恢复该标记文件：备份恢复导致数据库令牌与本地文件不一致或文件缺失时，启动会自动暂停自动投递（`BACKUP_RESTORE_SUSPECTED`），需人工核查后通过受保护运维 API 显式确认恢复。
 - 后端镜像以非 root UID `10001` 运行并预创建 `/var/lib/open-kindle-rss`（目录权限 `0750`）；首次启动需在 NAS 确认卷所有者/权限，避免将数据卷设为全局可写。
 - NAS 快照不替代异机/异介质备份；见 docs/13。
 
@@ -89,7 +89,7 @@ secrets:
    ```
    该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。
 5. 配置 Kindle 收件地址和 SMTP 发件允许列表（阶段 6 已提供手动发送端点与 `DELIVERY_SEND_LEASE_DURATION`；阶段 1 仅验证登录邮件）；执行小规模手动投递并确认收到 EPUB 附件与 `delivery_attempt` 状态（真实 Send-to-Kindle 未验证前仅按测试/自有 SMTP 闭环记录）。
-6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。自动计划、自动发送与恢复作业相关环境变量见 `.env.example`、`compose.yaml` 与 docs/12（阶段 7.2 的 `OPERATIONS_RECOVERY_*` 默认启用恢复作业，`OPERATIONS_RECOVERY_ENABLED=false` 仅关闭周期注册，启动恢复仍执行）。
+6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。自动计划、自动发送与恢复作业相关环境变量见 `.env.example`、`compose.yaml` 与 docs/12（阶段 7.2 的 `OPERATIONS_RECOVERY_*` 默认启用恢复作业，`OPERATIONS_RECOVERY_ENABLED=false` 仅关闭周期注册，启动恢复仍执行；阶段 7.3 的 `OPERATIONS_CLEANUP_*` 默认关闭周期清理作业且即使启用也只做 dry-run，实际删除前建议先备份并调用 dry-run 核对候选，再显式 `confirmApply=true` 执行）。
 
 初始化令牌或默认密码不得写在日志或永久文档中。若初始化流程失败，提供安全可重复执行的恢复说明。
 

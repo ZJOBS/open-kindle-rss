@@ -6,10 +6,12 @@ import com.openkindlerss.ingestion.domain.PollRunStatus;
 import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * 轮询诊断记录 JDBC 持久化适配器。
@@ -70,6 +72,42 @@ public class JdbcPollRunStore implements PollRunStore {
             responseLastModified,
             Timestamp.from(finishedAt),
             pollRunId);
+    }
+
+    @Override
+    public int countFinishedBefore(Instant cutoff) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.poll_run WHERE finished_at IS NOT NULL AND finished_at < ?",
+            Integer.class,
+            Timestamp.from(cutoff));
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public List<UUID> findFinishedIdsBefore(Instant cutoff, int limit) {
+        return jdbcTemplate.query(
+            "SELECT id FROM app.poll_run WHERE finished_at IS NOT NULL AND finished_at < ? "
+                + "ORDER BY finished_at ASC, id ASC LIMIT ?",
+            (rs, rowNum) -> rs.getObject("id", UUID.class),
+            Timestamp.from(cutoff),
+            limit);
+    }
+
+    @Override
+    @Transactional
+    public int deleteFinishedByIds(List<UUID> pollRunIds, Instant cutoff) {
+        if (pollRunIds == null || pollRunIds.isEmpty()) {
+            return 0;
+        }
+        int deleted = 0;
+        for (UUID pollRunId : pollRunIds) {
+            deleted += jdbcTemplate.update(
+                "DELETE FROM app.poll_run "
+                    + "WHERE id = ? AND finished_at IS NOT NULL AND finished_at < ?",
+                pollRunId,
+                Timestamp.from(cutoff));
+        }
+        return deleted;
     }
 
     /**

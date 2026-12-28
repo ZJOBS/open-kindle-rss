@@ -65,4 +65,21 @@ public interface ArticleContentStore {
      * 由后续领取查询回收已过期租约。
      */
     int countStaleFetchingLeases(Instant now);
+
+    /**
+     * 统计在截止时间前更新、已完成提取且未被收藏或被未完成/UNCERTAIN 批次引用的正文记录数量。
+     */
+    int countCleanupEligible(Instant cutoff);
+
+    /**
+     * 按最早更新时间优先列出最多 {@code limit} 个满足保护条件的正文所属条目主键。
+     */
+    List<UUID> findCleanupEligibleEntryIds(Instant cutoff, int limit);
+
+    /**
+     * 在事务内重新校验保护条件，清空单条可清理正文的净化 HTML/纯文本并标记为保留期清理不可用。
+     *
+     * @return 正文已清理返回 {@code true}；不再满足条件或不存在返回 {@code false}
+     */
+    boolean purgeCleanupEligible(UUID entryId, Instant cutoff, Instant now);
 }

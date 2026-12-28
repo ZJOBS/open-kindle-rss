@@ -170,6 +170,19 @@ operations:
     schedule-interval: ${OPERATIONS_RECOVERY_SCHEDULE_INTERVAL:5m}
     initial-delay: ${OPERATIONS_RECOVERY_INITIAL_DELAY:30s}
     batch-size: ${OPERATIONS_RECOVERY_BATCH_SIZE:100}
+  # 保留期清理：周期作业默认关闭且即使启用也只执行 dry-run 审计；破坏性清理必须经受保护 API 显式确认。
+  cleanup:
+    enabled: ${OPERATIONS_CLEANUP_ENABLED:false}
+    schedule-interval: ${OPERATIONS_CLEANUP_SCHEDULE_INTERVAL:24h}
+    initial-delay: ${OPERATIONS_CLEANUP_INITIAL_DELAY:1m}
+    batch-size: ${OPERATIONS_CLEANUP_BATCH_SIZE:100}
+    retention:
+      login-tokens: ${OPERATIONS_CLEANUP_RETENTION_LOGIN_TOKENS:30d}
+      sessions: ${OPERATIONS_CLEANUP_RETENTION_SESSIONS:30d}
+      poll-runs: ${OPERATIONS_CLEANUP_RETENTION_POLL_RUNS:30d}
+      article-contents: ${OPERATIONS_CLEANUP_RETENTION_ARTICLE_CONTENTS:180d}
+      feed-entries: ${OPERATIONS_CLEANUP_RETENTION_FEED_ENTRIES:365d}
+      artifacts: ${OPERATIONS_CLEANUP_RETENTION_ARTIFACTS:90d}
 
 # EPUB 3 生成的单章与 ZIP 结构限制；总大小上限沿用 delivery.max-epub-bytes。
 epub:

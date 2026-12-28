@@ -80,6 +80,7 @@
 - 用户注销/删除数据需清除个人配置和关系；共享源和其他用户数据保持不变。
 - TBD：feed 条目和正文保留周期、失败记录保留、删除邮件历史是否同步删除附件。
 - 推荐默认：数据库保留条目元数据和正文，提供管理员可配置的清理天数；必须先有备份和明确删除说明。
+- 本项目候选实现（2026-12-28，阶段 7.3 后端，非原版事实）：新增 `operations.cleanup.*` 六类独立保留期（登录令牌/会话/轮询记录默认 30d、正文 180d、Feed 条目 365d、归档 EPUB artifact 90d；范围 1h–3650d）与默认关闭的周期 dry-run 作业（即使启用也只统计并写 `app.cleanup_run` 审计，不删除）。受认证/CSRF 保护的 `POST /api/v1/operations/cleanup/dry-run` 列出将清理的各类候选总数、候选 UUID 与截断标志；`POST /api/v1/operations/cleanup/apply` 必须显式 `confirmApply=true` 才执行。正文仅对 `READY`/`UNAVAILABLE` 且超期的载荷清空并转 `UNAVAILABLE`/`CONTENT_RETENTION_EXPIRED`，跳过任何收藏引用与处于 `PLANNED`/`BUILDING`/`READY`/`SENDING`/`UNCERTAIN` 批次的 `delivery_batch_item` 引用；Feed 条目仅当超期且无收藏、无任何批次快照引用、无 `PENDING`/`FETCHING`/`RETRY_WAIT` 正文时在同一事务先删正文再删条目；artifact 仅清理 `SENT`/`PARTIAL`/`FAILED`/`CANCELLED` 终态且超期批次，在受控目录删除普通文件（不存在视为成功）成功后才清空 `artifact_location` 并写 `artifact_purged_at`，不清理 `PLANNED`/`BUILDING`/`READY`/`SENDING`/`UNCERTAIN` 批次。响应、审计与日志不包含邮箱、令牌、正文或 artifact 路径；收藏/未完成/UNCERTAIN 默认不误删已由集成测试验证。原版保留周期、临时文件清理与用户删除语义仍为 TBD。
 
 ## 9. 错误呈现
 

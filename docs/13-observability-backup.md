@@ -46,6 +46,8 @@ feed 正文数据库可能包含大量版权内容；备份位置应由用户控
 
 正文、feed 条目、成功/失败轮询记录、登录 token、会话、旧临时文件和归档 EPUB 的保留期独立配置。清理任务先统计 dry-run，用户确认后执行；默认不得清理收藏或未完成/UNCERTAIN 批次引用的内容。删除策略要与 docs/02、docs/05 同步。
 
+当前实现（阶段 7.3，OPS-03）：`operations.cleanup.*` 独立配置六类保留期（登录令牌/会话/轮询记录默认 30d、正文 180d、Feed 条目 365d、终态归档 EPUB 90d，范围 1h–3650d）与批量上限（默认 100，1–1000）；`enabled` 默认 `false`，即使启用周期 Quartz `operations/cleanup-job` 也只执行 dry-run 统计并写 `app.cleanup_run` 审计，不删除数据。破坏性清理仅由受认证/CSRF 保护的 `POST /api/v1/operations/cleanup/apply` 触发，必须显式 `{"confirmApply":true}`；`dry-run` 列出各候选类别总数/候选 UUID/截断标志。安全规则：过期登录令牌、过期或已撤销会话、已完成轮询记录才可删除；正文仅当 `READY`/`UNAVAILABLE` 且带载荷时清空载荷并置 `UNAVAILABLE`/`CONTENT_RETENTION_EXPIRED`，跳过任何收藏引用与 `PLANNED`/`BUILDING`/`READY`/`SENDING`/`UNCERTAIN` 批次引用；Feed 条目仅当无收藏、无任何 `delivery_batch_item` 引用且无 `PENDING`/`FETCHING`/`RETRY_WAIT` 正文时同一事务先删正文再删条目；artifact 仅清理 `SENT`/`PARTIAL`/`FAILED`/`CANCELLED` 终态且早于保留期批次，先安全删除受控目录普通文件（已不存在视为成功，符号链接/目录/越界路径拒绝）再条件写 `artifact_purged_at` 与 `artifact_location=NULL`。每次运行写入 `app.cleanup_run`（模式/触发/操作者/批次上限/六类候选与受影响计数/失败数，数学与操作者一致性 CHECK），日志与响应不含邮箱、token、正文、错误明细或 artifact 路径。旧临时文件（抓取临时目录）与用户删除隐私清理仍未纳入该任务；真实大表规模与卷容量观测未执行。
+
 监控数据库卷、应用归档卷、临时目录和备份目标的剩余空间。磁盘压力时优先暂停新正文抓取/新批次构建并提示，避免破坏数据库或发送空文件。
 
 ## 7. 诊断包

@@ -131,7 +131,9 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/operations/delivery-safety",
             "/api/v1/operations/delivery-safety/pause",
             "/api/v1/operations/delivery-safety/resume",
-            "/api/v1/operations/recovery/run"
+            "/api/v1/operations/recovery/run",
+            "/api/v1/operations/cleanup/dry-run",
+            "/api/v1/operations/cleanup/apply"
         }) {
             assertThat(paths.has(expectedPath)).as("OpenAPI path %s", expectedPath).isTrue();
         }
@@ -182,7 +184,10 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "DeliverySafetyStatus",
             "DeliveryBatchCounts",
             "RecoveryReport",
-            "ResumeDeliveryAutomationRequest"
+            "ResumeDeliveryAutomationRequest",
+            "CleanupRunReport",
+            "CleanupCategoryResult",
+            "CleanupApplyRequest"
         }) {
             assertThat(schemas.has(schemaName)).as("renamed request schema %s", schemaName).isTrue();
         }
@@ -209,6 +214,8 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety/resume").path("post")))
             .isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/recovery/run").path("post"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/cleanup/dry-run").path("post"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/cleanup/apply").path("post"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/magic-link").path("post"))).isFalse();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/verify").path("post"))).isFalse();
 
@@ -220,6 +227,8 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertCsrfHeader(paths.path("/api/v1/operations/delivery-safety/pause").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/operations/delivery-safety/resume").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/operations/recovery/run").path("post"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/cleanup/dry-run").path("post"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/cleanup/apply").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/auth/logout").path("post"), false);
         assertThat(paths.path("/api/v1/auth/magic-link").path("post").path("parameters").isMissingNode())
             .isTrue();

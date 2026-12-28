@@ -90,6 +90,37 @@ class FilesystemEpubArtifactStoreTest {
         assertThat(store.read("link.epub", 1024)).isEqualTo(Optional.empty());
     }
 
+    @Test
+    void deleteIfPresentIsIdempotentForRegularFilesAndRejectsUnsafeTargets() throws IOException {
+        Path root = tempDir.resolve("epubs");
+        FilesystemEpubArtifactStore store = new FilesystemEpubArtifactStore(properties(root));
+        UUID batchId = UUID.randomUUID();
+        String location = store.store(batchId, "epub-bytes".getBytes(StandardCharsets.UTF_8));
+
+        assertThat(store.deleteIfPresent(location)).isTrue();
+        assertThat(Files.exists(root.resolve(location))).isFalse();
+        assertThat(store.deleteIfPresent(location)).isTrue();
+        assertThat(store.deleteIfPresent(null)).isFalse();
+        assertThat(store.deleteIfPresent(" ")).isFalse();
+        assertThat(store.deleteIfPresent("../outside.epub")).isFalse();
+        assertThat(store.deleteIfPresent(location + "/../../../outside.epub")).isFalse();
+        assertThat(store.deleteIfPresent(location + "/../other.epub")).isTrue();
+        assertThat(store.deleteIfPresent("batch\\file.epub")).isFalse();
+
+        Path outside = tempDir.resolve("outside.epub");
+        Files.write(outside, new byte[] {1, 2, 3});
+        Files.createDirectories(root);
+        Path symlink = root.resolve("link.epub");
+        Files.createSymbolicLink(symlink, outside);
+        assertThat(store.deleteIfPresent("link.epub")).isFalse();
+        assertThat(Files.exists(outside)).isTrue();
+
+        Path directory = root.resolve("not-a-file.epub");
+        Files.createDirectories(directory);
+        assertThat(store.deleteIfPresent("not-a-file.epub")).isFalse();
+        assertThat(Files.exists(directory)).isTrue();
+    }
+
     private static DeliveryProperties properties(Path root) {
         DeliveryProperties properties = new DeliveryProperties();
         properties.setArtifactDirectory(root.toString());

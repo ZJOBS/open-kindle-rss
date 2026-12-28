@@ -146,6 +146,21 @@ class SessionAuthenticationServiceTest {
             return true;
         }
 
+        @Override
+        public int countExpiredOrRevokedBefore(Instant cutoff) {
+            return 0;
+        }
+
+        @Override
+        public List<UUID> findExpiredOrRevokedIdsBefore(Instant cutoff, int limit) {
+            return List.of();
+        }
+
+        @Override
+        public int deleteExpiredOrRevokedByIds(List<UUID> sessionIds, Instant cutoff) {
+            return 0;
+        }
+
         private static String key(byte[] hash) {
             return Base64.getEncoder().encodeToString(hash);
         }

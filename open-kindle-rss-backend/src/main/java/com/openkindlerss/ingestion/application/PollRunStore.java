@@ -3,6 +3,7 @@ package com.openkindlerss.ingestion.application;
 import com.openkindlerss.ingestion.domain.PollRunStatus;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -31,4 +32,19 @@ public interface PollRunStore {
         String responseEtag,
         String responseLastModified,
         Instant finishedAt);
+
+    /**
+     * 统计指定截止时间前已完成（含成功、304 与失败终态）的轮询记录数量。
+     */
+    int countFinishedBefore(Instant cutoff);
+
+    /**
+     * 按最早完成时间优先列出最多 {@code limit} 个已完成轮询记录主键。
+     */
+    List<UUID> findFinishedIdsBefore(Instant cutoff, int limit);
+
+    /**
+     * 仅删除指定主键中仍在截止时间前已完成的轮询记录，返回实际删除数量。
+     */
+    int deleteFinishedByIds(List<UUID> pollRunIds, Instant cutoff);
 }
