@@ -6,6 +6,8 @@ import com.openkindlerss.content.application.ArticleContentStore;
 import com.openkindlerss.delivery.application.ArtifactCleanupCandidate;
 import com.openkindlerss.delivery.application.DeliveryBatchStore;
 import com.openkindlerss.delivery.application.EpubArtifactStore;
+import com.openkindlerss.delivery.application.TempFileCleanupCandidate;
+import com.openkindlerss.delivery.application.TempFileCleanupStore;
 import com.openkindlerss.identity.application.LoginTokenStore;
 import com.openkindlerss.identity.application.SessionStore;
 import com.openkindlerss.ingestion.application.FeedEntryStore;
@@ -24,14 +26,16 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /**
- * 数据与 EPUB artifact 保留期清理应用服务。
+ * 数据、EPUB artifact 与受控临时文件保留期清理应用服务。
  *
  * <p>各类别按独立保留期计算截止时间。dry-run 只统计并列出候选 UUID，不修改任何数据；
  * apply 必须先经过调用方显式确认（受保护 API 要求 {@code confirmApply=true}），逐项通过
  * 各模块 application 端口重新校验保护条件后执行，单项异常被隔离并计入失败数。清理顺序为
- * 登录令牌、会话、已完成轮询记录、正文载荷、Feed 条目、终态 EPUB artifact；默认不清理收藏、
- * 任何投递批次快照引用的条目、进行中正文，以及未完成或 {@code UNCERTAIN} 批次引用的正文/产物。
- * 日志与审计只记录计数、内部 UUID 与运行元数据，不记录邮箱、令牌、正文或存储路径。
+ * 登录令牌、会话、已完成轮询记录、正文载荷、Feed 条目、终态 EPUB artifact、受控目录遗留写入
+ * 临时文件；默认不清理收藏、任何投递批次快照引用的条目、进行中正文，以及未完成或
+ * {@code UNCERTAIN} 批次引用的正文/产物。临时文件仅匹配受控目录内本应用创建的命名模式，
+ * 不跟随符号链接、不删除目录或非匹配文件。日志与审计只记录计数、内部 UUID 与运行元数据，
+ * 不记录邮箱、令牌、正文或存储路径。
  *
  * @author zhangjie
  */
@@ -47,6 +51,7 @@ public class OperationsCleanupService {
     private final FeedEntryStore entries;
     private final DeliveryBatchStore batches;
     private final EpubArtifactStore artifacts;
+    private final TempFileCleanupStore tempFiles;
     private final CleanupAuditStore auditStore;
     private final OperationsCleanupProperties properties;
     private final Clock clock;
@@ -59,6 +64,7 @@ public class OperationsCleanupService {
         FeedEntryStore entries,
         DeliveryBatchStore batches,
         EpubArtifactStore artifacts,
+        TempFileCleanupStore tempFiles,
         CleanupAuditStore auditStore,
         OperationsCleanupProperties properties,
         Clock clock) {
@@ -69,6 +75,7 @@ public class OperationsCleanupService {
         this.entries = entries;
         this.batches = batches;
         this.artifacts = artifacts;
+        this.tempFiles = tempFiles;
         this.auditStore = auditStore;
         this.properties = properties;
         this.clock = clock;
@@ -128,6 +135,8 @@ public class OperationsCleanupService {
             mode, cutoff(now, retention.getFeedEntries()), batchSize);
         CategoryOutcome artifactOutcome = cleanupArtifacts(
             mode, cutoff(now, retention.getArtifacts()), batchSize, now);
+        CategoryOutcome tempFileOutcome = cleanupTempFiles(
+            mode, cutoff(now, retention.getTempFiles()), batchSize);
 
         CleanupCategoryResult tokens = tokenOutcome.toResult();
         CleanupCategoryResult sessionResults = sessionOutcome.toResult();
@@ -135,16 +144,20 @@ public class OperationsCleanupService {
         CleanupCategoryResult contentResults = contentOutcome.toResult();
         CleanupCategoryResult entryResults = entryOutcome.toResult();
         CleanupCategoryResult artifactResults = artifactOutcome.toResult();
+        CleanupCategoryResult tempFileResults = tempFileOutcome.toResult();
 
         int failures = tokens.failedCount() + sessionResults.failedCount()
             + pollRunResults.failedCount() + contentResults.failedCount()
-            + entryResults.failedCount() + artifactResults.failedCount();
+            + entryResults.failedCount() + artifactResults.failedCount()
+            + tempFileResults.failedCount();
         int totalCandidates = tokens.candidateCount() + sessionResults.candidateCount()
             + pollRunResults.candidateCount() + contentResults.candidateCount()
-            + entryResults.candidateCount() + artifactResults.candidateCount();
+            + entryResults.candidateCount() + artifactResults.candidateCount()
+            + tempFileResults.candidateCount();
         int totalAffected = tokens.affectedCount() + sessionResults.affectedCount()
             + pollRunResults.affectedCount() + contentResults.affectedCount()
-            + entryResults.affectedCount() + artifactResults.affectedCount();
+            + entryResults.affectedCount() + artifactResults.affectedCount()
+            + tempFileResults.affectedCount();
 
         UUID runId = UUID.randomUUID();
         CleanupRunReport report = new CleanupRunReport(
@@ -159,6 +172,7 @@ public class OperationsCleanupService {
             contentResults,
             entryResults,
             artifactResults,
+            tempFileResults,
             totalCandidates,
             totalAffected,
             failures);
@@ -321,6 +335,33 @@ public class OperationsCleanupService {
             }
         } catch (RuntimeException exception) {
             outcome.scanFailure(exception, "artifact");
+        }
+        return outcome;
+    }
+
+    private CategoryOutcome cleanupTempFiles(
+        CleanupMode mode, Instant cutoff, int batchSize) {
+        CategoryOutcome outcome = new CategoryOutcome();
+        try {
+            outcome.candidateCount = tempFiles.countStaleTemporaryFiles(cutoff);
+            List<TempFileCleanupCandidate> candidates =
+                tempFiles.findStaleTemporaryFiles(cutoff, batchSize);
+            candidates.forEach(candidate -> outcome.candidateIds.add(candidate.candidateId()));
+            if (mode == CleanupMode.APPLY) {
+                for (TempFileCleanupCandidate candidate : candidates) {
+                    try {
+                        if (tempFiles.deleteStaleTemporaryFile(candidate, cutoff)) {
+                            outcome.affected++;
+                        } else {
+                            outcome.applyFailure(null, "temp_file");
+                        }
+                    } catch (RuntimeException exception) {
+                        outcome.applyFailure(exception, "temp_file");
+                    }
+                }
+            }
+        } catch (RuntimeException exception) {
+            outcome.scanFailure(exception, "temp_file");
         }
         return outcome;
     }

@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * 清理运行审计表的 JDBC 持久化适配器。
  *
  * <p>仅写入模式、触发方式、操作者用户 ID、运行时间、批量上限、各类别候选/实际处理计数与
- * 失败总数，不保存正文、邮箱、令牌或 artifact 存储路径。
+ * 失败总数，不保存正文、邮箱、令牌或 artifact/临时文件存储路径。
  *
  * @author zhangjie
  */
@@ -43,8 +43,9 @@ public class JdbcCleanupAuditStore implements CleanupAuditStore {
                 + "poll_run_candidates, poll_run_affected, "
                 + "article_content_candidates, article_content_affected, "
                 + "feed_entry_candidates, feed_entry_affected, "
-                + "artifact_candidates, artifact_affected, failures"
-                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                + "artifact_candidates, artifact_affected, "
+                + "temp_file_candidates, temp_file_affected, failures"
+                + ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             record.runId(),
             record.mode().name(),
             record.triggerType().name(),
@@ -64,6 +65,8 @@ public class JdbcCleanupAuditStore implements CleanupAuditStore {
             count(report.feedEntries(), true),
             count(report.artifacts(), false),
             count(report.artifacts(), true),
+            count(report.tempFiles(), false),
+            count(report.tempFiles(), true),
             report.failures());
     }
 
@@ -73,10 +76,10 @@ public class JdbcCleanupAuditStore implements CleanupAuditStore {
             "SELECT id, mode, trigger_type, started_at, finished_at, "
                 + "login_token_candidates + session_candidates + poll_run_candidates "
                 + "+ article_content_candidates + feed_entry_candidates + artifact_candidates "
-                + "AS total_candidates, "
+                + "+ temp_file_candidates AS total_candidates, "
                 + "login_token_affected + session_affected + poll_run_affected "
                 + "+ article_content_affected + feed_entry_affected + artifact_affected "
-                + "AS total_affected, failures "
+                + "+ temp_file_affected AS total_affected, failures "
                 + "FROM app.cleanup_run ORDER BY started_at DESC, id DESC LIMIT 1",
             (rs, rowNum) -> new CleanupRunSummary(
                 rs.getObject("id", UUID.class),

@@ -185,6 +185,8 @@ operations:
       article-contents: ${OPERATIONS_CLEANUP_RETENTION_ARTICLE_CONTENTS:180d}
       feed-entries: ${OPERATIONS_CLEANUP_RETENTION_FEED_ENTRIES:365d}
       artifacts: ${OPERATIONS_CLEANUP_RETENTION_ARTIFACTS:90d}
+      # 受控目录遗留写入临时文件（artifact 目录 .tmp-*.epub 与实例标记目录 instance-token-*.tmp）保留期。
+      temp-files: ${OPERATIONS_CLEANUP_RETENTION_TEMP_FILES:1d}
 
 # EPUB 3 生成的单章与 ZIP 结构限制；总大小上限沿用 delivery.max-epub-bytes。
 epub:

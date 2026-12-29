@@ -47,11 +47,12 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertThat(applied)
+            .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
     }
 
     @Test
@@ -438,7 +439,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
             .contains("FAILED")
             .contains("CANCELLED");
 
-        assertThat(columnCount("cleanup_run")).isEqualTo(20);
+        assertThat(columnCount("cleanup_run")).isEqualTo(22);
         Map<String, Map<String, Object>> cleanupColumns = columns("cleanup_run");
         assertThat(cleanupColumns.get("id").get("data_type")).isEqualTo("uuid");
         assertThat(cleanupColumns.get("mode").get("data_type")).isEqualTo("character varying");
@@ -454,7 +455,26 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
             .isEqualTo("timestamp with time zone");
         assertThat(cleanupColumns.get("artifact_candidates").get("data_type"))
             .isEqualTo("integer");
+        assertThat(cleanupColumns.get("temp_file_candidates").get("data_type"))
+            .isEqualTo("integer");
+        assertThat(cleanupColumns.get("temp_file_candidates").get("is_nullable"))
+            .isEqualTo("NO");
+        assertThat(cleanupColumns.get("temp_file_affected").get("data_type"))
+            .isEqualTo("integer");
+        assertThat(cleanupColumns.get("temp_file_affected").get("is_nullable"))
+            .isEqualTo("NO");
         assertThat(cleanupColumns.get("failures").get("data_type")).isEqualTo("integer");
+
+        Integer tempFileComments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'cleanup_run' "
+                + "AND a.attname IN ('temp_file_candidates', 'temp_file_affected') "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(tempFileComments).isEqualTo(2);
 
         assertThat(constraintDefinition("ck_cleanup_run_mode"))
             .contains("DRY_RUN")
@@ -464,7 +484,13 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
             .contains("SCHEDULED");
         assertThat(constraintDefinition("ck_cleanup_run_dry_run_no_affected"))
             .contains("DRY_RUN")
-            .contains("artifact_affected = 0");
+            .contains("artifact_affected = 0")
+            .contains("temp_file_affected = 0");
+        assertThat(constraintDefinition("ck_cleanup_run_affected_within_candidates"))
+            .contains("temp_file_affected <= temp_file_candidates");
+        assertThat(constraintDefinition("ck_cleanup_run_counts_non_negative"))
+            .contains("temp_file_candidates >= 0")
+            .contains("temp_file_affected >= 0");
         assertThat(constraintDefinition("ck_cleanup_run_actor"))
             .contains("actor_user_id IS NOT NULL");
         assertThat(constraintDefinition("ck_cleanup_run_scheduled_dry_run"))

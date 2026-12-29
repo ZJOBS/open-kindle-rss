@@ -31,6 +31,10 @@ public abstract class PostgresIntegrationTest {
         return ARTIFACT_DIRECTORY;
     }
 
+    protected static Path instanceMarkerPath() {
+        return INSTANCE_MARKER;
+    }
+
     @DynamicPropertySource
     static void registerPostgresProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> JDBC_URL);

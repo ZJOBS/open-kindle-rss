@@ -27,6 +27,7 @@ class OperationsCleanupPropertiesTest {
         assertThat(defaults.getRetention().getArticleContents()).isEqualTo(Duration.ofDays(180));
         assertThat(defaults.getRetention().getFeedEntries()).isEqualTo(Duration.ofDays(365));
         assertThat(defaults.getRetention().getArtifacts()).isEqualTo(Duration.ofDays(90));
+        assertThat(defaults.getRetention().getTempFiles()).isEqualTo(Duration.ofDays(1));
 
         OperationsCleanupProperties lower = new OperationsCleanupProperties();
         lower.setScheduleInterval(Duration.ofHours(1));
@@ -38,6 +39,7 @@ class OperationsCleanupPropertiesTest {
         lower.getRetention().setArticleContents(Duration.ofHours(1));
         lower.getRetention().setFeedEntries(Duration.ofHours(1));
         lower.getRetention().setArtifacts(Duration.ofHours(1));
+        lower.getRetention().setTempFiles(Duration.ofHours(1));
         assertThatCode(lower::validate).doesNotThrowAnyException();
 
         OperationsCleanupProperties upper = new OperationsCleanupProperties();
@@ -50,6 +52,7 @@ class OperationsCleanupPropertiesTest {
         upper.getRetention().setArticleContents(Duration.ofDays(3650));
         upper.getRetention().setFeedEntries(Duration.ofDays(3650));
         upper.getRetention().setArtifacts(Duration.ofDays(3650));
+        upper.getRetention().setTempFiles(Duration.ofDays(3650));
         assertThatCode(upper::validate).doesNotThrowAnyException();
     }
 
@@ -105,6 +108,18 @@ class OperationsCleanupPropertiesTest {
         assertThatThrownBy(oversized::validate)
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessageContaining("artifacts");
+
+        OperationsCleanupProperties tooShortTempFiles = new OperationsCleanupProperties();
+        tooShortTempFiles.getRetention().setTempFiles(Duration.ofMinutes(59));
+        assertThatThrownBy(tooShortTempFiles::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("temp-files");
+
+        OperationsCleanupProperties missingTempFiles = new OperationsCleanupProperties();
+        missingTempFiles.getRetention().setTempFiles(null);
+        assertThatThrownBy(missingTempFiles::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("temp-files");
 
         OperationsCleanupProperties missing = new OperationsCleanupProperties();
         missing.getRetention().setLoginTokens(null);

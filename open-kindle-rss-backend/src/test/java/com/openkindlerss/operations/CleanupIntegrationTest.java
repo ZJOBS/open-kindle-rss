@@ -19,6 +19,7 @@ import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -388,6 +389,148 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
         assertThat(audit.get("trigger_type")).isEqualTo("SCHEDULED");
         assertThat(audit.get("actor_user_id")).isNull();
         assertThat(audit.get("total_affected_dummy")).isEqualTo(0);
+    }
+
+    @Test
+    void tempFileCleanupDryRunApplyProtectsUnrelatedFilesRespectsBatchLimitAndHidesPaths()
+        throws Exception {
+        UserSession user = createUserWithSession("cleanup-temp-files");
+        String csrf = csrfTokenFor(user);
+        Instant now = Instant.now();
+        UUID batchId = UUID.randomUUID();
+        Path batchDir = Files.createDirectory(artifactDirectory().resolve(batchId.toString()));
+        Path markerDir = instanceMarkerPath().getParent();
+        Files.createDirectories(markerDir);
+        UUID tempSuffix = UUID.randomUUID();
+        Path artifactOldest = batchDir.resolve(".tmp-oldest-" + tempSuffix + ".epub");
+        Path artifactThird = batchDir.resolve(".tmp-third-" + tempSuffix + ".epub");
+        Path artifactFresh = batchDir.resolve(".tmp-fresh-" + tempSuffix + ".epub");
+        Path artifactRegular = batchDir.resolve("keep.epub");
+        Path artifactNonMatching = batchDir.resolve(".tmp-unrelated.bin");
+        Path artifactDirectory = batchDir.resolve(".tmp-directory.epub");
+        Path markerOld = markerDir.resolve("instance-token-old-" + tempSuffix + ".tmp");
+        Path markerFresh = markerDir.resolve("instance-token-fresh-" + tempSuffix + ".tmp");
+        Path outside = artifactDirectory().getParent()
+            .resolve("outside-temp-" + tempSuffix + ".epub");
+        try {
+            writeTemporaryFile(artifactOldest, now.minus(Duration.ofDays(4)));
+            writeTemporaryFile(artifactThird, now.minus(Duration.ofDays(2)));
+            writeTemporaryFile(artifactFresh, now);
+            writeTemporaryFile(artifactRegular, now.minus(Duration.ofDays(5)));
+            writeTemporaryFile(artifactNonMatching, now.minus(Duration.ofDays(5)));
+            Files.createDirectory(artifactDirectory);
+            writeTemporaryFile(outside, now.minus(Duration.ofDays(5)));
+            Files.createSymbolicLink(batchDir.resolve(".tmp-symlink.epub"), outside);
+            writeTemporaryFile(markerOld, now.minus(Duration.ofDays(3)));
+            writeTemporaryFile(markerFresh, now);
+
+            String dryRunJson = mockMvc.perform(post("/api/v1/operations/cleanup/dry-run")
+                    .cookie(user.cookie())
+                    .header(AuthController.CSRF_HEADER_NAME, csrf))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("DRY_RUN"))
+                .andExpect(jsonPath("$.tempFiles.candidateCount").value(3))
+                .andExpect(jsonPath("$.tempFiles.candidateIds.length()").value(2))
+                .andExpect(jsonPath("$.tempFiles.truncated").value(true))
+                .andExpect(jsonPath("$.tempFiles.affectedCount").value(0))
+                .andExpect(jsonPath("$.totalCandidates").value(3))
+                .andExpect(jsonPath("$.totalAffected").value(0))
+                .andExpect(jsonPath("$.failures").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+            assertThat(dryRunJson)
+                .doesNotContain(artifactDirectory().toString())
+                .doesNotContain(markerDir.toString())
+                .doesNotContain(batchId.toString())
+                .doesNotContain(".tmp-")
+                .doesNotContain("instance-token-");
+            assertThat(List.of(
+                artifactOldest, artifactThird, artifactFresh, artifactRegular,
+                artifactNonMatching, markerOld, markerFresh, outside))
+                .allMatch(Files::exists);
+            assertThat(Files.isDirectory(artifactDirectory)).isTrue();
+            Map<String, Object> dryRunAudit = jdbcTemplate.queryForMap(
+                "SELECT temp_file_candidates, temp_file_affected FROM app.cleanup_run "
+                    + "WHERE mode = 'DRY_RUN'");
+            assertThat(dryRunAudit.get("temp_file_candidates")).isEqualTo(3);
+            assertThat(dryRunAudit.get("temp_file_affected")).isEqualTo(0);
+
+            // batch-size=2 按修改时间升序处理最早的 2 个；响应与审计不泄露路径或文件名。
+            String applyJson = mockMvc.perform(post("/api/v1/operations/cleanup/apply")
+                    .cookie(user.cookie())
+                    .header(AuthController.CSRF_HEADER_NAME, csrf)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"confirmApply\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("APPLY"))
+                .andExpect(jsonPath("$.tempFiles.candidateCount").value(3))
+                .andExpect(jsonPath("$.tempFiles.candidateIds.length()").value(2))
+                .andExpect(jsonPath("$.tempFiles.truncated").value(true))
+                .andExpect(jsonPath("$.tempFiles.affectedCount").value(2))
+                .andExpect(jsonPath("$.totalAffected").value(2))
+                .andExpect(jsonPath("$.failures").value(0))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+            assertThat(applyJson)
+                .doesNotContain(artifactDirectory().toString())
+                .doesNotContain(markerDir.toString())
+                .doesNotContain(batchId.toString())
+                .doesNotContain(".tmp-")
+                .doesNotContain("instance-token-");
+            assertThat(Files.exists(artifactOldest)).isFalse();
+            assertThat(Files.exists(markerOld)).isFalse();
+            assertThat(Files.exists(artifactThird)).isTrue();
+            assertThat(Files.exists(artifactFresh)).isTrue();
+            assertThat(Files.exists(artifactRegular)).isTrue();
+            assertThat(Files.exists(artifactNonMatching)).isTrue();
+            assertThat(Files.exists(markerFresh)).isTrue();
+            assertThat(Files.isDirectory(artifactDirectory)).isTrue();
+            assertThat(Files.exists(outside)).isTrue();
+            Map<String, Object> applyAudit = jdbcTemplate.queryForMap(
+                "SELECT temp_file_candidates, temp_file_affected FROM app.cleanup_run "
+                    + "WHERE mode = 'APPLY'");
+            assertThat(applyAudit.get("temp_file_candidates")).isEqualTo(3);
+            assertThat(applyAudit.get("temp_file_affected")).isEqualTo(2);
+
+            mockMvc.perform(post("/api/v1/operations/cleanup/apply")
+                    .cookie(user.cookie())
+                    .header(AuthController.CSRF_HEADER_NAME, csrf)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"confirmApply\":true}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tempFiles.candidateCount").value(1))
+                .andExpect(jsonPath("$.tempFiles.affectedCount").value(1))
+                .andExpect(jsonPath("$.failures").value(0));
+            assertThat(Files.exists(artifactThird)).isFalse();
+            assertThat(Files.exists(artifactFresh)).isTrue();
+            assertThat(Files.exists(outside)).isTrue();
+        } finally {
+            deleteRecursively(batchDir);
+            Files.deleteIfExists(outside);
+            Files.deleteIfExists(markerOld);
+            Files.deleteIfExists(markerFresh);
+        }
+    }
+
+    private static void writeTemporaryFile(Path file, Instant modifiedAt) throws Exception {
+        Files.writeString(file, "temporary-frame");
+        Files.setLastModifiedTime(file, FileTime.from(modifiedAt));
+    }
+
+    private static void deleteRecursively(Path path) throws Exception {
+        if (!Files.exists(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+            try (var children = Files.list(path)) {
+                for (Path child : children.toList()) {
+                    deleteRecursively(child);
+                }
+            }
+        }
+        Files.deleteIfExists(path);
     }
 
     private void assertArtifactPurged(ArtifactFile artifact) {

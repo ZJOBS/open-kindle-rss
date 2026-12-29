@@ -120,6 +120,9 @@ public class OperationsCleanupProperties {
         /** 终态投递批次 EPUB artifact 保留期，默认 90 天。 */
         private Duration artifacts = Duration.ofDays(90);
 
+        /** 受控目录下遗留写入临时文件保留期，默认 1 天。 */
+        private Duration tempFiles = Duration.ofDays(1);
+
         void validate() {
             validateDuration("login-tokens", loginTokens);
             validateDuration("sessions", sessions);
@@ -127,6 +130,7 @@ public class OperationsCleanupProperties {
             validateDuration("article-contents", articleContents);
             validateDuration("feed-entries", feedEntries);
             validateDuration("artifacts", artifacts);
+            validateDuration("temp-files", tempFiles);
         }
 
         private static void validateDuration(String name, Duration value) {
@@ -184,6 +188,14 @@ public class OperationsCleanupProperties {
 
         public void setArtifacts(Duration artifacts) {
             this.artifacts = artifacts;
+        }
+
+        public Duration getTempFiles() {
+            return tempFiles;
+        }
+
+        public void setTempFiles(Duration tempFiles) {
+            this.tempFiles = tempFiles;
         }
     }
 }

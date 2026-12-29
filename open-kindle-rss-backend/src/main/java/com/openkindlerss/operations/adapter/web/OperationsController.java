@@ -149,10 +149,11 @@ public class OperationsController {
     @PostMapping("/cleanup/dry-run")
     @Operation(
         operationId = "runCleanupDryRun",
-        summary = "执行一次数据与 artifact 清理 dry-run",
+        summary = "执行一次数据、artifact 与临时文件清理 dry-run",
         description = "按独立保留期统计过期登录令牌/会话/已完成轮询记录、可清理正文载荷与 Feed 条目、"
-            + "终态批次 EPUB artifact，返回各类别候选总数与最多批量上限个内部 UUID；不删除或修改"
-            + "任何数据，不清理收藏、未完成/UNCERTAIN 批次引用内容或非终态批次产物。")
+            + "终态批次 EPUB artifact 以及受控目录遗留写入临时文件，返回各类别候选总数与最多批量上限个"
+            + "内部 UUID；不删除或修改任何数据，不清理收藏、未完成/UNCERTAIN 批次引用内容、"
+            + "非终态批次产物或非匹配临时文件，不返回路径。")
     CleanupRunReport runCleanupDryRun(AuthenticatedSession session) {
         return cleanupService.dryRunManual(session.userId());
     }
@@ -160,10 +161,11 @@ public class OperationsController {
     @PostMapping("/cleanup/apply")
     @Operation(
         operationId = "applyCleanup",
-        summary = "显式确认后执行数据与 artifact 清理",
+        summary = "显式确认后执行数据、artifact 与临时文件清理",
         description = "必须显式提交 confirmApply=true 才执行；按保留期逐项重新校验保护条件后清理，"
-            + "跳过收藏、任何投递批次快照引用条目、进行中正文以及未完成/UNCERTAIN 批次引用内容与产物，"
-            + "单项异常隔离并计入失败数；清理结果写入审计表。")
+            + "跳过收藏、任何投递批次快照引用条目、进行中正文以及未完成/UNCERTAIN 批次引用内容与产物；"
+            + "临时文件仅删除受控目录内本应用命名且超过保留期的普通文件，不跟随符号链接、不删除目录或"
+            + "非匹配文件；单项异常隔离并计入失败数；清理结果写入审计表且不记录路径。")
     CleanupRunReport applyCleanup(
         AuthenticatedSession session,
         @RequestBody(required = false) CleanupApplyRequest request) {
