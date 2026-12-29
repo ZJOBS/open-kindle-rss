@@ -46,4 +46,14 @@ public interface SessionStore {
      * 仅删除指定主键中仍在截止时间前已过期或已撤销的会话，返回实际删除数量。
      */
     int deleteExpiredOrRevokedByIds(List<UUID> sessionIds, Instant cutoff);
+
+    /**
+     * 统计指定用户的全部浏览器会话数量，供隐私删除预检使用。
+     */
+    int countByUserId(UUID userId);
+
+    /**
+     * 删除指定用户的全部浏览器会话，返回实际删除数量。
+     */
+    int deleteByUserId(UUID userId);
 }

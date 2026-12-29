@@ -24,4 +24,14 @@ public interface FavoriteStore {
      * 按收藏时间倒序分页列出当前用户收藏的条目。
      */
     EntryPage listFavorites(UUID userId, int limit, LibraryCursor cursor);
+
+    /**
+     * 统计指定用户的收藏关系数量，供隐私删除预检使用。
+     */
+    int countByUserId(UUID userId);
+
+    /**
+     * 删除指定用户的全部收藏关系，返回实际删除数量；不删除共享 FeedEntry 或正文。
+     */
+    int deleteByUserId(UUID userId);
 }

@@ -84,6 +84,21 @@ public class JpaSessionStore implements SessionStore {
     }
 
     @Override
+    public int countByUserId(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.user_session WHERE user_id = ?",
+            Integer.class,
+            userId);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    @Transactional
+    public int deleteByUserId(UUID userId) {
+        return jdbcTemplate.update("DELETE FROM app.user_session WHERE user_id = ?", userId);
+    }
+
+    @Override
     @Transactional
     public int deleteExpiredOrRevokedByIds(List<UUID> sessionIds, Instant cutoff) {
         if (sessionIds == null || sessionIds.isEmpty()) {

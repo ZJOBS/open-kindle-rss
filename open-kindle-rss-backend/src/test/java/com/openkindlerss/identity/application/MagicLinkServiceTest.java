@@ -235,6 +235,16 @@ class MagicLinkServiceTest {
             createdEmails.add(emailNormalized);
             return account;
         }
+
+        @Override
+        public boolean lockActiveById(UUID id) {
+            return false;
+        }
+
+        @Override
+        public boolean anonymizeAndDisable(UUID id, String tombstoneEmail, Instant now) {
+            return false;
+        }
     }
 
     private static final class FakeLoginTokens implements LoginTokenStore {
@@ -275,6 +285,16 @@ class MagicLinkServiceTest {
 
         @Override
         public int deleteExpiredByIds(List<UUID> tokenIds, Instant cutoff) {
+            return 0;
+        }
+
+        @Override
+        public int countByUserId(UUID userId) {
+            return 0;
+        }
+
+        @Override
+        public int deleteByUserId(UUID userId) {
             return 0;
         }
 

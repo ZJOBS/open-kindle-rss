@@ -48,4 +48,24 @@ public interface SubscriptionStore {
      * 统计共享源下的条目数，用于订阅状态页。
      */
     long countEntries(UUID feedSourceId);
+
+    /**
+     * 统计指定用户的个人订阅数量，供隐私删除预检使用。
+     */
+    int countSubscriptionsByUserId(UUID userId);
+
+    /**
+     * 删除指定用户的全部个人订阅，返回实际删除数量；不删除共享 FeedSource 或条目。
+     */
+    int deleteSubscriptionsByUserId(UUID userId);
+
+    /**
+     * 统计指定用户的个人订阅分组数量，供隐私删除预检使用。
+     */
+    int countFeedGroupsByUserId(UUID userId);
+
+    /**
+     * 删除指定用户的全部个人订阅分组，返回实际删除数量。
+     */
+    int deleteFeedGroupsByUserId(UUID userId);
 }

@@ -34,6 +34,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         "filter_rule",
         "login_token",
         "poll_run",
+        "privacy_deletion_audit",
         "runtime_instance_state",
         "subscription",
         "user_feed_group",
@@ -46,11 +47,67 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+    }
+
+    @Test
+    void privacyDeletionAuditMigrationHasConstraintsCommentsAndNoCascade() {
+        assertThat(columnCount("privacy_deletion_audit")).isEqualTo(17);
+        Map<String, Map<String, Object>> columns = columns("privacy_deletion_audit");
+        assertThat(columns.get("id").get("data_type")).isEqualTo("uuid");
+        assertThat(columns.get("user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(columns.get("deleted_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        for (String countColumn : new String[] {
+            "login_tokens", "sessions", "subscriptions", "feed_groups", "filter_rules", "favorites",
+            "delivery_plans", "delivery_batches", "delivery_batch_items", "delivery_attempts",
+            "delivery_schedule_runs", "delivery_backlog_releases",
+            "delivery_resend_links_unlinked", "artifact_files"
+        }) {
+            assertThat(columns.get(countColumn).get("data_type")).isEqualTo("integer");
+            assertThat(columns.get(countColumn).get("is_nullable")).isEqualTo("NO");
+        }
+
+        assertThat(constraintDefinition("uq_privacy_deletion_audit_user"))
+            .contains("UNIQUE").contains("user_id");
+        String countsCheck = constraintDefinition("ck_privacy_deletion_audit_counts");
+        assertThat(countsCheck)
+            .contains("login_tokens >= 0")
+            .contains("delivery_resend_links_unlinked >= 0")
+            .contains("artifact_files >= 0");
+
+        Integer comments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'privacy_deletion_audit' "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(comments).isEqualTo(17);
+        String tableComment = jdbcTemplate.queryForObject(
+            "SELECT pg_catalog.obj_description(c.oid, 'pg_class') FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE n.nspname = 'app' AND c.relname = 'privacy_deletion_audit'",
+            String.class);
+        assertThat(tableComment).contains("隐私删除");
+
+        List<Map<String, Object>> foreignKeys = jdbcTemplate.queryForList(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname = 'privacy_deletion_audit_user_id_fkey'");
+        assertThat(foreignKeys).hasSize(1);
+        assertThat(foreignKeys.get(0).get("confdeltype")).isEqualTo("a");
+
+        String index = jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_privacy_deletion_audit_deleted_at'",
+            String.class);
+        assertThat(index).contains("deleted_at");
     }
 
     @Test
@@ -436,7 +493,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
 
     private Map<String, Map<String, Object>> columns(String table) {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(
-            "SELECT column_name, data_type, character_maximum_length "
+            "SELECT column_name, data_type, is_nullable, character_maximum_length "
                 + "FROM information_schema.columns "
                 + "WHERE table_schema = 'app' AND table_name = ?",
             table);

@@ -28,7 +28,7 @@
 
 必须备份：PostgreSQL 业务 schema、Quartz 表、schema migration 状态、`DELIVERY_ARTIFACT_DIR` 中已生成并落盘的 EPUB artifact、备份所需版本信息。需安全保管但不建议与数据库明文同包保存：SMTP secret、用户邮箱和服务入口配置。可备份加密 secret，但密钥必须另行保管。
 
-feed 正文数据库可能包含大量版权内容；备份位置应由用户控制并加密传输/存储。保留期限和异地目标由部署者按容量和隐私决定。
+feed 正文数据库可能包含大量版权内容；备份位置应由用户控制并加密传输/存储。保留期限和异地目标由部署者按容量和隐私决定。阶段 7.6 的用户隐私删除只清理在线数据库与受控 artifact 目录，不追溯删除既有数据库/文件备份中的个人数据；部署者需通过备份过期轮换策略清除历史副本，并在删除前评估备份保留要求。
 
 ## 5. 备份与恢复流程
 
@@ -51,6 +51,8 @@ feed 正文数据库可能包含大量版权内容；备份位置应由用户控
 当前实现（阶段 7.4，OPS-04/AC-11/SEC-04）：新增受会话保护的只读 `GET /api/v1/operations/status` 运维状态摘要（无数据库迁移、无新配置），用于在不公开 Actuator 详细端点的前提下暴露 docs/13 所需可见性：Quartz 是否运行（已启动、未关闭、非 standby）与作业/触发器数量、最早下一触发时间；轮询/正文抓取/自动投递/自动发送/恢复/清理配置开关；Feed 源总数与状态、轮询状态、连续失败来源数、过期轮询租约数；正文各状态与过期抓取租约数；自动投递安全门控与当前会话用户各状态批次计数；SMTP 主机与非占位发件地址是否配置的布尔值（不返回配置值、不发起连接）；artifact 目录与系统临时目录所在卷可用/总字节（不返回路径、不创建目录、读取失败标记不可用）；最近一次 `cleanup_run` 审计摘要。响应只含计数、枚举、时间与布尔标志，不含邮箱、正文、令牌、凭据、Feed URL 或路径；查询异常隔离/降级为安全默认值，不修改任何数据。最近备份时间与是否过期尚无持久数据来源，当前状态端点不伪造该字段；旧临时目录文件数量/容量与用户隐私删除仍待后续任务。真实磁盘不足、容器卷变化与故障注入未执行。
 
 当前实现（阶段 7.5，OPS-02/AC-11/SEC-04）：新增跨窗口积压可观测性与人工释放。受会话保护的只读 `GET /api/v1/operations/delivery-backlog` 返回当前用户计划的下一原窗口、`maxBacklogWindows`、`pendingWindows`、`backlogHeld`、`backlogHoldSince`、`backlogReleasedThrough` 与 `lastReleasedAt`（不含邮箱、正文或路径）；`POST /api/v1/operations/delivery-backlog/release` 必须显式 `confirmBacklogReviewed=true` 才能写入释放水位并追加 `app.delivery_backlog_release` 审计，未确认返回 409 不改状态，未处于挂起时幂等且不写审计；释放不解除实例级安全门控、不自动重发 `UNCERTAIN` 或发送批次。自动调度挂起日志记录 `decision=BACKLOG_HOLD`、到期窗口数与阈值；运行摘要与 `DeliveryAutomationRunResult` 增加 `heldBacklogPlans` 计数；`delivery_plan` 积压列由迁移 `V9` CHECK 约束保证仅启用且有游标时可设置。真实长时间关机/NAS 关机跨多日积压、真实重启/misfire 与运维前端积压面板未执行。
+
+当前实现（阶段 7.6，OPS-03/SEC-04）：新增当前登录用户隐私删除：`GET /api/v1/operations/privacy/deletion-preview` 只读返回本人各类数据、将解除的跨用户重发关联与 artifact 文件计数；`POST /api/v1/operations/privacy/delete` 受会话与 CSRF 保护，必须显式 `confirmDelete=true`，存在 `BUILDING`/`SENDING` 批次或受控 artifact 不可安全删除时拒绝且不修改数据/文件。删除同一事务内清理本人过滤规则/收藏/订阅/分组/投递数据/登录令牌/会话与受控 artifact，解除他人批次重发关联，将 `app_user` 改为不可逆匿名停用墓碑（保留 UUID 行以维持实例级审计 NO ACTION 外键），写入迁移 `V10` 的 `privacy_deletion_audit`（仅用户 UUID、删除时间与 14 项计数）；共享 FeedSource/FeedEntry/正文与其他用户数据不变。日志与响应只记录用户 UUID、删除时间与各类删除/解除计数，不包含邮箱、姓名、正文、令牌、路径或 secret；日志字段与删除审计供事件核查，但独立日志审查与实际备份副本过期清理未执行。
 
 监控数据库卷、应用归档卷、临时目录和备份目标的剩余空间。磁盘压力时优先暂停新正文抓取/新批次构建并提示，避免破坏数据库或发送空文件。
 

@@ -59,4 +59,14 @@ public interface FilterRuleStore {
      * 按生效时间倒序取当前用户订阅可见的近期条目（含 READY 正文明细），最多 limit 条。
      */
     List<FilterCandidate> listRecentVisible(UUID userId, int limit);
+
+    /**
+     * 统计指定用户的全部过滤规则数量，供隐私删除预检使用。
+     */
+    int countByUserId(UUID userId);
+
+    /**
+     * 删除指定用户的全部过滤规则（含订阅级与用户级规则），返回实际删除数量。
+     */
+    int deleteByUserId(UUID userId);
 }

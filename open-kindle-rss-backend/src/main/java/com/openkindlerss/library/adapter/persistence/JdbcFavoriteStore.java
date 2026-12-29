@@ -94,6 +94,20 @@ public class JdbcFavoriteStore implements FavoriteStore {
         return new EntryPage(items, nextCursor);
     }
 
+    @Override
+    public int countByUserId(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.favorite WHERE user_id = ?",
+            Integer.class,
+            userId);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int deleteByUserId(UUID userId) {
+        return jdbcTemplate.update("DELETE FROM app.favorite WHERE user_id = ?", userId);
+    }
+
     private record FavoriteRow(EntrySummary summary, Instant favoritedAt) {
     }
 }

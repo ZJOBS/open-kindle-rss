@@ -34,4 +34,11 @@ public interface EpubArtifactStore {
      * 非普通文件或 I/O 失败返回 {@code false}。
      */
     boolean deleteIfPresent(String relativeLocation);
+
+    /**
+     * 只读校验指定相对位置的 artifact 是否可被安全删除：路径合法且文件不存在，或为受控目录内
+     * 的普通文件；路径非法、越界、符号链接或非普通文件返回 {@code false}。不修改文件系统。
+     * 供批量删除前预检全部目标，避免部分文件已删除后才发现后续不可删除。
+     */
+    boolean isDeletable(String relativeLocation);
 }

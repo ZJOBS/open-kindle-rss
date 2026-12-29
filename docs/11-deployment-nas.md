@@ -73,6 +73,7 @@ secrets:
 
 - PostgreSQL 数据卷必须使用 NAS 持久化目录；升级/重建容器不得删除卷。
 - `app_data` 挂载到 `/var/lib/open-kindle-rss`，用于保存已生成的 EPUB artifact（Compose 注入 `DELIVERY_ARTIFACT_DIR=/var/lib/open-kindle-rss/epubs`）和必要本地状态（阶段 7.2 起含本地卷实例运行标记 `/var/lib/open-kindle-rss/runtime/instance-token`，通过 `DELIVERY_SAFETY_INSTANCE_MARKER_FILE` 配置，只保存随机 UUID 而非 secret）；阶段 5.3 每次构建尝试在 `<batchId>/<随机>.epub` 写入独立文件（同目录临时文件原子移动），失败/取消/租约丢失时由 Java 业务层清理本次产物；阶段 7.3 起由默认关闭的 `operations.cleanup.*` 周期 dry-run 统计并经受保护 `POST /api/v1/operations/cleanup/apply` 显式确认后按保留期（artifact 默认 90d）删除终态批次归档文件，不删除 `PLANNED`/`BUILDING`/`READY`/`SENDING`/`UNCERTAIN` 批次产物，旧临时抓取目录仍未纳入自动清理；临时抓取工作目录单独放在可清理位置。备份/恢复时需核对数据库记录的 `artifact_location`、大小与 SHA-256，并保留或一起恢复该标记文件：备份恢复导致数据库令牌与本地文件不一致或文件缺失时，启动会自动暂停自动投递（`BACKUP_RESTORE_SUSPECTED`），需人工核查后通过受保护运维 API 显式确认恢复。
+- 阶段 7.6 起，当前登录用户可通过受会话与 CSRF 保护的隐私删除 API 删除本人数据与受控 EPUB artifact，并将账号匿名停用；删除需要应用进程对 `app_data` 中购买/生成的 artifact 文件具有删除权限，且不会自动清理数据库备份或 NAS 备份中的历史副本。执行删除前应先按备份流程评估备份保留策略；已生成的备份副本不会因在线删除而消失，需按备份轮换/过期策略处理。
 - 后端镜像以非 root UID `10001` 运行并预创建 `/var/lib/open-kindle-rss`（目录权限 `0750`）；首次启动需在 NAS 确认卷所有者/权限，避免将数据卷设为全局可写。
 - NAS 快照不替代异机/异介质备份；见 docs/13。
 
@@ -87,7 +88,7 @@ secrets:
    SET status = 'DISABLED', updated_at = now()
    WHERE email_normalized = '<规范化邮箱>';
    ```
-   该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。
+   该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。阶段 7.6 提供用户自助隐私删除（`GET /api/v1/operations/privacy/deletion-preview` 与 `POST /api/v1/operations/privacy/delete`，需显式 `confirmDelete=true`）：删除当前用户个人数据与受控 artifact 并把账号匿名停用为墓碑；当前用户需先确认已备份并理解在线删除不影响历史备份副本；删除前若存在 `BUILDING`/`SENDING` 批次或 artifact 无法安全删除会被拒绝且不修改数据。
 5. 配置 Kindle 收件地址和 SMTP 发件允许列表（阶段 6 已提供手动发送端点与 `DELIVERY_SEND_LEASE_DURATION`；阶段 1 仅验证登录邮件）；执行小规模手动投递并确认收到 EPUB 附件与 `delivery_attempt` 状态（真实 Send-to-Kindle 未验证前仅按测试/自有 SMTP 闭环记录）。
 6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。自动计划、自动发送与恢复作业相关环境变量见 `.env.example`、`compose.yaml` 与 docs/12（阶段 7.2 的 `OPERATIONS_RECOVERY_*` 默认启用恢复作业，`OPERATIONS_RECOVERY_ENABLED=false` 仅关闭周期注册，启动恢复仍执行；阶段 7.3 的 `OPERATIONS_CLEANUP_*` 默认关闭周期清理作业且即使启用也只做 dry-run，实际删除前建议先备份并调用 dry-run 核对候选，再显式 `confirmApply=true` 执行）。部署后可按需登录调用受保护的 `GET /api/v1/operations/status` 查看 Quartz 是否运行、自动任务开关、Feed 失败/租约积压、正文积压、投递门控与本人批次、SMTP 是否存在、artifact/临时卷可用空间及最近清理摘要；该端点不返回路径、邮箱、正文或 SMTP 配置值，最近备份时间/过期状态仍不在其中，需按备份流程人工记录与检查。长时间关机或恢复后若自动投递积压超过 `DELIVERY_AUTOMATION_MAX_BACKLOG_WINDOWS`（默认 3，范围 1–365），计划会被挂起并保留原窗口：先调用受保护的 `GET /api/v1/operations/delivery-backlog` 查看下一原窗口、到期窗口数与挂起状态，人工核查积压窗口与待处理批次后，再通过 `POST /api/v1/operations/delivery-backlog/release` 显式提交 `confirmBacklogReviewed=true` 释放；释放不会解除实例级暂停门控、不会自动重发 `UNCERTAIN` 或发送批次，随后自动调度仍逐窗口补处理。
 

@@ -351,6 +351,47 @@
         } ]
       }
     },
+    "/api/v1/operations/privacy/delete" : {
+      "post" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "显式确认后删除当前用户个人数据",
+        "description" : "必须显式提交 confirmDelete=true，否则返回 409 PRIVACY_DELETION_CONFIRMATION_REQUIRED 且不修改任何数据；存在 BUILDING 或 SENDING 投递批次返回 409 PRIVACY_DELETION_IN_PROGRESS，受控 EPUB artifact 无法安全删除返回 409 PRIVACY_DELETION_ARTIFACT_FAILED 且不修改数据库。成功后在同一事务删除当前用户的个人数据与受控 artifact、匿名停用账号并写入仅含计数的隐私删除审计；共享 FeedSource/FeedEntry/正文与其他用户数据保持不变，当前会话随删除失效。",
+        "operationId" : "deleteMyPersonalData",
+        "parameters" : [ {
+          "name" : "X-CSRF-Token",
+          "in" : "header",
+          "description" : "与当前 okr_session 会话匹配的 CSRF 令牌。",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeleteMyPersonalDataRequest"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyDeletionReport"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
     "/api/v1/operations/delivery-safety/resume" : {
       "post" : {
         "tags" : [ "运维与恢复" ],
@@ -1252,6 +1293,30 @@
         } ]
       }
     },
+    "/api/v1/operations/privacy/deletion-preview" : {
+      "get" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "只读预检当前用户隐私删除范围",
+        "description" : "统计当前会话用户将被删除的登录令牌、会话、订阅与分组、过滤规则、收藏、投递计划/批次/条目快照/尝试/自动调度记录/积压释放审计与 EPUB artifact 文件数量；只返回计数，不含邮箱、姓名、正文、令牌或路径，不删除文件、不修改任何数据，也不影响共享来源、条目、正文或其他用户数据。",
+        "operationId" : "previewMyDataDeletion",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PrivacyDeletionPreview"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
     "/api/v1/operations/delivery-safety" : {
       "get" : {
         "tags" : [ "运维与恢复" ],
@@ -2025,6 +2090,101 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "本次恢复扫描中被隔离的异常数量"
+          }
+        }
+      },
+      "DeleteMyPersonalDataRequest" : {
+        "type" : "object",
+        "description" : "删除当前用户个人数据请求；必须显式确认已了解删除不可逆",
+        "properties" : {
+          "confirmDelete" : {
+            "type" : "boolean",
+            "description" : "是否确认不可逆删除当前用户个人数据并停用账号；必须为 true，否则返回 409"
+          }
+        }
+      },
+      "PrivacyDeletionReport" : {
+        "type" : "object",
+        "description" : "当前登录用户隐私删除执行结果（仅计数，不含敏感值）",
+        "properties" : {
+          "deletedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "删除完成时间（UTC）"
+          },
+          "accountAnonymized" : {
+            "type" : "boolean",
+            "description" : "账号是否已匿名停用；当前实现始终为 true"
+          },
+          "loginTokens" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的登录令牌数量"
+          },
+          "sessions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的浏览器会话数量"
+          },
+          "subscriptions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的个人订阅数量"
+          },
+          "feedGroups" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的个人订阅分组数量"
+          },
+          "filterRules" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的过滤规则数量"
+          },
+          "favorites" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的收藏关系数量"
+          },
+          "deliveryPlans" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的投递计划数量"
+          },
+          "deliveryBatches" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的投递批次数量"
+          },
+          "deliveryBatchItems" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的不可变批次条目快照数量"
+          },
+          "deliveryAttempts" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的投递尝试记录数量"
+          },
+          "deliveryScheduleRuns" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的自动调度窗口处理记录数量"
+          },
+          "deliveryBacklogReleases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的跨窗口积压人工释放审计数量"
+          },
+          "deliveryResendLinksUnlinked" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "解除的其他用户批次指向被删除用户批次的重发关联数量"
+          },
+          "artifactFiles" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "删除的 EPUB artifact 文件数量"
           }
         }
       },
@@ -3482,6 +3642,87 @@
             "type" : "integer",
             "format" : "int64",
             "description" : "卷总字节数"
+          }
+        }
+      },
+      "PrivacyDeletionPreview" : {
+        "type" : "object",
+        "description" : "当前登录用户隐私删除预检结果（仅计数，不含敏感值）",
+        "properties" : {
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "预检观测时间（UTC）"
+          },
+          "loginTokens" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的登录令牌数量"
+          },
+          "sessions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的浏览器会话数量（含当前会话）"
+          },
+          "subscriptions" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的个人订阅数量"
+          },
+          "feedGroups" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的个人订阅分组数量"
+          },
+          "filterRules" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的过滤规则数量"
+          },
+          "favorites" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的收藏关系数量"
+          },
+          "deliveryPlans" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的投递计划数量"
+          },
+          "deliveryBatches" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的投递批次数量"
+          },
+          "deliveryBatchItems" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的不可变批次条目快照数量"
+          },
+          "deliveryAttempts" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的投递尝试记录数量"
+          },
+          "deliveryScheduleRuns" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的自动调度窗口处理记录数量"
+          },
+          "deliveryBacklogReleases" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的跨窗口积压人工释放审计数量"
+          },
+          "deliveryResendLinksToUnlink" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将解除的其他用户批次指向当前用户批次的重发关联数量"
+          },
+          "artifactFiles" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "将删除的 EPUB artifact 文件数量"
           }
         }
       },

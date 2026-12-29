@@ -81,6 +81,21 @@ public class JpaLoginTokenStore implements LoginTokenStore {
     }
 
     @Override
+    public int countByUserId(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.login_token WHERE user_id = ?",
+            Integer.class,
+            userId);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    @Transactional
+    public int deleteByUserId(UUID userId) {
+        return jdbcTemplate.update("DELETE FROM app.login_token WHERE user_id = ?", userId);
+    }
+
+    @Override
     @Transactional
     public int deleteExpiredByIds(List<UUID> tokenIds, Instant cutoff) {
         if (tokenIds == null || tokenIds.isEmpty()) {

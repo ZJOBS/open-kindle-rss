@@ -9,8 +9,11 @@ import com.openkindlerss.operations.application.CleanupRunReport;
 import com.openkindlerss.operations.application.OperationsCleanupService;
 import com.openkindlerss.operations.application.OperationsStatus;
 import com.openkindlerss.operations.application.OperationsStatusService;
+import com.openkindlerss.operations.application.PrivacyDeletionPreview;
+import com.openkindlerss.operations.application.PrivacyDeletionReport;
 import com.openkindlerss.operations.application.RecoveryReport;
 import com.openkindlerss.operations.application.RecoveryService;
+import com.openkindlerss.operations.application.UserPrivacyDeletionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -44,18 +47,21 @@ public class OperationsController {
     private final RecoveryService recoveryService;
     private final OperationsCleanupService cleanupService;
     private final OperationsStatusService statusService;
+    private final UserPrivacyDeletionService privacyDeletionService;
 
     public OperationsController(
         DeliverySafetyService safetyService,
         DeliveryBacklogService backlogService,
         RecoveryService recoveryService,
         OperationsCleanupService cleanupService,
-        OperationsStatusService statusService) {
+        OperationsStatusService statusService,
+        UserPrivacyDeletionService privacyDeletionService) {
         this.safetyService = safetyService;
         this.backlogService = backlogService;
         this.recoveryService = recoveryService;
         this.cleanupService = cleanupService;
         this.statusService = statusService;
+        this.privacyDeletionService = privacyDeletionService;
     }
 
     @GetMapping("/status")
@@ -165,6 +171,34 @@ public class OperationsController {
         return cleanupService.applyManual(session.userId(), confirmed);
     }
 
+    @GetMapping("/privacy/deletion-preview")
+    @Operation(
+        operationId = "previewMyDataDeletion",
+        summary = "只读预检当前用户隐私删除范围",
+        description = "统计当前会话用户将被删除的登录令牌、会话、订阅与分组、过滤规则、收藏、投递计划/"
+            + "批次/条目快照/尝试/自动调度记录/积压释放审计与 EPUB artifact 文件数量；只返回计数，"
+            + "不含邮箱、姓名、正文、令牌或路径，不删除文件、不修改任何数据，也不影响共享来源、"
+            + "条目、正文或其他用户数据。")
+    PrivacyDeletionPreview previewMyDataDeletion(AuthenticatedSession session) {
+        return privacyDeletionService.previewForUser(session.userId());
+    }
+
+    @PostMapping("/privacy/delete")
+    @Operation(
+        operationId = "deleteMyPersonalData",
+        summary = "显式确认后删除当前用户个人数据",
+        description = "必须显式提交 confirmDelete=true，否则返回 409 PRIVACY_DELETION_CONFIRMATION_REQUIRED "
+            + "且不修改任何数据；存在 BUILDING 或 SENDING 投递批次返回 409 PRIVACY_DELETION_IN_PROGRESS，"
+            + "受控 EPUB artifact 无法安全删除返回 409 PRIVACY_DELETION_ARTIFACT_FAILED 且不修改数据库。"
+            + "成功后在同一事务删除当前用户的个人数据与受控 artifact、匿名停用账号并写入仅含计数的"
+            + "隐私删除审计；共享 FeedSource/FeedEntry/正文与其他用户数据保持不变，当前会话随删除失效。")
+    PrivacyDeletionReport deleteMyPersonalData(
+        AuthenticatedSession session,
+        @RequestBody(required = false) DeleteMyPersonalDataRequest request) {
+        boolean confirmed = request != null && Boolean.TRUE.equals(request.confirmDelete());
+        return privacyDeletionService.deleteForUser(session.userId(), confirmed);
+    }
+
     @Schema(description = "恢复自动投递请求；必须显式确认已人工核查积压批次与 UNCERTAIN 批次")
     public record ResumeDeliveryAutomationRequest(
         @Schema(description = "是否确认已核查积压批次；必须为 true 才能恢复自动投递")
@@ -181,5 +215,11 @@ public class OperationsController {
     public record CleanupApplyRequest(
         @Schema(description = "是否确认执行清理；必须为 true 才执行，否则返回 409 CLEANUP_CONFIRMATION_REQUIRED")
         Boolean confirmApply) {
+    }
+
+    @Schema(description = "删除当前用户个人数据请求；必须显式确认已了解删除不可逆")
+    public record DeleteMyPersonalDataRequest(
+        @Schema(description = "是否确认不可逆删除当前用户个人数据并停用账号；必须为 true，否则返回 409")
+        Boolean confirmDelete) {
     }
 }

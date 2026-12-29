@@ -54,7 +54,8 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/filter-rules",
             "/api/v1/delivery/batches",
             "/api/v1/operations/status",
-            "/api/v1/operations/delivery-safety"
+            "/api/v1/operations/delivery-safety",
+            "/api/v1/operations/privacy/deletion-preview"
         }) {
             mockMvc.perform(get(protectedPath))
                 .andExpect(status().isUnauthorized())
@@ -66,6 +67,11 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         mockMvc.perform(post("/api/v1/filter-rules")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}"))
+            .andExpect(status().isUnauthorized())
+            .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
+        mockMvc.perform(post("/api/v1/operations/privacy/delete")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"confirmDelete\":true}"))
             .andExpect(status().isUnauthorized())
             .andExpect(jsonPath("$.error.code").value("UNAUTHENTICATED"));
 
@@ -137,7 +143,9 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/operations/delivery-backlog/release",
             "/api/v1/operations/recovery/run",
             "/api/v1/operations/cleanup/dry-run",
-            "/api/v1/operations/cleanup/apply"
+            "/api/v1/operations/cleanup/apply",
+            "/api/v1/operations/privacy/deletion-preview",
+            "/api/v1/operations/privacy/delete"
         }) {
             assertThat(paths.has(expectedPath)).as("OpenAPI path %s", expectedPath).isTrue();
         }
@@ -202,7 +210,10 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "MailConfigurationStatus",
             "StorageStatusSummary",
             "StorageVolumeStatus",
-            "CleanupRunSummary"
+            "CleanupRunSummary",
+            "PrivacyDeletionPreview",
+            "PrivacyDeletionReport",
+            "DeleteMyPersonalDataRequest"
         }) {
             assertThat(schemas.has(schemaName)).as("renamed request schema %s", schemaName).isTrue();
         }
@@ -236,6 +247,10 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/recovery/run").path("post"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/cleanup/dry-run").path("post"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/cleanup/apply").path("post"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/privacy/deletion-preview").path("get")))
+            .isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/privacy/delete").path("post")))
+            .isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/magic-link").path("post"))).isFalse();
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/verify").path("post"))).isFalse();
 
@@ -250,6 +265,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertCsrfHeader(paths.path("/api/v1/operations/recovery/run").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/operations/cleanup/dry-run").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/operations/cleanup/apply").path("post"), true);
+        assertCsrfHeader(paths.path("/api/v1/operations/privacy/delete").path("post"), true);
         assertCsrfHeader(paths.path("/api/v1/auth/logout").path("post"), false);
         assertThat(paths.path("/api/v1/auth/magic-link").path("post").path("parameters").isMissingNode())
             .isTrue();

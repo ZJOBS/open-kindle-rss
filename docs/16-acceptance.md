@@ -188,3 +188,13 @@
 | AC-08 | 窗口游标/计划版本推进保留原窗口且不与既有自动批次唯一键冲突自动化通过；并发压力未单独执行 | `DeliveryBacklogIntegrationTest` 验证挂起期间不写 `delivery_schedule_run`/不建批次，释放后第一批次窗口起止等于挂起前原窗口，后续按日边界逐窗口推进；`DatabaseMigrationIntegrationTest` 验证 `V9` `delivery_plan` 积压状态 CHECK 与 `delivery_backlog_release` 迁移约束；既有 `DeliveryAutomationIntegrationTest` 的自动批次唯一键/空窗口记录保持通过 |
 | SEC-01 | 积压状态读取与释放按当前会话用户隔离、受认证/CSRF 保护、仅改邮箱不能绕过人工确认自动化通过；反向代理/浏览器未验证 | `DeliveryBacklogIntegrationTest` 验证未认证 401、缺 CSRF 403、确认缺失/`false`/空体 409 `DELIVERY_BACKLOG_CONFIRMATION_REQUIRED` 且先于计划存在性、未配置计划 404 `DELIVERY_PLAN_NOT_FOUND`；两用户场景下 Bob 无法读取 Alice 释放状态或写 Alice 审计，Bob 确认释放幂等且不写审计；仅改邮箱保留积压挂起/释放水位 |
 | SEC-04 | 积压状态/释放响应、审计与日志脱敏自动化覆盖；独立日志审查未执行 | `DeliveryBacklogIntegrationTest` 断言状态与释放响应不含用户邮箱、Kindle 邮箱或条目标题，输出日志含 `decision=BACKLOG_HOLD`/`pendingWindows`/`maxBacklogWindows`/`PRESERVE_PLANNED_WINDOW` 且不含邮箱/标题；`delivery_backlog_release` 仅保存计划版本、释放水位、到期窗口数、操作者与时间；独立日志审查与真实 SMTP 未执行 |
+
+## 10.10 阶段 7.6 当前覆盖（截至 2026-12-29，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-11 | 隐私删除预检只读、显式确认后清理本人数据与受控 artifact 自动化通过；真实容器/备份演练未验证 | `PrivacyDeletionIntegrationTest`（3 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + 临时 artifact 目录）验证预检只读且仅返回计数、`confirmDelete` 缺失/`false` 409 `PRIVACY_DELETION_CONFIRMATION_REQUIRED`、`BUILDING`/`SENDING` 409 `PRIVACY_DELETION_IN_PROGRESS` 且数据库/文件不变、符号链接 artifact 409 `PRIVACY_DELETION_ARTIFACT_FAILED` 且数据库/文件不变、确认后清理本人数据与 artifact 并写入删除审计；真实 Docker、备份恢复与并发压力未执行 |
+| OPS-02 | 拒绝条件、当前用户并发锁与删除后账号不可复用自动化通过；真实多实例并发未验证 | `PrivacyDeletionIntegrationTest` 验证 `BUILDING`/`SENDING` 拒绝且数据不变、确认删除后 `app_user` 状态为 `DISABLED` 且保留原 UUID 行及墓碑邮箱、原会话失效、原邮箱再次 magic link 统一 202 且不创建令牌/不恢复旧账号；`UserPrivacyDeletionService` 先锁计划/批次再锁 `ACTIVE` 用户行串行化同用户并发；多实例并发删除未实测 |
+| SEC-01 | 认证/CSRF/用户隔离与匿名停用自动化通过；反向代理/浏览器未验证 | `PrivacyDeletionIntegrationTest` 验证未认证 401、缺 CSRF 403、删除仅影响当前用户且 Bob 的订阅/收藏/规则/计划/批次/会话保留、跨用户重发关联被解除、共享 FeedSource/FeedEntry/正文保留；`OpenApiIntegrationTest` 断言隐私端点声明 `cookieSession` 且删除端点声明必填 `X-CSRF-Token`；真实浏览器/nginx 未验证 |
+| SEC-04 | 响应/日志/审计脱敏自动化通过；独立日志审查未执行 | `PrivacyDeletionIntegrationTest` 捕获日志断言不含邮箱、姓名、正文或签名值；响应结构与 `privacy_deletion_audit` 仅含计数/时间/用户 UUID，无邮箱/姓名/正文/令牌/路径；`DatabaseMigrationIntegrationTest` 断言迁移 `V10` 17 列/唯一用户/非负 CHECK/中文注释/NO ACTION 外键/索引；独立日志审查未执行 |
+| OPS-03 | 删除范围、共享数据保留与脱敏审计自动化通过；备份副本清理未验证 | `PrivacyDeletionIntegrationTest` 验证仅删除当前用户过滤规则/收藏/订阅/分组/投递计划/批次/条目快照/尝试/调度记录/积压释放审计/登录令牌/会话与受控 artifact，保留共享来源/条目/正文与他人数据，并写入 `privacy_deletion_audit`；`docs/05` §6 与 `docs/13` 明确历史备份副本不随在线删除消失、需按备份轮换策略处理；真实备份副本清理未执行 |

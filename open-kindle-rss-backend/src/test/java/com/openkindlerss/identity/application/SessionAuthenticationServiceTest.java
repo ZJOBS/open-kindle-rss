@@ -161,6 +161,16 @@ class SessionAuthenticationServiceTest {
             return 0;
         }
 
+        @Override
+        public int countByUserId(UUID userId) {
+            return 0;
+        }
+
+        @Override
+        public int deleteByUserId(UUID userId) {
+            return 0;
+        }
+
         private static String key(byte[] hash) {
             return Base64.getEncoder().encodeToString(hash);
         }
@@ -189,6 +199,16 @@ class SessionAuthenticationServiceTest {
         @Override
         public UserAccount createActive(String emailNormalized, Instant now) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean lockActiveById(UUID id) {
+            return false;
+        }
+
+        @Override
+        public boolean anonymizeAndDisable(UUID id, String tombstoneEmail, Instant now) {
+            return false;
         }
     }
 }

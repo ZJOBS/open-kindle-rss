@@ -105,6 +105,34 @@ public class JpaSubscriptionStore implements SubscriptionStore {
         return count == null ? 0 : count;
     }
 
+    @Override
+    public int countSubscriptionsByUserId(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.subscription WHERE user_id = ?",
+            Integer.class,
+            userId);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int deleteSubscriptionsByUserId(UUID userId) {
+        return jdbcTemplate.update("DELETE FROM app.subscription WHERE user_id = ?", userId);
+    }
+
+    @Override
+    public int countFeedGroupsByUserId(UUID userId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.user_feed_group WHERE user_id = ?",
+            Integer.class,
+            userId);
+        return count == null ? 0 : count;
+    }
+
+    @Override
+    public int deleteFeedGroupsByUserId(UUID userId) {
+        return jdbcTemplate.update("DELETE FROM app.user_feed_group WHERE user_id = ?", userId);
+    }
+
     private static Subscription toDomain(SubscriptionEntity entity) {
         return new Subscription(
             entity.getId(),
