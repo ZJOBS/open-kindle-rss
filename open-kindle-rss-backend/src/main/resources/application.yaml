@@ -158,6 +158,8 @@ delivery:
     plan-batch-size: ${DELIVERY_AUTOMATION_PLAN_BATCH_SIZE:20}
     build-batch-size: ${DELIVERY_AUTOMATION_BUILD_BATCH_SIZE:10}
     send-batch-size: ${DELIVERY_AUTOMATION_SEND_BATCH_SIZE:5}
+    # 单个计划允许自动追赶的最大到期积压窗口数；超过后挂起该计划，需人工确认后释放。
+    max-backlog-windows: ${DELIVERY_AUTOMATION_MAX_BACKLOG_WINDOWS:3}
     auto-send-enabled: ${DELIVERY_AUTOMATION_AUTO_SEND_ENABLED:false}
   # 自动投递安全门控与备份恢复检测；本地卷标记文件只保存随机实例令牌，不保存 secret。
   safety:

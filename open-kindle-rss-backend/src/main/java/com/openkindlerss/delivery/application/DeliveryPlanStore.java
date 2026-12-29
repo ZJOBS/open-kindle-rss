@@ -25,7 +25,7 @@ public interface DeliveryPlanStore {
     Optional<DeliveryPlan> lockByUserId(UUID userId);
 
     /**
-     * 查询已启用且待处理窗口已到期（或尚未初始化游标）的计划；
+     * 查询已启用、未因积压挂起且待处理窗口已到期（或尚未初始化游标）的计划；
      * 按待处理窗口终点/更新时间从早到晚排序，单次最多返回 {@code limit} 条。
      */
     List<DeliveryPlan> findDueSchedules(Instant now, int limit);
@@ -49,4 +49,14 @@ public interface DeliveryPlanStore {
         Instant expectedWindowEnd,
         Instant nextWindowStart,
         Instant nextWindowEnd);
+
+    /**
+     * 仅在计划已启用、存在游标且尚未挂起时记录跨窗口积压挂起时间。
+     */
+    boolean markBacklogHold(UUID userId, Instant holdSince);
+
+    /**
+     * 在计划已启用且存在游标时写入人工释放水位并清除积压挂起标记。
+     */
+    boolean releaseBacklog(UUID userId, Instant releasedThrough);
 }

@@ -79,6 +79,7 @@ class DeliverySendIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
+        jdbcTemplate.update("DELETE FROM app.delivery_backlog_release");
         jdbcTemplate.update("DELETE FROM app.delivery_plan");
         jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.favorite");

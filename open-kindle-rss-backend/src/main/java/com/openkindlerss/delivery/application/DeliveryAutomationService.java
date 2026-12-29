@@ -47,6 +47,8 @@ public class DeliveryAutomationService {
 
     private static final Logger log = LoggerFactory.getLogger(DeliveryAutomationService.class);
 
+    // 日志仅输出限额与异常类名，不输出收件邮箱、正文或 artifact 路径。
+
     private final DeliveryAutomationProperties properties;
     private final DeliveryPlanStore plans;
     private final DeliveryBatchStore batches;
@@ -119,6 +121,7 @@ public class DeliveryAutomationService {
         int created = 0;
         int existing = 0;
         int empty = 0;
+        int held = 0;
         int failures = 0;
 
         List<DeliveryPlan> duePlans;
@@ -130,7 +133,7 @@ public class DeliveryAutomationService {
                 "Delivery automation schedule scan failed errorType={}",
                 exception.getClass().getName());
             return new DeliveryAutomationRunResult(
-                0, 0, 0, 0, 0, 0, 0, failures);
+                0, 0, 0, 0, 0, 0, 0, 0, failures);
         }
 
         for (DeliveryPlan candidate : duePlans) {
@@ -150,6 +153,20 @@ public class DeliveryAutomationService {
                         step.windowStart(),
                         step.windowEnd(),
                         now);
+                    continue;
+                }
+                if (step.kind() == PlanStepKind.HELD) {
+                    held++;
+                    log.info(
+                        "Delivery schedule backlog held userId={} planVersion={} windowStart={} "
+                            + "windowEnd={} pendingWindows={} maxBacklogWindows={} "
+                            + "decision=BACKLOG_HOLD",
+                        candidate.userId(),
+                        step.planVersion(),
+                        step.windowStart(),
+                        step.windowEnd(),
+                        step.pendingWindows(),
+                        properties.getMaxBacklogWindows());
                     continue;
                 }
                 processed++;
@@ -193,17 +210,27 @@ public class DeliveryAutomationService {
         }
 
         DeliveryAutomationRunResult result = new DeliveryAutomationRunResult(
-            initialized, processed, created, existing, empty, buildAttempts, sendAttempts, failures);
-        if (initialized > 0 || processed > 0 || buildAttempts > 0 || sendAttempts > 0
+            initialized,
+            processed,
+            created,
+            existing,
+            empty,
+            buildAttempts,
+            sendAttempts,
+            held,
+            failures);
+        if (initialized > 0 || processed > 0 || held > 0 || buildAttempts > 0 || sendAttempts > 0
             || failures > 0) {
             log.info(
                 "Delivery automation run finished initialized={} processedWindows={} created={} "
-                    + "existing={} empty={} buildAttempts={} autoSendAttempts={} failures={}",
+                    + "existing={} empty={} heldBacklogPlans={} buildAttempts={} "
+                    + "autoSendAttempts={} failures={}",
                 initialized,
                 processed,
                 created,
                 existing,
                 empty,
+                held,
                 buildAttempts,
                 sendAttempts,
                 failures);
@@ -233,6 +260,22 @@ public class DeliveryAutomationService {
         Instant windowEnd = plan.nextWindowEnd();
         if (windowStart == null) {
             throw new IllegalStateException("Delivery plan schedule cursor is incomplete");
+        }
+        long pendingWindows = plan.windowPolicy().countDueWindows(
+            windowEnd, plan.localTime(), zone, now);
+        boolean coveredByRelease = plan.backlogReleasedThrough() != null
+            && !windowEnd.isAfter(plan.backlogReleasedThrough());
+        if (plan.backlogHoldSince() != null) {
+            // 已处于积压挂起的计划由 findDueSchedules 排除；并发下锁定后仍为挂起则跳过，不重复计数/写日志。
+            return PlanStep.skipped();
+        }
+        if (pendingWindows > properties.getMaxBacklogWindows() && !coveredByRelease) {
+            // 超过阈值时保留原窗口游标不推进、不创建批次，等待人工确认释放后继续逐窗口补处理。
+            if (!plans.markBacklogHold(userId, now)) {
+                return PlanStep.skipped();
+            }
+            return PlanStep.held(
+                plan.planVersion(), windowStart, windowEnd, pendingWindows);
         }
 
         Optional<DeliveryBatchCreateOutcome> maybeOutcome =
@@ -269,7 +312,8 @@ public class DeliveryAutomationService {
             windowStart,
             windowEnd,
             outcome,
-            batchId);
+            batchId,
+            pendingWindows);
     }
 
     private int buildPass(Instant now) {
@@ -327,6 +371,7 @@ public class DeliveryAutomationService {
     private enum PlanStepKind {
         SKIPPED,
         INITIALIZED,
+        HELD,
         WINDOW
     }
 
@@ -336,16 +381,29 @@ public class DeliveryAutomationService {
         Instant windowStart,
         Instant windowEnd,
         DeliveryScheduleOutcome outcome,
-        UUID batchId) {
+        UUID batchId,
+        long pendingWindows) {
 
         private static PlanStep skipped() {
-            return new PlanStep(PlanStepKind.SKIPPED, 0, null, null, null, null);
+            return new PlanStep(PlanStepKind.SKIPPED, 0, null, null, null, null, 0);
         }
 
         private static PlanStep initialized(
             int planVersion, Instant windowStart, Instant windowEnd) {
             return new PlanStep(
-                PlanStepKind.INITIALIZED, planVersion, windowStart, windowEnd, null, null);
+                PlanStepKind.INITIALIZED, planVersion, windowStart, windowEnd, null, null, 0);
+        }
+
+        private static PlanStep held(
+            int planVersion, Instant windowStart, Instant windowEnd, long pendingWindows) {
+            return new PlanStep(
+                PlanStepKind.HELD,
+                planVersion,
+                windowStart,
+                windowEnd,
+                null,
+                null,
+                pendingWindows);
         }
     }
 }

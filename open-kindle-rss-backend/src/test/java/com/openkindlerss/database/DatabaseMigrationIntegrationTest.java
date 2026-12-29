@@ -21,6 +21,7 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
         "article_content",
         "cleanup_run",
         "delivery_attempt",
+        "delivery_backlog_release",
         "delivery_batch",
         "delivery_batch_item",
         "delivery_plan",
@@ -45,11 +46,83 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9') "
                 + "ORDER BY installed_rank",
             String.class);
 
-        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(applied).containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9");
+    }
+
+    @Test
+    void deliveryBacklogHoldAndReleaseMigrationHasConstraintsCommentsAndNoCascade() {
+        Map<String, Map<String, Object>> planColumns = columns("delivery_plan");
+        assertThat(planColumns.get("backlog_hold_since").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(planColumns.get("backlog_released_through").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        List<Map<String, Object>> planNullable = jdbcTemplate.queryForList(
+            "SELECT column_name, is_nullable FROM information_schema.columns "
+                + "WHERE table_schema = 'app' AND table_name = 'delivery_plan' "
+                + "AND column_name IN ('backlog_hold_since', 'backlog_released_through')");
+        assertThat(planNullable).hasSize(2);
+        for (Map<String, Object> column : planNullable) {
+            assertThat(column.get("is_nullable")).isEqualTo("YES");
+        }
+        assertThat(constraintDefinition("ck_delivery_plan_backlog_state"))
+            .contains("backlog_hold_since")
+            .contains("backlog_released_through")
+            .contains("enabled = true")
+            .contains("next_window_end IS NOT NULL");
+
+        assertThat(columnCount("delivery_backlog_release")).isEqualTo(7);
+        Map<String, Map<String, Object>> releaseColumns = columns("delivery_backlog_release");
+        assertThat(releaseColumns.get("id").get("data_type")).isEqualTo("uuid");
+        assertThat(releaseColumns.get("user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(releaseColumns.get("plan_version").get("data_type")).isEqualTo("integer");
+        assertThat(releaseColumns.get("released_through").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+        assertThat(releaseColumns.get("pending_windows").get("data_type")).isEqualTo("integer");
+        assertThat(releaseColumns.get("actor_user_id").get("data_type")).isEqualTo("uuid");
+        assertThat(releaseColumns.get("released_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+
+        assertThat(constraintDefinition("ck_delivery_backlog_release_plan_version"))
+            .contains("plan_version > 0");
+        assertThat(constraintDefinition("ck_delivery_backlog_release_pending"))
+            .contains("pending_windows > 0");
+
+        Integer comments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname = 'delivery_backlog_release' "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(comments).isEqualTo(7);
+        String tableComment = jdbcTemplate.queryForObject(
+            "SELECT pg_catalog.obj_description(c.oid, 'pg_class') FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE n.nspname = 'app' AND c.relname = 'delivery_backlog_release'",
+            String.class);
+        assertThat(tableComment).contains("人工释放");
+
+        List<Map<String, Object>> foreignKeys = jdbcTemplate.queryForList(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname IN ("
+                + "'delivery_backlog_release_user_id_fkey', "
+                + "'delivery_backlog_release_actor_user_id_fkey') "
+                + "ORDER BY conname");
+        assertThat(foreignKeys).hasSize(2);
+        for (Map<String, Object> foreignKey : foreignKeys) {
+            assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
+        }
+        String index = jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_delivery_backlog_release_user_released'",
+            String.class);
+        assertThat(index).contains("user_id").contains("released_at");
     }
 
     @Test

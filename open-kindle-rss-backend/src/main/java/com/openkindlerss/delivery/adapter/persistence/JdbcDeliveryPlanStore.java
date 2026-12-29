@@ -35,7 +35,8 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
     private static final String PLAN_COLUMNS =
         "id, user_id, enabled, kindle_email, timezone, local_time, "
             + "schedule_config->>'windowPolicy' AS window_policy, "
-            + "rule_version, plan_version, updated_at, next_window_start, next_window_end";
+            + "rule_version, plan_version, updated_at, next_window_start, next_window_end, "
+            + "backlog_hold_since, backlog_released_through";
 
     private static final RowMapper<DeliveryPlan> PLAN_ROW_MAPPER =
         (rs, rowNum) -> mapPlan(rs);
@@ -67,7 +68,8 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
     public List<DeliveryPlan> findDueSchedules(Instant now, int limit) {
         return jdbcTemplate.query(
             "SELECT " + PLAN_COLUMNS + " FROM app.delivery_plan "
-                + "WHERE enabled = true AND (next_window_end IS NULL OR next_window_end <= ?) "
+                + "WHERE enabled = true AND backlog_hold_since IS NULL "
+                + "AND (next_window_end IS NULL OR next_window_end <= ?) "
                 + "ORDER BY COALESCE(next_window_end, updated_at) ASC, user_id ASC LIMIT ?",
             PLAN_ROW_MAPPER,
             Timestamp.from(now),
@@ -88,10 +90,15 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             && existing.get().windowPolicy() == draft.windowPolicy();
         Instant nextWindowStart = null;
         Instant nextWindowEnd = null;
+        Instant backlogHoldSince = null;
+        Instant backlogReleasedThrough = null;
         if (draft.enabled()) {
             if (preserveCursor) {
                 nextWindowStart = existing.get().nextWindowStart();
                 nextWindowEnd = existing.get().nextWindowEnd();
+                // 非调度规则编辑保留积压挂起/释放状态，避免通过改邮箱意外绕过或重置人工确认。
+                backlogHoldSince = existing.get().backlogHoldSince();
+                backlogReleasedThrough = existing.get().backlogReleasedThrough();
             } else {
                 // 首次启用、重新启用或计划时间规则变更时，从当前时刻之后的下一个日边界开始。
                 DeliveryWindow window = draft.windowPolicy().nextWindowAt(
@@ -103,8 +110,9 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
         String scheduleConfigJson = "{\"windowPolicy\":\"" + draft.windowPolicy().name() + "\"}";
         String sql = "INSERT INTO app.delivery_plan ("
             + "id, user_id, enabled, kindle_email, timezone, local_time, schedule_config, "
-            + "rule_version, plan_version, updated_at, next_window_start, next_window_end"
-            + ") VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?, ?) "
+            + "rule_version, plan_version, updated_at, next_window_start, next_window_end, "
+            + "backlog_hold_since, backlog_released_through"
+            + ") VALUES (?, ?, ?, ?, ?, ?, ?::jsonb, ?, 1, ?, ?, ?, ?, ?) "
             + "ON CONFLICT (user_id) DO UPDATE SET "
             + "enabled = EXCLUDED.enabled, "
             + "kindle_email = EXCLUDED.kindle_email, "
@@ -115,7 +123,9 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             + "plan_version = delivery_plan.plan_version + 1, "
             + "updated_at = EXCLUDED.updated_at, "
             + "next_window_start = EXCLUDED.next_window_start, "
-            + "next_window_end = EXCLUDED.next_window_end "
+            + "next_window_end = EXCLUDED.next_window_end, "
+            + "backlog_hold_since = EXCLUDED.backlog_hold_since, "
+            + "backlog_released_through = EXCLUDED.backlog_released_through "
             + "RETURNING " + PLAN_COLUMNS;
         return jdbcTemplate.queryForObject(
             sql,
@@ -130,7 +140,9 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             draft.windowPolicy().policyVersion(),
             Timestamp.from(draft.updatedAt()),
             nextWindowStart == null ? null : Timestamp.from(nextWindowStart),
-            nextWindowEnd == null ? null : Timestamp.from(nextWindowEnd));
+            nextWindowEnd == null ? null : Timestamp.from(nextWindowEnd),
+            backlogHoldSince == null ? null : Timestamp.from(backlogHoldSince),
+            backlogReleasedThrough == null ? null : Timestamp.from(backlogReleasedThrough));
     }
 
     @Override
@@ -152,14 +164,38 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
         Instant nextWindowStart,
         Instant nextWindowEnd) {
         return jdbcTemplate.update(
-            "UPDATE app.delivery_plan SET next_window_start = ?, next_window_end = ? "
+            "UPDATE app.delivery_plan SET next_window_start = ?, next_window_end = ?, "
+                + "backlog_released_through = CASE "
+                + "WHEN backlog_released_through IS NOT NULL AND ? > backlog_released_through "
+                + "THEN NULL ELSE backlog_released_through END "
                 + "WHERE user_id = ? AND enabled = true AND plan_version = ? "
                 + "AND next_window_end = ?",
             Timestamp.from(nextWindowStart),
             Timestamp.from(nextWindowEnd),
+            Timestamp.from(nextWindowEnd),
             userId,
             expectedPlanVersion,
             Timestamp.from(expectedWindowEnd)) == 1;
+    }
+
+    @Override
+    public boolean markBacklogHold(UUID userId, Instant holdSince) {
+        return jdbcTemplate.update(
+            "UPDATE app.delivery_plan SET backlog_hold_since = ? "
+                + "WHERE user_id = ? AND enabled = true AND next_window_end IS NOT NULL "
+                + "AND backlog_hold_since IS NULL",
+            Timestamp.from(holdSince),
+            userId) == 1;
+    }
+
+    @Override
+    public boolean releaseBacklog(UUID userId, Instant releasedThrough) {
+        return jdbcTemplate.update(
+            "UPDATE app.delivery_plan SET backlog_released_through = ?, "
+                + "backlog_hold_since = NULL "
+                + "WHERE user_id = ? AND enabled = true AND next_window_end IS NOT NULL",
+            Timestamp.from(releasedThrough),
+            userId) == 1;
     }
 
     private static Instant instant(ResultSet rs, String column) throws SQLException {
@@ -187,6 +223,8 @@ public class JdbcDeliveryPlanStore implements DeliveryPlanStore {
             rs.getInt("plan_version"),
             updated,
             instant(rs, "next_window_start"),
-            instant(rs, "next_window_end"));
+            instant(rs, "next_window_end"),
+            instant(rs, "backlog_hold_since"),
+            instant(rs, "backlog_released_through"));
     }
 }

@@ -1,5 +1,7 @@
 package com.openkindlerss.operations.adapter.web;
 
+import com.openkindlerss.delivery.application.DeliveryBacklogService;
+import com.openkindlerss.delivery.application.DeliveryBacklogStatus;
 import com.openkindlerss.delivery.application.DeliverySafetyService;
 import com.openkindlerss.delivery.application.DeliverySafetyStatus;
 import com.openkindlerss.identity.application.AuthenticatedSession;
@@ -38,16 +40,19 @@ import org.springframework.web.bind.annotation.RestController;
 public class OperationsController {
 
     private final DeliverySafetyService safetyService;
+    private final DeliveryBacklogService backlogService;
     private final RecoveryService recoveryService;
     private final OperationsCleanupService cleanupService;
     private final OperationsStatusService statusService;
 
     public OperationsController(
         DeliverySafetyService safetyService,
+        DeliveryBacklogService backlogService,
         RecoveryService recoveryService,
         OperationsCleanupService cleanupService,
         OperationsStatusService statusService) {
         this.safetyService = safetyService;
+        this.backlogService = backlogService;
         this.recoveryService = recoveryService;
         this.cleanupService = cleanupService;
         this.statusService = statusService;
@@ -98,6 +103,33 @@ public class OperationsController {
         return safetyService.resumeByUser(session.userId(), confirmed);
     }
 
+    @GetMapping("/delivery-backlog")
+    @Operation(
+        operationId = "getDeliveryBacklog",
+        summary = "读取自动投递跨窗口积压摘要",
+        description = "只读返回当前会话用户投递计划的下一待处理原计划窗口、允许自动追赶的最大积压窗口数、"
+            + "当前到期未处理窗口数、是否因积压超过阈值而挂起自动推进、挂起时间、最近人工释放水位与"
+            + "最近释放时间；不包含邮箱、正文、artifact 路径或凭据，不修改任何状态。")
+    DeliveryBacklogStatus getDeliveryBacklog(AuthenticatedSession session) {
+        return backlogService.statusForUser(session.userId());
+    }
+
+    @PostMapping("/delivery-backlog/release")
+    @Operation(
+        operationId = "releaseDeliveryBacklog",
+        summary = "确认核查积压后释放当前计划的积压挂起",
+        description = "必须显式提交 confirmBacklogReviewed=true，否则返回 409 "
+            + "DELIVERY_BACKLOG_CONFIRMATION_REQUIRED；在事务内锁定当前用户计划，记录最近人工释放水位与"
+            + "当时到期窗口数审计并清除积压挂起标记，随后自动调度仍按原计划窗口逐轮逐窗口补处理。"
+            + "未配置计划返回 404 DELIVERY_PLAN_NOT_FOUND；未处于积压挂起时幂等返回当前摘要且不写审计；"
+            + "不解除实例级自动投递安全门控，不发送或重发任何批次。")
+    DeliveryBacklogStatus releaseDeliveryBacklog(
+        AuthenticatedSession session,
+        @RequestBody(required = false) ReleaseDeliveryBacklogRequest request) {
+        boolean confirmed = request != null && Boolean.TRUE.equals(request.confirmBacklogReviewed());
+        return backlogService.releaseForUser(session.userId(), confirmed);
+    }
+
     @PostMapping("/recovery/run")
     @Operation(
         operationId = "runRecoveryScan",
@@ -136,6 +168,12 @@ public class OperationsController {
     @Schema(description = "恢复自动投递请求；必须显式确认已人工核查积压批次与 UNCERTAIN 批次")
     public record ResumeDeliveryAutomationRequest(
         @Schema(description = "是否确认已核查积压批次；必须为 true 才能恢复自动投递")
+        Boolean confirmBacklogReviewed) {
+    }
+
+    @Schema(description = "释放自动投递跨窗口积压挂起请求；必须显式确认已人工核查积压窗口与待处理批次")
+    public record ReleaseDeliveryBacklogRequest(
+        @Schema(description = "是否确认已人工核查跨窗口积压；必须为 true 才能释放，否则返回 409")
         Boolean confirmBacklogReviewed) {
     }
 

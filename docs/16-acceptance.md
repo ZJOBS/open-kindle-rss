@@ -178,3 +178,13 @@
 | SEC-04 | 运维状态响应脱敏与 SMTP 配置布尔边界自动化通过；独立日志审查未执行 | `OperationsStatusIntegrationTest` 断言响应不含两个用户邮箱、正文文本、`secret`、artifact 目录路径或 SMTP 主机，且当前用户批次计数与另一用户隔离；`SmtpMailConfigurationStatusProviderTest` 断言主机/用户名/密码/发件地址不出现在状态对象 `toString()`，默认占位发件地址不算已配置；`QuartzSchedulerStatusReader` 日志仅记录异常类名；独立日志审查与真实 SMTP 未执行 |
 | OPS-02 | 状态摘要复用安全门控与当前用户批次计数、不对 UNCERTAIN 做任何自动操作自动化通过；真实恢复演练未执行 | `OperationsStatusIntegrationTest` 验证门控状态 `autoDeliveryPaused`/`pauseReason` 与 `batchCounts`（含 `UNCERTAIN`/`SENDING`/`READY`）随持久门控返回且按当前会话用户隔离；读取状态不触发计划/构建/发送/清理；真实备份恢复与进程重启未执行 |
 | AC-12 | 状态容量探测只读、不创建目录/不返回路径、失败降级自动化覆盖；容器卷权限未验证 | `OperationsStatusIntegrationTest` 断言 artifact/临时卷返回可用与总字节且响应不含 artifact 目录路径；`FileStoreStorageStatusReader` 沿不存在路径向上查询父目录、读取失败返回 `available=false`/0；真实 Docker/NAS 卷容量告警未验证 |
+
+## 10.9 阶段 7.5 当前覆盖（截至 2026-12-29，不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-11 | 跨窗口积压超阈值挂起、保留原窗口与人工释放后逐窗口补处理自动化通过；真实长时间关机/重启/misfire 未验证 | `DeliveryBacklogIntegrationTest`（4 项，嵌入式 PostgreSQL 17.12.0 + MockMvc + mock `MailSender`）验证 5 个到期窗口超过默认阈值 3 时挂起计划（不创建批次、不写 `delivery_schedule_run`、不发送、保留原窗口）、已挂起计划被后续扫描排除且不重复挂起、释放后自动调度按原窗口逐轮逐窗口补处理（窗口起止不变，首窗创建批次、其余空窗口记录 `WINDOW_EMPTY`）；`DeliveryAutomationPropertiesTest` 验证 `max-backlog-windows` 默认 3、范围 1–365 与非法配置；`DeliveryWindowPolicyTest` 验证 `countDueWindows` 边界/时区；真实长时间关机跨多日、进程重启/Quartz misfire 与多实例集群未执行 |
+| OPS-02 | 释放仅解除计划积压挂起、不解除实例级安全门控、不自动发送/重发；真实恢复演练未执行 | `DeliveryBacklogIntegrationTest` 验证人工释放后 `delivery_safety_state.auto_delivery_paused` 与 `pause_reason` 保持 `true`/`MANUAL_PAUSE`、不创建批次（`delivery_schedule_run` 为空）、`MailSender` 零交互；`DeliveryAutomationAutoSendIntegrationTest` 保留门控暂停时自动调度跳过与 `UNCERTAIN` 不自动重发保护；真实备份恢复与进程重启未执行 |
+| AC-08 | 窗口游标/计划版本推进保留原窗口且不与既有自动批次唯一键冲突自动化通过；并发压力未单独执行 | `DeliveryBacklogIntegrationTest` 验证挂起期间不写 `delivery_schedule_run`/不建批次，释放后第一批次窗口起止等于挂起前原窗口，后续按日边界逐窗口推进；`DatabaseMigrationIntegrationTest` 验证 `V9` `delivery_plan` 积压状态 CHECK 与 `delivery_backlog_release` 迁移约束；既有 `DeliveryAutomationIntegrationTest` 的自动批次唯一键/空窗口记录保持通过 |
+| SEC-01 | 积压状态读取与释放按当前会话用户隔离、受认证/CSRF 保护、仅改邮箱不能绕过人工确认自动化通过；反向代理/浏览器未验证 | `DeliveryBacklogIntegrationTest` 验证未认证 401、缺 CSRF 403、确认缺失/`false`/空体 409 `DELIVERY_BACKLOG_CONFIRMATION_REQUIRED` 且先于计划存在性、未配置计划 404 `DELIVERY_PLAN_NOT_FOUND`；两用户场景下 Bob 无法读取 Alice 释放状态或写 Alice 审计，Bob 确认释放幂等且不写审计；仅改邮箱保留积压挂起/释放水位 |
+| SEC-04 | 积压状态/释放响应、审计与日志脱敏自动化覆盖；独立日志审查未执行 | `DeliveryBacklogIntegrationTest` 断言状态与释放响应不含用户邮箱、Kindle 邮箱或条目标题，输出日志含 `decision=BACKLOG_HOLD`/`pendingWindows`/`maxBacklogWindows`/`PRESERVE_PLANNED_WINDOW` 且不含邮箱/标题；`delivery_backlog_release` 仅保存计划版本、释放水位、到期窗口数、操作者与时间；独立日志审查与真实 SMTP 未执行 |

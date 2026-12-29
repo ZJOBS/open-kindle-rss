@@ -58,6 +58,7 @@ class OperationsStatusIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
+        jdbcTemplate.update("DELETE FROM app.delivery_backlog_release");
         jdbcTemplate.update("DELETE FROM app.delivery_plan");
         jdbcTemplate.update("DELETE FROM app.favorite");
         jdbcTemplate.update("DELETE FROM app.article_content");

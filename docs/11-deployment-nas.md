@@ -89,7 +89,7 @@ secrets:
    ```
    该操作要求先备份并确认目标邮箱；后续阶段可提供受保护的管理界面/命令。
 5. 配置 Kindle 收件地址和 SMTP 发件允许列表（阶段 6 已提供手动发送端点与 `DELIVERY_SEND_LEASE_DURATION`；阶段 1 仅验证登录邮件）；执行小规模手动投递并确认收到 EPUB 附件与 `delivery_attempt` 状态（真实 Send-to-Kindle 未验证前仅按测试/自有 SMTP 闭环记录）。
-6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。自动计划、自动发送与恢复作业相关环境变量见 `.env.example`、`compose.yaml` 与 docs/12（阶段 7.2 的 `OPERATIONS_RECOVERY_*` 默认启用恢复作业，`OPERATIONS_RECOVERY_ENABLED=false` 仅关闭周期注册，启动恢复仍执行；阶段 7.3 的 `OPERATIONS_CLEANUP_*` 默认关闭周期清理作业且即使启用也只做 dry-run，实际删除前建议先备份并调用 dry-run 核对候选，再显式 `confirmApply=true` 执行）。部署后可按需登录调用受保护的 `GET /api/v1/operations/status` 查看 Quartz 是否运行、自动任务开关、Feed 失败/租约积压、正文积压、投递门控与本人批次、SMTP 是否存在、artifact/临时卷可用空间及最近清理摘要；该端点不返回路径、邮箱、正文或 SMTP 配置值，最近备份时间/过期状态仍不在其中，需按备份流程人工记录与检查。
+6. 检查备份可运行后，才启用自动 Quartz 投递计划（阶段 7）。自动计划、自动发送与恢复作业相关环境变量见 `.env.example`、`compose.yaml` 与 docs/12（阶段 7.2 的 `OPERATIONS_RECOVERY_*` 默认启用恢复作业，`OPERATIONS_RECOVERY_ENABLED=false` 仅关闭周期注册，启动恢复仍执行；阶段 7.3 的 `OPERATIONS_CLEANUP_*` 默认关闭周期清理作业且即使启用也只做 dry-run，实际删除前建议先备份并调用 dry-run 核对候选，再显式 `confirmApply=true` 执行）。部署后可按需登录调用受保护的 `GET /api/v1/operations/status` 查看 Quartz 是否运行、自动任务开关、Feed 失败/租约积压、正文积压、投递门控与本人批次、SMTP 是否存在、artifact/临时卷可用空间及最近清理摘要；该端点不返回路径、邮箱、正文或 SMTP 配置值，最近备份时间/过期状态仍不在其中，需按备份流程人工记录与检查。长时间关机或恢复后若自动投递积压超过 `DELIVERY_AUTOMATION_MAX_BACKLOG_WINDOWS`（默认 3，范围 1–365），计划会被挂起并保留原窗口：先调用受保护的 `GET /api/v1/operations/delivery-backlog` 查看下一原窗口、到期窗口数与挂起状态，人工核查积压窗口与待处理批次后，再通过 `POST /api/v1/operations/delivery-backlog/release` 显式提交 `confirmBacklogReviewed=true` 释放；释放不会解除实例级暂停门控、不会自动重发 `UNCERTAIN` 或发送批次，随后自动调度仍逐窗口补处理。
 
 初始化令牌或默认密码不得写在日志或永久文档中。若初始化流程失败，提供安全可重复执行的恢复说明。
 

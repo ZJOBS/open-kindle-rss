@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 
 /**
  * 用户投递计划对应的版本化窗口规则。
@@ -69,6 +70,30 @@ public enum DeliveryWindowPolicy {
         Instant todayBoundary = resolve(localDate, localTime, zone);
         LocalDate endDate = at.isBefore(todayBoundary) ? localDate : localDate.plusDays(1);
         return windowEndingOn(endDate, localTime, zone);
+    }
+
+    /**
+     * 统计从 {@code windowEnd} 起已到期（窗口终点不晚于 {@code now}）的连续计划窗口数量。
+     *
+     * <p>仅统计未处理的原计划窗口，不改变窗口时间、不跳过任何窗口；用于积压限速判断。
+     * {@code DAILY_V1} 的窗口终点按计划时区的本地日边界逐日推进，因此按本地日期差计算。
+     */
+    public long countDueWindows(
+        Instant windowEnd, LocalTime localTime, ZoneId zone, Instant now) {
+        if (windowEnd == null || localTime == null || zone == null || now == null) {
+            throw new IllegalArgumentException("window backlog inputs must not be null");
+        }
+        if (windowEnd.isAfter(now)) {
+            return 0;
+        }
+        LocalDate firstEndDate = windowEnd.atZone(zone).toLocalDate();
+        LocalDate today = now.atZone(zone).toLocalDate();
+        Instant todayBoundary = resolve(today, localTime, zone);
+        LocalDate lastEndDate = now.isBefore(todayBoundary) ? today.minusDays(1) : today;
+        if (lastEndDate.isBefore(firstEndDate)) {
+            return 0;
+        }
+        return ChronoUnit.DAYS.between(firstEndDate, lastEndDate) + 1;
     }
 
     private static Instant resolve(LocalDate localDate, LocalTime localTime, ZoneId zone) {

@@ -24,6 +24,7 @@ class DeliveryAutomationPropertiesTest {
         assertThat(defaults.getPlanBatchSize()).isEqualTo(20);
         assertThat(defaults.getBuildBatchSize()).isEqualTo(10);
         assertThat(defaults.getSendBatchSize()).isEqualTo(5);
+        assertThat(defaults.getMaxBacklogWindows()).isEqualTo(3);
 
         DeliveryAutomationProperties lower = new DeliveryAutomationProperties();
         lower.setScheduleInterval(Duration.ofSeconds(10));
@@ -31,6 +32,7 @@ class DeliveryAutomationPropertiesTest {
         lower.setPlanBatchSize(1);
         lower.setBuildBatchSize(1);
         lower.setSendBatchSize(1);
+        lower.setMaxBacklogWindows(1);
         assertThatCode(lower::validate).doesNotThrowAnyException();
 
         DeliveryAutomationProperties upper = new DeliveryAutomationProperties();
@@ -41,7 +43,23 @@ class DeliveryAutomationPropertiesTest {
         upper.setPlanBatchSize(500);
         upper.setBuildBatchSize(100);
         upper.setSendBatchSize(100);
+        upper.setMaxBacklogWindows(365);
         assertThatCode(upper::validate).doesNotThrowAnyException();
+    }
+
+    @Test
+    void invalidMaxBacklogWindowsAreRejected() {
+        DeliveryAutomationProperties zero = new DeliveryAutomationProperties();
+        zero.setMaxBacklogWindows(0);
+        assertThatThrownBy(zero::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-backlog-windows");
+
+        DeliveryAutomationProperties oversized = new DeliveryAutomationProperties();
+        oversized.setMaxBacklogWindows(366);
+        assertThatThrownBy(oversized::validate)
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-backlog-windows");
     }
 
     @Test

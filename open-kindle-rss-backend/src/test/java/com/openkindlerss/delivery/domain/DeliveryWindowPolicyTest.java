@@ -109,6 +109,41 @@ class DeliveryWindowPolicyTest {
     }
 
     @Test
+    void countDueWindowsCountsConsecutiveUnprocessedBoundariesWithoutSkipping() {
+        LocalTime localTime = LocalTime.of(8, 0);
+        // 下一窗口终点为 6-13 08:00 UTC。
+        Instant windowEnd = Instant.parse("2026-06-13T08:00:00Z");
+
+        // 尚未到达窗口终点时不积压。
+        assertThat(DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            windowEnd, localTime, ZoneId.of("UTC"), Instant.parse("2026-06-13T07:59:59Z")))
+            .isZero();
+        // 恰在窗口终点时计入该窗口。
+        assertThat(DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            windowEnd, localTime, ZoneId.of("UTC"), Instant.parse("2026-06-13T08:00:00Z")))
+            .isEqualTo(1);
+        // 关机到 6-15 10:00：6-13、6-14、6-15 三个原计划窗口均到期。
+        assertThat(DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            windowEnd, localTime, ZoneId.of("UTC"), Instant.parse("2026-06-15T10:00:00Z")))
+            .isEqualTo(3);
+        // 当天 08:00 前只算到前一天，不把当天尚未到终点的窗口计入积压。
+        assertThat(DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            windowEnd, localTime, ZoneId.of("UTC"), Instant.parse("2026-06-15T07:59:59Z")))
+            .isEqualTo(2);
+        // 非 UTC 计划按计划时区本地日期边界计数：纽约 6-14 23:00（UTC 6-15 03:00）仍只有两个窗口到期。
+        assertThat(DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            Instant.parse("2026-06-13T12:00:00Z"),
+            localTime,
+            NEW_YORK,
+            Instant.parse("2026-06-15T03:00:00Z")))
+            .isEqualTo(2);
+
+        assertThatThrownBy(() -> DeliveryWindowPolicy.DAILY_V1.countDueWindows(
+            null, localTime, ZoneId.of("UTC"), Instant.parse("2026-06-15T10:00:00Z")))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void policyVersionLookupRejectsUnknownVersion() {
         assertThat(DeliveryWindowPolicy.fromVersion(1)).isEqualTo(DeliveryWindowPolicy.DAILY_V1);
         assertThat(DeliveryWindowPolicy.DAILY_V1.policyVersion()).isEqualTo(1);

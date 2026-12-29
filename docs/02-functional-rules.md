@@ -84,6 +84,8 @@
 
 - 本项目候选实现（2026-12-28，阶段 7.4 后端，非原版事实）：新增只读、受会话保护的运维状态摘要 `GET /api/v1/operations/status`，汇总 Quartz 调度器是否运行/作业与触发器数量/最早下次触发时间、自动作业及自动发送配置开关、Feed 源状态与连续失败/过期轮询租约计数、正文各状态与过期抓取租约计数、自动投递安全门控与当前会话用户批次计数、SMTP 配置存在性布尔值（不返回主机或发件地址）、artifact/临时目录所在卷可用/总字节（不返回路径）以及最近一次清理审计摘要。响应只含计数、枚举、时间和布尔标志，不含邮箱、正文、令牌、SMTP 配置值、Feed URL 或存储路径；状态读取不修改任何数据，不公开 Actuator 详细端点。未新增迁移；最近备份时间/是否过期、旧抓取临时文件容量与用户隐私删除仍待后续任务，当前状态摘要不伪造备份时间。
 
+- 本项目候选实现（2026-12-29，阶段 7.5 后端，非原版事实）：新增跨窗口积压限速与人工释放策略。`delivery.automation.max-backlog-windows`（`DELIVERY_AUTOMATION_MAX_BACKLOG_WINDOWS`，默认 3，范围 1–365）限制单个计划允许自动追赶的到期未处理窗口数；到期扫描发现 `pendingWindows > max-backlog-windows` 且当前窗口终点未被最近人工释放水位覆盖时，挂起该计划（`backlog_hold_since`）并保留原窗口游标，不创建批次、不写 `delivery_schedule_run`、不跳过窗口、不占后续扫描配额，后续扫描排除已挂起计划，日志记录 `decision=BACKLOG_HOLD` 与阈值/窗口数（不含邮箱或正文）。受会话保护的只读 `GET /api/v1/operations/delivery-backlog` 返回当前用户计划窗口、阈值、到期窗口数、挂起/释放状态与最近释放时间（不含邮箱、正文或路径）；`POST /api/v1/operations/delivery-backlog/release` 必须显式 `confirmBacklogReviewed=true` 否则 409 `DELIVERY_BACKLOG_CONFIRMATION_REQUIRED`，未配置计划 404 `DELIVERY_PLAN_NOT_FOUND`；未处于挂起时幂等 200 且不写审计；实际释放时在事务内锁计划、写入 `backlog_released_through=now`、清除挂起并在 `delivery_backlog_release` 追加审计（计划版本、水位、当时到期窗口数、操作者与时间）。释放后自动调度继续按原计划窗口逐轮逐窗口补处理且仅覆盖到释放水位的窗口，不解除实例级安全门控、不发送或重发任何批次（`UNCERTAIN` 保护不变）。仅修改收件邮箱等非调度字段保留积压挂起/释放状态，禁用、重新启用或修改时区/本地时间/策略会清空；游标推进越过释放水位后清除该水位。原版积压阈值与人工释放交互仍为 TBD，以上阈值/API/错误码为本项目候选默认值。
+
 ## 9. 错误呈现
 
 每个失败要有用户可理解摘要、后台分类码、可重试性和关联 ID。不能把数据库异常、SMTP 凭据或抓取响应里的敏感信息原样展示。单源失败、单篇正文失败和整个投递失败要区分。

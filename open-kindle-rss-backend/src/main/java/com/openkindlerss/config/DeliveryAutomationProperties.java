@@ -37,6 +37,12 @@ public class DeliveryAutomationProperties {
     /** 单次扫描最多尝试自动发送的 SCHEDULED 就绪批次数量。 */
     private int sendBatchSize = 5;
 
+    /**
+     * 单个计划允许自动追赶的最大到期积压窗口数；超过后挂起该计划并等待人工确认释放。
+     * 默认 3，使 2 天关机补跑（最多 3 个待处理窗口）仍可自动完成，超过则转人工确认。
+     */
+    private int maxBacklogWindows = 3;
+
     /** 是否自动发送 SCHEDULED 且 READY 的批次；默认关闭，要求 enabled=true。 */
     private boolean autoSendEnabled = false;
 
@@ -65,6 +71,10 @@ public class DeliveryAutomationProperties {
         if (sendBatchSize < 1 || sendBatchSize > 100) {
             throw new IllegalArgumentException(
                 "delivery.automation.send-batch-size must be between 1 and 100");
+        }
+        if (maxBacklogWindows < 1 || maxBacklogWindows > 365) {
+            throw new IllegalArgumentException(
+                "delivery.automation.max-backlog-windows must be between 1 and 365");
         }
         if (autoSendEnabled && !enabled) {
             throw new IllegalArgumentException(
@@ -118,6 +128,14 @@ public class DeliveryAutomationProperties {
 
     public void setSendBatchSize(int sendBatchSize) {
         this.sendBatchSize = sendBatchSize;
+    }
+
+    public int getMaxBacklogWindows() {
+        return maxBacklogWindows;
+    }
+
+    public void setMaxBacklogWindows(int maxBacklogWindows) {
+        this.maxBacklogWindows = maxBacklogWindows;
     }
 
     public boolean isAutoSendEnabled() {
