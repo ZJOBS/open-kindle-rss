@@ -13,8 +13,8 @@ import java.time.Instant;
  *
  * <p>只读汇总实例与当前用户可见的运行状态：Quartz 调度器状态、自动作业配置开关、Feed 源
  * 状态与失败计数、正文抓取积压、自动投递安全门控与当前用户批次计数、SMTP 配置存在性、
- * 存储卷容量及最近一次清理审计摘要。不包含邮箱、正文、令牌、敏感密钥、Feed URL 或存储路径，
- * 不公开 Actuator 详细端点，也不修改任何业务状态。
+ * 存储卷容量、最近备份时间过期可见性及最近一次清理审计摘要。不包含邮箱、正文、令牌、
+ * 敏感密钥、Feed URL 或存储路径，不公开 Actuator 详细端点，也不修改任何业务状态。
  *
  * @param observedAt     摘要生成时间（UTC）
  * @param scheduler      Quartz 调度器状态摘要
@@ -24,6 +24,7 @@ import java.time.Instant;
  * @param deliverySafety 自动投递安全门控状态与当前用户批次计数
  * @param mail           SMTP 配置存在性摘要
  * @param storage        存储卷容量摘要
+ * @param backup         最近备份时间与过期可见性摘要
  * @param latestCleanup  最近一次清理运行审计摘要；尚无记录时为空
  * @author zhangjie
  */
@@ -37,5 +38,6 @@ public record OperationsStatus(
     @Schema(description = "自动投递安全门控状态与当前会话用户各状态批次计数") DeliverySafetyStatus deliverySafety,
     @Schema(description = "SMTP 配置存在性摘要") MailConfigurationStatus mail,
     @Schema(description = "EPUB artifact 与临时目录所在存储卷容量摘要") StorageStatusSummary storage,
+    @Schema(description = "最近备份时间、允许最大间隔与是否过期摘要") BackupStatusSummary backup,
     @Schema(description = "最近一次清理运行审计摘要；尚无清理运行时为空") CleanupRunSummary latestCleanup) {
 }

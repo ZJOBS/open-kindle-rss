@@ -14,8 +14,10 @@ import com.openkindlerss.support.PostgresIntegrationTest;
 import jakarta.servlet.http.Cookie;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -51,7 +53,8 @@ class OperationsStatusIntegrationTest extends PostgresIntegrationTest {
     private OperationsCleanupService cleanupService;
 
     @BeforeEach
-    void resetOperationalData() {
+    void resetOperationalData() throws Exception {
+        Files.deleteIfExists(backupStatusPath());
         jdbcTemplate.update("DELETE FROM app.cleanup_run");
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
@@ -151,6 +154,9 @@ class OperationsStatusIntegrationTest extends PostgresIntegrationTest {
             .andExpect(jsonPath("$.storage.artifactVolume.available").value(true))
             .andExpect(jsonPath("$.storage.artifactVolume.totalBytes").isNumber())
             .andExpect(jsonPath("$.storage.temporaryVolume.available").value(true))
+            .andExpect(jsonPath("$.backup.available").value(false))
+            .andExpect(jsonPath("$.backup.maxAgeSeconds").value(604800))
+            .andExpect(jsonPath("$.backup.overdue").value(true))
             .andExpect(jsonPath("$.latestCleanup.runId").value(cleanupReport.runId().toString()))
             .andExpect(jsonPath("$.latestCleanup.mode").value("DRY_RUN"))
             .andExpect(jsonPath("$.latestCleanup.triggerType").value("MANUAL"))
@@ -158,6 +164,9 @@ class OperationsStatusIntegrationTest extends PostgresIntegrationTest {
             .andReturn();
 
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
+        assertThat(body.path("backup").path("lastBackupAt").isNull()).isTrue();
+        assertThat(body.path("backup").path("ageSeconds").isNull()).isTrue();
+        assertThat(Files.exists(backupStatusPath())).isFalse();
         assertThat(body.path("scheduler").path("registeredJobCount").asInt()).isNotNegative();
         assertThat(body.path("scheduler").path("registeredTriggerCount").asInt()).isNotNegative();
         assertThat(body.path("storage").path("artifactVolume").path("totalBytes").asLong())
@@ -174,7 +183,44 @@ class OperationsStatusIntegrationTest extends PostgresIntegrationTest {
             .doesNotContain("https://status.example/")
             .doesNotContain("secret")
             .doesNotContain(artifactDirectory().toString())
+            .doesNotContain(backupStatusPath().toString())
+            .doesNotContain("last-backup-at")
             .doesNotContain("smtp.internal");
+    }
+
+    @Test
+    void reportsRecentAndOverdueBackupFromStatusFileWithoutLeakingPath() throws Exception {
+        UserSession alice = createUserWithSession("status-backup");
+        Instant now = Instant.now();
+        String recentTimestamp = now.minus(Duration.ofHours(2)).toString();
+        Files.writeString(backupStatusPath(), recentTimestamp, StandardCharsets.UTF_8);
+
+        MvcResult recentResult = mockMvc.perform(get("/api/v1/operations/status")
+                .cookie(alice.cookie()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.backup.available").value(true))
+            .andExpect(jsonPath("$.backup.lastBackupAt").value(recentTimestamp))
+            .andExpect(jsonPath("$.backup.maxAgeSeconds").value(604800))
+            .andExpect(jsonPath("$.backup.overdue").value(false))
+            .andReturn();
+        JsonNode recentBody = objectMapper.readTree(
+            recentResult.getResponse().getContentAsString());
+        assertThat(recentBody.path("backup").path("ageSeconds").asLong())
+            .isBetween(7100L, 7400L);
+        assertThat(recentResult.getResponse().getContentAsString())
+            .doesNotContain(backupStatusPath().toString())
+            .doesNotContain("last-backup-at");
+        assertThat(Files.readString(backupStatusPath(), StandardCharsets.UTF_8))
+            .isEqualTo(recentTimestamp);
+
+        String overdueTimestamp = now.minus(Duration.ofDays(8)).toString();
+        Files.writeString(backupStatusPath(), overdueTimestamp, StandardCharsets.UTF_8);
+        mockMvc.perform(get("/api/v1/operations/status").cookie(alice.cookie()))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.backup.available").value(true))
+            .andExpect(jsonPath("$.backup.lastBackupAt").value(overdueTimestamp))
+            .andExpect(jsonPath("$.backup.maxAgeSeconds").value(604800))
+            .andExpect(jsonPath("$.backup.overdue").value(true));
     }
 
     @Test

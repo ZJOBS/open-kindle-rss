@@ -1273,7 +1273,7 @@
       "get" : {
         "tags" : [ "运维与恢复" ],
         "summary" : "读取运维状态与指标摘要",
-        "description" : "只读汇总 Quartz 调度器运行状态与作业/触发器计数、自动作业配置开关、Feed 源状态与失败/过期租约计数、正文各状态与抓取积压、自动投递门控与当前用户批次计数、SMTP 配置存在性、存储卷容量及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，不公开 Actuator 详细指标，不修改任何状态。",
+        "description" : "只读汇总 Quartz 调度器运行状态与作业/触发器计数、自动作业配置开关、Feed 源状态与失败/过期租约计数、正文各状态与抓取积压、自动投递门控与当前用户批次计数、SMTP 配置存在性、存储卷容量、最近备份时间与过期可见性（状态文件缺失或非法时标记不可用且过期，不伪造时间、不返回路径）及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，不公开 Actuator 详细指标，不修改任何状态。",
         "operationId" : "getOperationsStatus",
         "parameters" : [ ],
         "responses" : {
@@ -3432,6 +3432,35 @@
           }
         }
       },
+      "BackupStatusSummary" : {
+        "type" : "object",
+        "description" : "最近备份时间与过期可见性摘要；仅时间、秒数与标志，不暴露路径",
+        "properties" : {
+          "available" : {
+            "type" : "boolean",
+            "description" : "是否读取到有效的最近备份时间记录"
+          },
+          "lastBackupAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "最近一次成功备份的 UTC 时间；无有效记录时为 null"
+          },
+          "ageSeconds" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "距最近成功备份的秒数；无有效记录时为 null"
+          },
+          "maxAgeSeconds" : {
+            "type" : "integer",
+            "format" : "int64",
+            "description" : "允许的最大备份间隔秒数"
+          },
+          "overdue" : {
+            "type" : "boolean",
+            "description" : "是否缺少有效备份记录或最近备份已超过最大间隔"
+          }
+        }
+      },
       "CleanupRunSummary" : {
         "type" : "object",
         "description" : "最近一次清理运行审计摘要；仅元数据与汇总计数",
@@ -3583,6 +3612,10 @@
           "storage" : {
             "$ref" : "#/components/schemas/StorageStatusSummary",
             "description" : "EPUB artifact 与临时目录所在存储卷容量摘要"
+          },
+          "backup" : {
+            "$ref" : "#/components/schemas/BackupStatusSummary",
+            "description" : "最近备份时间、允许最大间隔与是否过期摘要"
           },
           "latestCleanup" : {
             "$ref" : "#/components/schemas/CleanupRunSummary",

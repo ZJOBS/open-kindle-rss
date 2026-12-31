@@ -23,6 +23,7 @@ import org.springframework.context.annotation.Configuration;
     DeliverySafetyProperties.class,
     OperationsRecoveryProperties.class,
     OperationsCleanupProperties.class,
+    OperationsBackupProperties.class,
     EpubProperties.class,
     OpenApiProperties.class
 })

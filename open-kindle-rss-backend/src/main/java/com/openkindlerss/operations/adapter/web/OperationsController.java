@@ -70,7 +70,8 @@ public class OperationsController {
         summary = "读取运维状态与指标摘要",
         description = "只读汇总 Quartz 调度器运行状态与作业/触发器计数、自动作业配置开关、Feed 源状态与"
             + "失败/过期租约计数、正文各状态与抓取积压、自动投递门控与当前用户批次计数、SMTP 配置"
-            + "存在性、存储卷容量及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，"
+            + "存在性、存储卷容量、最近备份时间与过期可见性（状态文件缺失或非法时标记不可用且过期，"
+            + "不伪造时间、不返回路径）及最近一次清理审计摘要；响应不含邮箱、正文、令牌、敏感密钥或路径，"
             + "不公开 Actuator 详细指标，不修改任何状态。")
     OperationsStatus getOperationsStatus(AuthenticatedSession session) {
         return statusService.statusForUser(session.userId());

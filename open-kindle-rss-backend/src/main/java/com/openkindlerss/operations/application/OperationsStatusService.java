@@ -25,8 +25,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>只读聚合各模块 application 端口与配置开关：不抓取外网、不发送邮件、不执行清理、不修改
  * 门控或任何业务状态。响应只包含计数、枚举、时间与布尔标志，不包含邮箱、正文、令牌、
- * 敏感密钥、Feed URL 或存储路径。调度器与存储探测实现各自捕获异常并返回安全降级摘要，避免单个
- * 观测点故障阻断整个状态接口。
+ * 敏感密钥、Feed URL 或存储路径。调度器、存储探测与备份状态读取实现各自捕获异常并返回安全
+ * 降级摘要，避免单个观测点故障阻断整个状态接口。
  *
  * @author zhangjie
  */
@@ -39,6 +39,7 @@ public class OperationsStatusService {
     private final DeliverySafetyService deliverySafetyService;
     private final MailConfigurationStatusProvider mailStatusProvider;
     private final StorageStatusReader storageStatusReader;
+    private final BackupStatusReader backupStatusReader;
     private final CleanupAuditStore cleanupAuditStore;
     private final PollingProperties pollingProperties;
     private final ContentFetchProperties contentFetchProperties;
@@ -54,6 +55,7 @@ public class OperationsStatusService {
         DeliverySafetyService deliverySafetyService,
         MailConfigurationStatusProvider mailStatusProvider,
         StorageStatusReader storageStatusReader,
+        BackupStatusReader backupStatusReader,
         CleanupAuditStore cleanupAuditStore,
         PollingProperties pollingProperties,
         ContentFetchProperties contentFetchProperties,
@@ -67,6 +69,7 @@ public class OperationsStatusService {
         this.deliverySafetyService = deliverySafetyService;
         this.mailStatusProvider = mailStatusProvider;
         this.storageStatusReader = storageStatusReader;
+        this.backupStatusReader = backupStatusReader;
         this.cleanupAuditStore = cleanupAuditStore;
         this.pollingProperties = pollingProperties;
         this.contentFetchProperties = contentFetchProperties;
@@ -97,6 +100,7 @@ public class OperationsStatusService {
         DeliverySafetyStatus deliverySafety = deliverySafetyService.statusForUser(userId);
         MailConfigurationStatus mail = mailStatusProvider.status();
         StorageStatusSummary storage = storageStatusReader.readStatus();
+        BackupStatusSummary backup = backupStatusReader.readStatus();
         CleanupRunSummary latestCleanup = cleanupAuditStore.findLatest().orElse(null);
         return new OperationsStatus(
             now,
@@ -107,6 +111,7 @@ public class OperationsStatusService {
             deliverySafety,
             mail,
             storage,
+            backup,
             latestCleanup);
     }
 }

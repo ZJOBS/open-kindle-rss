@@ -22,6 +22,7 @@ public abstract class PostgresIntegrationTest {
     private static final String JDBC_URL = POSTGRES.getJdbcUrl("postgres", "postgres");
     private static final Path ARTIFACT_DIRECTORY = createArtifactDirectory();
     private static final Path INSTANCE_MARKER = createInstanceMarkerPath();
+    private static final Path BACKUP_STATUS = createRuntimeDirectory().resolve("last-backup-at");
 
     protected static String jdbcUrl() {
         return JDBC_URL;
@@ -35,6 +36,10 @@ public abstract class PostgresIntegrationTest {
         return INSTANCE_MARKER;
     }
 
+    protected static Path backupStatusPath() {
+        return BACKUP_STATUS;
+    }
+
     @DynamicPropertySource
     static void registerPostgresProperties(DynamicPropertyRegistry registry) {
         registry.add("spring.datasource.url", () -> JDBC_URL);
@@ -42,6 +47,7 @@ public abstract class PostgresIntegrationTest {
         registry.add("spring.datasource.password", () -> "");
         registry.add("delivery.artifact-directory", () -> ARTIFACT_DIRECTORY.toString());
         registry.add("delivery.safety.instance-marker-file", () -> INSTANCE_MARKER.toString());
+        registry.add("operations.backup.status-file", () -> BACKUP_STATUS.toString());
         // 测试默认关闭自动轮询与自动正文抓取，避免后台 Quartz 触发影响断言；路由/手动操作仍可测试。
         registry.add("polling.enabled", () -> "false");
         registry.add("content.fetch.enabled", () -> "false");
@@ -60,9 +66,12 @@ public abstract class PostgresIntegrationTest {
     }
 
     private static Path createInstanceMarkerPath() {
+        return createRuntimeDirectory().resolve("instance-token");
+    }
+
+    private static Path createRuntimeDirectory() {
         try {
-            return Files.createTempDirectory("open-kindle-rss-test-runtime-")
-                .resolve("instance-token");
+            return Files.createTempDirectory("open-kindle-rss-test-runtime-");
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
