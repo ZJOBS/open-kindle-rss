@@ -61,7 +61,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     public static final String GENERATOR_VERSION = "epub3-java-1";
 
     /** 模板版本，写入 {@code delivery_batch.epub_template_version}。 */
-    public static final String TEMPLATE_VERSION = "v4";
+    public static final String TEMPLATE_VERSION = "v5";
 
     private static final String MIMETYPE = "application/epub+zip";
     private static final byte[] MIMETYPE_BYTES = MIMETYPE.getBytes(StandardCharsets.US_ASCII);
@@ -367,6 +367,10 @@ public class DefaultEpubGenerator implements EpubGenerator {
             writer.writeStartElement("dc", "publisher", DC_NS);
             writer.writeCharacters(PUBLISHER);
             writer.writeEndElement();
+            // EPUB 2 兼容封面声明；Kindle Send-to-Kindle 对仅 EPUB 3 cover-image 的识别不可靠。
+            writer.writeEmptyElement("meta");
+            writer.writeAttribute("name", "cover");
+            writer.writeAttribute("content", "cover-image");
             writer.writeStartElement("meta");
             writer.writeAttribute("property", "dcterms:modified");
             writer.writeCharacters(modified);
@@ -450,9 +454,31 @@ public class DefaultEpubGenerator implements EpubGenerator {
             }
             writer.writeEndElement();
             writer.writeEndElement();
+            writer.writeStartElement("nav");
+            writer.writeAttribute("epub", EPUB_OPS_NS, "type", "landmarks");
+            writer.writeAttribute("hidden", "hidden");
+            writer.writeStartElement("h2");
+            writer.writeCharacters("导航");
+            writer.writeEndElement();
+            writer.writeStartElement("ol");
+            writeLandmarkLink(writer, "cover", "text/cover.xhtml", "封面");
+            writeLandmarkLink(writer, "toc", "nav.xhtml", "目录");
+            writer.writeEndElement();
+            writer.writeEndElement();
             writer.writeEndElement();
             writer.writeEndElement();
         });
+    }
+
+    private static void writeLandmarkLink(
+        XMLStreamWriter writer, String type, String href, String title) throws XMLStreamException {
+        writer.writeStartElement("li");
+        writer.writeStartElement("a");
+        writer.writeAttribute("epub", EPUB_OPS_NS, "type", type);
+        writer.writeAttribute("href", href);
+        writer.writeCharacters(title);
+        writer.writeEndElement();
+        writer.writeEndElement();
     }
 
     private static void writeNavLink(

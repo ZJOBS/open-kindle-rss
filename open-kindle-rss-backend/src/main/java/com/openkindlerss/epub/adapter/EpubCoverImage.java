@@ -11,12 +11,12 @@ import java.util.zip.Deflater;
  * 生成确定性的 PNG 封面图。
  *
  * <p>封面不依赖系统字体或外部图片库：使用内置 5x7 点阵字形按固定比例绘制，再以 JDK {@link Deflater}
- * 编码为 24 位 RGB PNG。相同标题总是得到相同字节，不访问网络、不写入磁盘，也不包含脚本或外链。
+ * 编码为 1200x1600 的 24 位 RGB PNG。相同标题总是得到相同字节，不访问网络、不写入磁盘，也不包含脚本或外链。
  */
 final class EpubCoverImage {
 
-    static final int WIDTH = 600;
-    static final int HEIGHT = 800;
+    static final int WIDTH = 1200;
+    static final int HEIGHT = 1600;
 
     private static final byte[] PNG_SIGNATURE = {
         (byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A
@@ -39,14 +39,14 @@ final class EpubCoverImage {
         byte[] pixels = new byte[WIDTH * HEIGHT * 3];
         fillRect(pixels, 0, 0, WIDTH, HEIGHT,
             BACKGROUND_RED, BACKGROUND_GREEN, BACKGROUND_BLUE);
-        drawCenteredText(pixels, "Open Kindle RSS", 6, 292,
+        drawCenteredText(pixels, "Open Kindle RSS", 12, 584,
             INK_RED, INK_GREEN, INK_BLUE);
-        fillRect(pixels, 96, 392, WIDTH - 192, 4,
+        fillRect(pixels, 192, 784, WIDTH - 384, 8,
             ACCENT_RED, ACCENT_GREEN, ACCENT_BLUE);
         String date = title.contains(" - ")
             ? title.substring(title.lastIndexOf(" - ") + 3)
             : title;
-        drawCenteredText(pixels, date, 5, 432,
+        drawCenteredText(pixels, date, 10, 864,
             INK_RED, INK_GREEN, INK_BLUE);
         return encodePng(pixels);
     }

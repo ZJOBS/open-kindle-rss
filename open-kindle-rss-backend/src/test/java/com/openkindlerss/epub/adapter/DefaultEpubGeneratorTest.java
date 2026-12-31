@@ -81,7 +81,7 @@ class DefaultEpubGeneratorTest {
 
         assertThat(first.fileName()).isEqualTo("open-kindle-rss-2026-06-14-11111111.epub");
         assertThat(first.generatorVersion()).isEqualTo("epub3-java-1");
-        assertThat(first.templateVersion()).isEqualTo("v4");
+        assertThat(first.templateVersion()).isEqualTo("v5");
         assertThat(first.sizeBytes()).isEqualTo(first.bytes().length);
         assertThat(first.sha256()).isEqualTo(second.sha256());
         assertThat(first.bytes()).isEqualTo(second.bytes());
@@ -119,6 +119,7 @@ class DefaultEpubGeneratorTest {
             .contains("<dc:title>Open Kindle RSS - 2026-06-14</dc:title>")
             .contains("<dc:language>zh-CN</dc:language>")
             .contains("<dc:publisher>Open Kindle RSS personal edition</dc:publisher>")
+            .contains("<meta name=\"cover\" content=\"cover-image\"/>")
             .contains("<meta property=\"dcterms:modified\">2026-06-21T08:30:15Z</meta>")
             .contains("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
             .contains("<item id=\"cover-image\" href=\"images/cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>")
@@ -139,7 +140,10 @@ class DefaultEpubGeneratorTest {
             .contains(">封面</a>")
             .contains("中文标题 &lt;测试&gt;")
             .contains(">无标题</a>")
-            .contains("href=\"text/chapter-0001.xhtml\"");
+            .contains("href=\"text/chapter-0001.xhtml\"")
+            .contains("epub:type=\"landmarks\"")
+            .contains("epub:type=\"cover\"")
+            .contains("epub:type=\"toc\"");
 
         String chapter1 = utf8(entries.get("EPUB/text/chapter-0001.xhtml"));
         assertThat(chapter1)
@@ -185,8 +189,8 @@ class DefaultEpubGeneratorTest {
             (byte) 0x0D, (byte) 0x0A, (byte) 0x1A, (byte) 0x0A);
         BufferedImage coverImage = ImageIO.read(new ByteArrayInputStream(png));
         assertThat(coverImage).isNotNull();
-        assertThat(coverImage.getWidth()).isEqualTo(600);
-        assertThat(coverImage.getHeight()).isEqualTo(800);
+        assertThat(coverImage.getWidth()).isEqualTo(1200);
+        assertThat(coverImage.getHeight()).isEqualTo(1600);
     }
 
     @Test
