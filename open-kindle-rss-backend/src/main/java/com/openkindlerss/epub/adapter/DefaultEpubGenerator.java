@@ -61,7 +61,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     public static final String GENERATOR_VERSION = "epub3-java-1";
 
     /** 模板版本，写入 {@code delivery_batch.epub_template_version}。 */
-    public static final String TEMPLATE_VERSION = "v3";
+    public static final String TEMPLATE_VERSION = "v4";
 
     private static final String MIMETYPE = "application/epub+zip";
     private static final byte[] MIMETYPE_BYTES = MIMETYPE.getBytes(StandardCharsets.US_ASCII);
@@ -70,7 +70,6 @@ public class DefaultEpubGenerator implements EpubGenerator {
     private static final String DC_NS = "http://purl.org/dc/elements/1.1/";
     private static final String XHTML_NS = "http://www.w3.org/1999/xhtml";
     private static final String EPUB_OPS_NS = "http://www.idpf.org/2007/ops";
-    private static final String SVG_NS = "http://www.w3.org/2000/svg";
     private static final String PUBLISHER = "Open Kindle RSS personal edition";
     private static final String BOOK_LANGUAGE = "zh-CN";
     private static final String DEFAULT_TITLE = "无标题";
@@ -160,7 +159,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
         files.put("EPUB/package.opf", utf8(buildPackageOpf(book, bookTitle, chapters)));
         files.put("EPUB/nav.xhtml", utf8(buildNavXhtml(navigation)));
         files.put("EPUB/styles/book.css", utf8(BOOK_CSS));
-        files.put("EPUB/images/cover.svg", utf8(buildCoverSvg(bookTitle)));
+        files.put("EPUB/images/cover.png", EpubCoverImage.png(bookTitle));
         files.put("EPUB/text/cover.xhtml", utf8(buildCoverXhtml(bookTitle)));
         for (ChapterFile chapter : chapters) {
             files.put("EPUB/text/" + chapter.name(), utf8(chapter.document()));
@@ -378,8 +377,8 @@ public class DefaultEpubGenerator implements EpubGenerator {
             writeManifestItem(writer, "nav", "nav.xhtml",
                 "application/xhtml+xml", "nav");
             writeManifestItem(writer, "css", "styles/book.css", "text/css", null);
-            writeManifestItem(writer, "cover-image", "images/cover.svg",
-                "image/svg+xml", "cover-image");
+            writeManifestItem(writer, "cover-image", "images/cover.png",
+                "image/png", "cover-image");
             writeManifestItem(writer, "cover", "text/cover.xhtml",
                 "application/xhtml+xml", null);
             for (ChapterFile chapter : chapters) {
@@ -466,42 +465,6 @@ public class DefaultEpubGenerator implements EpubGenerator {
         writer.writeEndElement();
     }
 
-    private static String buildCoverSvg(String title) {
-        return writeXml(writer -> {
-            writer.writeStartElement("svg");
-            writer.writeDefaultNamespace(SVG_NS);
-            writer.writeAttribute("version", "1.1");
-            writer.writeAttribute("width", "1200");
-            writer.writeAttribute("height", "1600");
-            writer.writeAttribute("viewBox", "0 0 1200 1600");
-            writer.writeEmptyElement("rect");
-            writer.writeAttribute("x", "0");
-            writer.writeAttribute("y", "0");
-            writer.writeAttribute("width", "1200");
-            writer.writeAttribute("height", "1600");
-            writer.writeAttribute("fill", "#f7f4ec");
-            writer.writeStartElement("text");
-            writer.writeAttribute("x", "600");
-            writer.writeAttribute("y", "700");
-            writer.writeAttribute("text-anchor", "middle");
-            writer.writeAttribute("font-family", "sans-serif");
-            writer.writeAttribute("font-size", "64");
-            writer.writeAttribute("fill", "#2b2b2b");
-            writer.writeCharacters("Open Kindle RSS");
-            writer.writeEndElement();
-            writer.writeStartElement("text");
-            writer.writeAttribute("x", "600");
-            writer.writeAttribute("y", "810");
-            writer.writeAttribute("text-anchor", "middle");
-            writer.writeAttribute("font-family", "sans-serif");
-            writer.writeAttribute("font-size", "42");
-            writer.writeAttribute("fill", "#555555");
-            writer.writeCharacters(title);
-            writer.writeEndElement();
-            writer.writeEndElement();
-        });
-    }
-
     private static String buildCoverXhtml(String title) {
         return writeXml(writer -> {
             writer.writeStartElement("html");
@@ -524,7 +487,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
             writer.writeStartElement("div");
             writer.writeAttribute("class", "cover");
             writer.writeEmptyElement("img");
-            writer.writeAttribute("src", "../images/cover.svg");
+            writer.writeAttribute("src", "../images/cover.png");
             writer.writeAttribute("alt", title + " 封面");
             writer.writeEndElement();
             writer.writeEndElement();

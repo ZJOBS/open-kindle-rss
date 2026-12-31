@@ -11,6 +11,7 @@ import com.openkindlerss.epub.application.EpubBook;
 import com.openkindlerss.epub.application.EpubBuildException;
 import com.openkindlerss.epub.application.EpubContentSource;
 
+import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,8 @@ import java.util.UUID;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 
@@ -78,7 +81,7 @@ class DefaultEpubGeneratorTest {
 
         assertThat(first.fileName()).isEqualTo("open-kindle-rss-2026-06-14-11111111.epub");
         assertThat(first.generatorVersion()).isEqualTo("epub3-java-1");
-        assertThat(first.templateVersion()).isEqualTo("v3");
+        assertThat(first.templateVersion()).isEqualTo("v4");
         assertThat(first.sizeBytes()).isEqualTo(first.bytes().length);
         assertThat(first.sha256()).isEqualTo(second.sha256());
         assertThat(first.bytes()).isEqualTo(second.bytes());
@@ -91,7 +94,7 @@ class DefaultEpubGeneratorTest {
             "EPUB/package.opf",
             "EPUB/nav.xhtml",
             "EPUB/styles/book.css",
-            "EPUB/images/cover.svg",
+            "EPUB/images/cover.png",
             "EPUB/text/cover.xhtml",
             "EPUB/text/chapter-0001.xhtml",
             "EPUB/text/chapter-0002.xhtml");
@@ -118,10 +121,12 @@ class DefaultEpubGeneratorTest {
             .contains("<dc:publisher>Open Kindle RSS personal edition</dc:publisher>")
             .contains("<meta property=\"dcterms:modified\">2026-06-21T08:30:15Z</meta>")
             .contains("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
-            .contains("<item id=\"cover-image\" href=\"images/cover.svg\" media-type=\"image/svg+xml\" properties=\"cover-image\"/>")
+            .contains("<item id=\"cover-image\" href=\"images/cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>")
             .contains("<itemref idref=\"cover\"/>")
             .contains("<itemref idref=\"chapter-0001\"/>")
-            .contains("<itemref idref=\"chapter-0002\"/>");
+            .contains("<itemref idref=\"chapter-0002\"/>")
+            .doesNotContain("image/svg+xml")
+            .doesNotContain("cover.svg");
         String css = utf8(entries.get("EPUB/styles/book.css"));
         assertThat(css)
             .contains("body { margin: 0 5%; font-size: 1.25em; line-height: 1.6; }")
@@ -172,10 +177,16 @@ class DefaultEpubGeneratorTest {
         String cover = utf8(entries.get("EPUB/text/cover.xhtml"));
         assertThat(cover)
             .contains("xml:lang=\"zh-CN\" lang=\"zh-CN\"")
-            .contains("src=\"../images/cover.svg\"")
+            .contains("src=\"../images/cover.png\"")
             .contains("alt=\"Open Kindle RSS - 2026-06-14 封面\"");
-        String svg = utf8(entries.get("EPUB/images/cover.svg"));
-        assertThat(svg).contains("Open Kindle RSS").doesNotContain("<script");
+        byte[] png = entries.get("EPUB/images/cover.png");
+        assertThat(png).startsWith(
+            (byte) 0x89, (byte) 0x50, (byte) 0x4E, (byte) 0x47,
+            (byte) 0x0D, (byte) 0x0A, (byte) 0x1A, (byte) 0x0A);
+        BufferedImage coverImage = ImageIO.read(new ByteArrayInputStream(png));
+        assertThat(coverImage).isNotNull();
+        assertThat(coverImage.getWidth()).isEqualTo(600);
+        assertThat(coverImage.getHeight()).isEqualTo(800);
     }
 
     @Test

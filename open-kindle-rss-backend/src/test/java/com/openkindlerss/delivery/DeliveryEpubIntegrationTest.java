@@ -246,7 +246,7 @@ class DeliveryEpubIntegrationTest extends PostgresIntegrationTest {
             "EPUB/package.opf",
             "EPUB/nav.xhtml",
             "EPUB/styles/book.css",
-            "EPUB/images/cover.svg",
+            "EPUB/images/cover.png",
             "EPUB/text/cover.xhtml",
             "EPUB/text/chapter-0001.xhtml",
             "EPUB/text/chapter-0002.xhtml");

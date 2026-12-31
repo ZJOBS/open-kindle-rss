@@ -110,7 +110,7 @@
 | AC-07 | EPUB 生成、artifact 记录与受保护下载后端自动化通过；发送与 UI 未验证 | `DeliveryEpubIntegrationTest` 验证 `PLANNED`→`BUILDING`→`READY`、EPUB 元数据/SHA/大小/版本落库、下载响应头、artifact 篡改/缺失/元数据不完整 409/410、空快照 `EPUB_EMPTY_BATCH` 失败且无残留；`DeliveryBatchBuildServiceTest`（7 项）覆盖生成/存储失败错误码与清理；`FilesystemEpubArtifactStoreTest` 覆盖路径安全；mock `MailSender` 全程无交互；自动调度/真实 SMTP 与前端未接入；V-06/V-08/V-10 仍 TBD |
 | AC-08 | 数据库 `V5` 迁移与构建状态转换自动化通过 | `DatabaseMigrationIntegrationTest`（8 项）断言 Flyway `1,2,3,4,5` 与 `delivery_batch` EPUB 元数据列类型/可空/中文注释/`ck_delivery_batch_epub_size`；`DeliveryBatchIntegrationTest` 既有幂等/唯一键/快照稳定/租约测试保持通过；`DeliveryEpubIntegrationTest` 覆盖构建条件完成与失败路径 |
 | SEC-01 | EPUB 下载认证、用户隔离与路径防护自动化通过 | `DeliveryEpubIntegrationTest` 验证下载端点未认证 401、他人批次 404 `DELIVERY_BATCH_NOT_FOUND`、所有者未就绪 409；响应/错误不包含 `artifactLocation` 或存储根目录；`FilesystemEpubArtifactStoreTest` 验证绝对路径/`..`/反斜杠/符号链接拒绝；真实反向代理/容器权限未验证 |
-| SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面 SVG 无脚本；真实 Kindle 阅读器行为未验证 |
+| SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面为内置确定性 PNG（签名与 600x800 尺寸校验，不含 SVG）；真实 Kindle 阅读器行为未验证 |
 | SEC-04 | 下载不暴露存储路径、构建/下载不发送邮件自动化通过；独立日志审查未执行 | `DeliveryEpubIntegrationTest` 断言详情/下载/错误响应不含 `artifact_location`/目录/完整正文，mock `MailSender` 无交互；`DeliveryPropertiesTest`/`EpubPropertiesTest` 覆盖配置范围；`DeliveryBatchBuildService` 失败日志仅记录批次 ID/错误码/异常类型；独立日志审计与真实 SMTP 未执行 |
 
 ## 10.4 阶段 6 当前覆盖（截至 2026-12-24，不代表首版验收）
