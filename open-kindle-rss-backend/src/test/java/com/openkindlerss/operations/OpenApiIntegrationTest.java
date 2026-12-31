@@ -54,6 +54,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/filter-rules",
             "/api/v1/delivery/batches",
             "/api/v1/operations/status",
+            "/api/v1/operations/diagnostics",
             "/api/v1/operations/delivery-safety",
             "/api/v1/operations/privacy/deletion-preview"
         }) {
@@ -136,6 +137,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "/api/v1/delivery/batches/{id}/send",
             "/api/v1/delivery/batches/{id}/download",
             "/api/v1/operations/status",
+            "/api/v1/operations/diagnostics",
             "/api/v1/operations/delivery-safety",
             "/api/v1/operations/delivery-safety/pause",
             "/api/v1/operations/delivery-safety/resume",
@@ -203,6 +205,11 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
             "CleanupCategoryResult",
             "CleanupApplyRequest",
             "OperationsStatus",
+            "OperationsDiagnostics",
+            "ApplicationInfo",
+            "DatabaseStatusSummary",
+            "MigrationStatusSummary",
+            "HealthStatusSummary",
             "SchedulerStatus",
             "AutomationFlags",
             "FeedSourceStatusSummary",
@@ -235,6 +242,7 @@ class OpenApiIntegrationTest extends PostgresIntegrationTest {
         assertThat(hasCookieSecurity(paths.path("/api/v1/auth/me").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/catalog/discover").path("post"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/status").path("get"))).isTrue();
+        assertThat(hasCookieSecurity(paths.path("/api/v1/operations/diagnostics").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety").path("get"))).isTrue();
         assertThat(hasCookieSecurity(paths.path("/api/v1/operations/delivery-safety/pause").path("post")))
             .isTrue();

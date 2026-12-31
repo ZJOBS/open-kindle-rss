@@ -1317,6 +1317,30 @@
         } ]
       }
     },
+    "/api/v1/operations/diagnostics" : {
+      "get" : {
+        "tags" : [ "运维与恢复" ],
+        "summary" : "读取脱敏运维诊断摘要",
+        "description" : "只读汇总应用名称/构建版本/Java 版本、数据库可达性与产品版本、Flyway 当前迁移版本/已应用数与待应用数/是否最新、liveness/readiness 健康探针状态码、Quartz 调度器状态及既有运维状态摘要；不包含邮箱、正文、令牌、敏感密钥、JDBC 连接串、完整 URL、存储路径或异常详情，不公开 Actuator 明细端点，不修改任何状态；各观测点读取失败时独立降级。",
+        "operationId" : "getOperationsDiagnostics",
+        "parameters" : [ ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OperationsDiagnostics"
+                }
+              }
+            }
+          }
+        },
+        "security" : [ {
+          "cookieSession" : [ ]
+        } ]
+      }
+    },
     "/api/v1/operations/delivery-safety" : {
       "get" : {
         "tags" : [ "运维与恢复" ],
@@ -3760,6 +3784,115 @@
             "type" : "integer",
             "format" : "int32",
             "description" : "将删除的 EPUB artifact 文件数量"
+          }
+        }
+      },
+      "ApplicationInfo" : {
+        "type" : "object",
+        "description" : "应用名称、构建版本与 Java 运行时版本摘要",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "description" : "应用名称"
+          },
+          "version" : {
+            "type" : "string",
+            "description" : "应用构建版本；无法读取时为 unknown"
+          },
+          "javaVersion" : {
+            "type" : "string",
+            "description" : "Java 运行时版本"
+          }
+        }
+      },
+      "DatabaseStatusSummary" : {
+        "type" : "object",
+        "description" : "数据库可达性与产品版本摘要；不暴露连接串、用户名或密码",
+        "properties" : {
+          "available" : {
+            "type" : "boolean",
+            "description" : "是否成功读取数据库连接元数据"
+          },
+          "productName" : {
+            "type" : "string",
+            "description" : "数据库产品名称；不可用时为 null"
+          },
+          "productVersion" : {
+            "type" : "string",
+            "description" : "数据库产品版本；不可用时为 null"
+          }
+        }
+      },
+      "HealthStatusSummary" : {
+        "type" : "object",
+        "description" : "liveness 与 readiness 健康探针状态码摘要；不含健康明细",
+        "properties" : {
+          "livenessStatus" : {
+            "type" : "string",
+            "description" : "liveness 探针状态码"
+          },
+          "readinessStatus" : {
+            "type" : "string",
+            "description" : "readiness 探针状态码"
+          }
+        }
+      },
+      "MigrationStatusSummary" : {
+        "type" : "object",
+        "description" : "数据库迁移状态摘要；不暴露脚本路径或连接信息",
+        "properties" : {
+          "available" : {
+            "type" : "boolean",
+            "description" : "是否成功读取迁移信息"
+          },
+          "currentVersion" : {
+            "type" : "string",
+            "description" : "当前已应用的最新迁移版本；无已应用迁移或不可用时为 null"
+          },
+          "appliedCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "已应用迁移数量；不可用时为 0"
+          },
+          "pendingCount" : {
+            "type" : "integer",
+            "format" : "int32",
+            "description" : "待应用迁移数量；不可用时为 0"
+          },
+          "upToDate" : {
+            "type" : "boolean",
+            "description" : "迁移信息可读且待应用迁移数量为 0 时为 true"
+          }
+        }
+      },
+      "OperationsDiagnostics" : {
+        "type" : "object",
+        "description" : "脱敏运维诊断摘要；仅含版本、状态码、计数与布尔标志，不含邮箱、正文、令牌、凭据或路径",
+        "properties" : {
+          "observedAt" : {
+            "type" : "string",
+            "format" : "date-time",
+            "description" : "诊断摘要生成时间（UTC）"
+          },
+          "application" : {
+            "$ref" : "#/components/schemas/ApplicationInfo",
+            "description" : "应用名称、构建版本与 Java 运行时版本摘要"
+          },
+          "database" : {
+            "$ref" : "#/components/schemas/DatabaseStatusSummary",
+            "description" : "数据库可达性与产品版本摘要；不暴露连接信息"
+          },
+          "migrations" : {
+            "$ref" : "#/components/schemas/MigrationStatusSummary",
+            "description" : "数据库迁移版本与是否最新摘要；不暴露脚本路径"
+          },
+          "health" : {
+            "$ref" : "#/components/schemas/HealthStatusSummary",
+            "description" : "liveness 与 readiness 探针状态码摘要"
+          },
+          "status" : {
+            "$ref" : "#/components/schemas/OperationsStatus",
+            "description" : "既有运维状态与指标摘要；读取失败时为 null"
           }
         }
       },

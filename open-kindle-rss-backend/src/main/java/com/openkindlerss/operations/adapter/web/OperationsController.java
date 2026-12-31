@@ -7,6 +7,8 @@ import com.openkindlerss.delivery.application.DeliverySafetyStatus;
 import com.openkindlerss.identity.application.AuthenticatedSession;
 import com.openkindlerss.operations.application.CleanupRunReport;
 import com.openkindlerss.operations.application.OperationsCleanupService;
+import com.openkindlerss.operations.application.OperationsDiagnostics;
+import com.openkindlerss.operations.application.OperationsDiagnosticsService;
 import com.openkindlerss.operations.application.OperationsStatus;
 import com.openkindlerss.operations.application.OperationsStatusService;
 import com.openkindlerss.operations.application.PrivacyDeletionPreview;
@@ -47,6 +49,7 @@ public class OperationsController {
     private final RecoveryService recoveryService;
     private final OperationsCleanupService cleanupService;
     private final OperationsStatusService statusService;
+    private final OperationsDiagnosticsService diagnosticsService;
     private final UserPrivacyDeletionService privacyDeletionService;
 
     public OperationsController(
@@ -55,12 +58,14 @@ public class OperationsController {
         RecoveryService recoveryService,
         OperationsCleanupService cleanupService,
         OperationsStatusService statusService,
+        OperationsDiagnosticsService diagnosticsService,
         UserPrivacyDeletionService privacyDeletionService) {
         this.safetyService = safetyService;
         this.backlogService = backlogService;
         this.recoveryService = recoveryService;
         this.cleanupService = cleanupService;
         this.statusService = statusService;
+        this.diagnosticsService = diagnosticsService;
         this.privacyDeletionService = privacyDeletionService;
     }
 
@@ -75,6 +80,18 @@ public class OperationsController {
             + "不公开 Actuator 详细指标，不修改任何状态。")
     OperationsStatus getOperationsStatus(AuthenticatedSession session) {
         return statusService.statusForUser(session.userId());
+    }
+
+    @GetMapping("/diagnostics")
+    @Operation(
+        operationId = "getOperationsDiagnostics",
+        summary = "读取脱敏运维诊断摘要",
+        description = "只读汇总应用名称/构建版本/Java 版本、数据库可达性与产品版本、Flyway 当前迁移版本/"
+            + "已应用数与待应用数/是否最新、liveness/readiness 健康探针状态码、Quartz 调度器状态及既有"
+            + "运维状态摘要；不包含邮箱、正文、令牌、敏感密钥、JDBC 连接串、完整 URL、存储路径或异常"
+            + "详情，不公开 Actuator 明细端点，不修改任何状态；各观测点读取失败时独立降级。")
+    OperationsDiagnostics getOperationsDiagnostics(AuthenticatedSession session) {
+        return diagnosticsService.diagnosticsForUser(session.userId());
     }
 
     @GetMapping("/delivery-safety")
