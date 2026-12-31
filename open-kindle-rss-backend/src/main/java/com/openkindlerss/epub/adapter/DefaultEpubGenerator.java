@@ -61,7 +61,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     public static final String GENERATOR_VERSION = "epub3-java-1";
 
     /** 模板版本，写入 {@code delivery_batch.epub_template_version}。 */
-    public static final String TEMPLATE_VERSION = "v1";
+    public static final String TEMPLATE_VERSION = "v3";
 
     private static final String MIMETYPE = "application/epub+zip";
     private static final byte[] MIMETYPE_BYTES = MIMETYPE.getBytes(StandardCharsets.US_ASCII);
@@ -72,6 +72,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     private static final String EPUB_OPS_NS = "http://www.idpf.org/2007/ops";
     private static final String SVG_NS = "http://www.w3.org/2000/svg";
     private static final String PUBLISHER = "Open Kindle RSS personal edition";
+    private static final String BOOK_LANGUAGE = "zh-CN";
     private static final String DEFAULT_TITLE = "无标题";
     private static final LocalDateTime ZIP_TIME = LocalDateTime.of(2000, 1, 1, 0, 0, 0);
     private static final DateTimeFormatter MODIFIED_FORMAT =
@@ -79,7 +80,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     private static final DateTimeFormatter DISPLAY_TIME =
         DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(ZoneOffset.UTC);
     private static final String BOOK_CSS = """
-        body { margin: 0 5%; line-height: 1.6; }
+        body { margin: 0 5%; font-size: 1.25em; line-height: 1.6; }
         h1 { font-size: 1.5em; line-height: 1.3; margin: 0 0 0.8em; }
         h2, h3, h4, h5, h6 { line-height: 1.35; }
         p { margin: 0 0 0.75em; }
@@ -308,7 +309,8 @@ public class DefaultEpubGenerator implements EpubGenerator {
         StringBuilder builder = new StringBuilder(512);
         builder.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         builder.append("<html xmlns=\"").append(XHTML_NS)
-            .append("\" xml:lang=\"und\" lang=\"und\">\n");
+            .append("\" xml:lang=\"").append(BOOK_LANGUAGE)
+            .append("\" lang=\"").append(BOOK_LANGUAGE).append("\">\n");
         builder.append("<head>\n");
         builder.append("<meta charset=\"utf-8\"/>\n");
         builder.append("<title>").append(escapedTitle).append("</title>\n");
@@ -361,7 +363,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
             writer.writeCharacters(title);
             writer.writeEndElement();
             writer.writeStartElement("dc", "language", DC_NS);
-            writer.writeCharacters("und");
+            writer.writeCharacters(BOOK_LANGUAGE);
             writer.writeEndElement();
             writer.writeStartElement("dc", "publisher", DC_NS);
             writer.writeCharacters(PUBLISHER);
@@ -422,8 +424,8 @@ public class DefaultEpubGenerator implements EpubGenerator {
             writer.writeStartElement("html");
             writer.writeDefaultNamespace(XHTML_NS);
             writer.writeNamespace("epub", EPUB_OPS_NS);
-            writer.writeAttribute("xml", XMLConstants.XML_NS_URI, "lang", "und");
-            writer.writeAttribute("lang", "und");
+            writer.writeAttribute("xml", XMLConstants.XML_NS_URI, "lang", BOOK_LANGUAGE);
+            writer.writeAttribute("lang", BOOK_LANGUAGE);
             writer.writeStartElement("head");
             writer.writeEmptyElement("meta");
             writer.writeAttribute("charset", "utf-8");
@@ -504,8 +506,8 @@ public class DefaultEpubGenerator implements EpubGenerator {
         return writeXml(writer -> {
             writer.writeStartElement("html");
             writer.writeDefaultNamespace(XHTML_NS);
-            writer.writeAttribute("xml", XMLConstants.XML_NS_URI, "lang", "und");
-            writer.writeAttribute("lang", "und");
+            writer.writeAttribute("xml", XMLConstants.XML_NS_URI, "lang", BOOK_LANGUAGE);
+            writer.writeAttribute("lang", BOOK_LANGUAGE);
             writer.writeStartElement("head");
             writer.writeEmptyElement("meta");
             writer.writeAttribute("charset", "utf-8");

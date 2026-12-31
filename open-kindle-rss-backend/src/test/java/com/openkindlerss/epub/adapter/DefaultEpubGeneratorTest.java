@@ -78,7 +78,7 @@ class DefaultEpubGeneratorTest {
 
         assertThat(first.fileName()).isEqualTo("open-kindle-rss-2026-06-14-11111111.epub");
         assertThat(first.generatorVersion()).isEqualTo("epub3-java-1");
-        assertThat(first.templateVersion()).isEqualTo("v1");
+        assertThat(first.templateVersion()).isEqualTo("v3");
         assertThat(first.sizeBytes()).isEqualTo(first.bytes().length);
         assertThat(first.sha256()).isEqualTo(second.sha256());
         assertThat(first.bytes()).isEqualTo(second.bytes());
@@ -114,7 +114,7 @@ class DefaultEpubGeneratorTest {
             .contains("version=\"3.0\"")
             .contains("<dc:identifier id=\"pub-id\">urn:uuid:" + BATCH_ID + "</dc:identifier>")
             .contains("<dc:title>Open Kindle RSS - 2026-06-14</dc:title>")
-            .contains("<dc:language>und</dc:language>")
+            .contains("<dc:language>zh-CN</dc:language>")
             .contains("<dc:publisher>Open Kindle RSS personal edition</dc:publisher>")
             .contains("<meta property=\"dcterms:modified\">2026-06-21T08:30:15Z</meta>")
             .contains("<item id=\"nav\" href=\"nav.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
@@ -122,8 +122,14 @@ class DefaultEpubGeneratorTest {
             .contains("<itemref idref=\"cover\"/>")
             .contains("<itemref idref=\"chapter-0001\"/>")
             .contains("<itemref idref=\"chapter-0002\"/>");
+        String css = utf8(entries.get("EPUB/styles/book.css"));
+        assertThat(css)
+            .contains("body { margin: 0 5%; font-size: 1.25em; line-height: 1.6; }")
+            .contains(".article-meta, .article-link, .content-notice, .article-continuation {")
+            .contains("font-size: 0.9em;");
         String nav = utf8(entries.get("EPUB/nav.xhtml"));
         assertThat(nav)
+            .contains("xml:lang=\"zh-CN\" lang=\"zh-CN\"")
             .contains("epub:type=\"toc\"")
             .contains(">封面</a>")
             .contains("中文标题 &lt;测试&gt;")
@@ -132,6 +138,7 @@ class DefaultEpubGeneratorTest {
 
         String chapter1 = utf8(entries.get("EPUB/text/chapter-0001.xhtml"));
         assertThat(chapter1)
+            .contains("xml:lang=\"zh-CN\" lang=\"zh-CN\"")
             .contains("<h1 class=\"article-title\">中文标题 &lt;测试&gt;</h1>")
             .contains("来源：来源 A")
             .contains("作者：作者甲")
@@ -164,6 +171,7 @@ class DefaultEpubGeneratorTest {
 
         String cover = utf8(entries.get("EPUB/text/cover.xhtml"));
         assertThat(cover)
+            .contains("xml:lang=\"zh-CN\" lang=\"zh-CN\"")
             .contains("src=\"../images/cover.svg\"")
             .contains("alt=\"Open Kindle RSS - 2026-06-14 封面\"");
         String svg = utf8(entries.get("EPUB/images/cover.svg"));

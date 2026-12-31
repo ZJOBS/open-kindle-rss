@@ -33,7 +33,7 @@ book.epub (ZIP)
 - 包含 `dcterms:modified`、唯一 identifier、required package properties 和 navigation manifest 项。
 - Cover 指向 manifest 中 cover-image 属性资源；封面样式与品牌素材可后续定制。
 
-阶段 5.3 实现细节：OPF 版本 `3.0`，唯一 identifier 为 `urn:uuid:{batchId}`，title 为 `Open Kindle RSS - {windowStart 在计划时区的本地日期}`，语言固定 `und`（不推断来源语言），publisher 为 `Open Kindle RSS personal edition`，`dcterms:modified` 取批次 `createdAt` 截断到 UTC 秒（`yyyy-MM-dd'T'HH:mm:ss'Z'`）。manifest 登记 `nav`（`properties="nav"`）、`css`、`cover-image`（`properties="cover-image"`）、`cover` 与各章节；spine 顺序为封面、`nav`（`linear="no"`，使章节“返回目录”链接符合 EPUB 3 引用约束）与全部章节。章节内的作者逐篇展示，不作为 package `dc:creator` 汇总。
+阶段 5.3 实现细节：OPF 版本 `3.0`，唯一 identifier 为 `urn:uuid:{batchId}`，title 为 `Open Kindle RSS - {windowStart 在计划时区的本地日期}`，publisher 为 `Open Kindle RSS personal edition`，`dcterms:modified` 取批次 `createdAt` 截断到 UTC 秒（`yyyy-MM-dd'T'HH:mm:ss'Z'`）。语言元数据自模板 `v3` 起使用本项目候选默认 `zh-CN`（写入 `dc:language` 与 nav/cover/chapter 的 `xml:lang`/`lang`）；原 `und` 是 Kindle Send-to-Kindle 转换常见失败原因，可能触发退信或不可重排等可读性问题。来源语言自动识别/可配置及多语言内容语义仍为 TBD，当前不推断来源语言。manifest 登记 `nav`（`properties="nav"`）、`css`、`cover-image`（`properties="cover-image"`）、`cover` 与各章节；spine 顺序为封面、`nav`（`linear="no"`，使章节“返回目录”链接符合 EPUB 3 引用约束）与全部章节。章节内的作者逐篇展示，不作为 package `dc:creator` 汇总。
 
 ## 4. 章节内容
 
@@ -67,7 +67,7 @@ book.epub (ZIP)
 - EPUB 只使用 BatchItem 快照和与批次绑定的正文版本生成；重复运行应得到语义相同的内容，容器时间戳可归一以便哈希稳定。
 - 记录 epub_sha256、文件大小、生成器版本和模板版本。下载和投递引用相同 artifact；如果不持久存文件，应能从稳定快照重新生成相同内容。
 
-阶段 5.3 实现细节：EPUB 文件名为 `open-kindle-rss-{窗口起始本地日期}-{batchId 前 8 位}.epub`；ZIP 条目时间统一归一为 `2000-01-01T00:00:00`，`dcterms:modified` 由批次 `createdAt` 稳定派生，同一书稿重跑得到相同字节与 SHA-256。构建完成后在 `delivery_batch` 记录 `epub_filename`、`epub_sha256`、`epub_size_bytes`（迁移 `V5`）、`epub_generator_version=epub3-java-1`、`epub_template_version=v1` 与不通过 API 暴露的相对 `artifact_location`。artifact 默认写入 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并使用 `app_data` 卷），采用 `<batchId>/<随机尝试>.epub` 独立路径、同目录临时文件 + 原子移动写入，拒绝绝对路径、反斜杠、空字符、越界路径与符号链接读取；每次构建尝试独立文件名避免租约丢失或完成失败清理时误删新持有者产物。读取时重新校验大小与 SHA-256。
+阶段 5.3 实现细节：EPUB 文件名为 `open-kindle-rss-{窗口起始本地日期}-{batchId 前 8 位}.epub`；ZIP 条目时间统一归一为 `2000-01-01T00:00:00`，`dcterms:modified` 由批次 `createdAt` 稳定派生，同一书稿重跑得到相同字节与 SHA-256。构建完成后在 `delivery_batch` 记录 `epub_filename`、`epub_sha256`、`epub_size_bytes`（迁移 `V5`）、`epub_generator_version=epub3-java-1`、`epub_template_version=v3` 与不通过 API 暴露的相对 `artifact_location`。2026-12-31 实机阅读反馈：首封真实投递 EPUB 在 Kindle 端显示为固定版式 PDF 且默认字号偏小。据此 `book.css` 正文由未显式字号调整为相对字号 `1.25em`（模板 `v2`，不引入固定 px，保留设备字号缩放），并将 OPF/XHTML 语言元数据由 `und` 改为候选默认 `zh-CN`（模板 `v3`，`und` 是 Kindle 个人文档转换常见失败原因，可能造成退信或不可重排）；既有已构建批次的 `v1`/`v2` 产物不自动重建，后续新构建使用 `v3`。artifact 默认写入 `delivery.artifact-directory`（`DELIVERY_ARTIFACT_DIR`，默认 `data/epubs`；Compose 注入 `/var/lib/open-kindle-rss/epubs` 并使用 `app_data` 卷），采用 `<batchId>/<随机尝试>.epub` 独立路径、同目录临时文件 + 原子移动写入，拒绝绝对路径、反斜杠、空字符、越界路径与符号链接读取；每次构建尝试独立文件名避免租约丢失或完成失败清理时误删新持有者产物。读取时重新校验大小与 SHA-256。
 
 ## 7. 校验与实机验证
 
@@ -75,7 +75,7 @@ book.epub (ZIP)
 
 验收需在至少一个目标 Kindle 投递端到端：邮件接收、转换、目录、字体缩放、长文、中文标题、图片、链接、缺失正文回退和不同文章数量。设备端结果记录在 docs/17-implementation-status.md；未验证时不能宣称完全兼容 Kindle。
 
-阶段 5.3 实际证据：生成器在返回前执行 `EpubValidator` 内存结构校验（mimetype 第一项且 STORED、ZIP 路径安全、XML 良构、container/OPF manifest/spine 项存在、nav 与章节本地链接可解析）；`EpubCheckValidationTest` 使用固定版本 `org.w3c:epubcheck:5.4.0` API 对生成器产物执行真实校验，断言 fatal/error/warning 均为 0；`DeliveryEpubIntegrationTest` 对经 HTTP 下载的产物再次运行 EPUBCheck 并断言 0 错误/警告。阶段 6 已用 mock `MailSender` 与本地 GreenMail SMTP sink 自动化验证 MIME EPUB 附件投递与 Message-ID 记录；真实外部 SMTP 发送、Send-to-Kindle 转换与目标 Kindle 设备阅读尚未执行（阻塞见 docs/17）。
+阶段 5.3 实际证据：生成器在返回前执行 `EpubValidator` 内存结构校验（mimetype 第一项且 STORED、ZIP 路径安全、XML 良构、container/OPF manifest/spine 项存在、nav 与章节本地链接可解析）；`EpubCheckValidationTest` 使用固定版本 `org.w3c:epubcheck:5.4.0` API 对生成器产物执行真实校验，断言 fatal/error/warning 均为 0；`DeliveryEpubIntegrationTest` 对经 HTTP 下载的产物再次运行 EPUBCheck 并断言 0 错误/警告。阶段 6 已用 mock `MailSender` 与本地 GreenMail SMTP sink 自动化验证 MIME EPUB 附件投递与 Message-ID 记录；2026-12-31 已通过真实外部 SMTP 成功发送测试 EPUB 并由用户确认在目标 Kindle 收到，但设备端先将该书写显示为固定版式 PDF 且字号偏小；据此已调整 `book.css` 为 `v2`、语言元数据为 `v3`（`zh-CN`），`v3` 的重新生成与设备端可重排/字号验证记录见 docs/17，真实长期 Send-to-Kindle 兼容性与原版设备行为仍见 docs/17 阻塞项。
 
 ## 8. 与邮件投递的关系
 
