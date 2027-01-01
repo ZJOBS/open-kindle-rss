@@ -56,6 +56,14 @@ class SafeFeedFetcherTest {
     }
 
     @Test
+    void preservesCharsetWhenNormalizingResponseContentType() {
+        assertThat(SafeFeedFetcher.normalizeResponseContentType("text/xml;charset=UTF-8"))
+            .isEqualTo("text/xml; charset=UTF-8");
+        assertThat(SafeFeedFetcher.normalizeResponseContentType("text/html; charset=gbk"))
+            .isEqualTo("text/html; charset=gbk");
+    }
+
+    @Test
     void rejectsRedirectToPrivateAddressAndHttpsDowngrade() {
         SafeFeedFetcher privateTarget = new SafeFeedFetcher(
             properties,

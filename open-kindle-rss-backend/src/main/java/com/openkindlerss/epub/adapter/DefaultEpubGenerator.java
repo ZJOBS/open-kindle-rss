@@ -8,6 +8,7 @@ import com.openkindlerss.epub.application.EpubBook;
 import com.openkindlerss.epub.application.EpubBuildException;
 import com.openkindlerss.epub.application.EpubContentSource;
 import com.openkindlerss.epub.application.EpubGenerator;
+import com.openkindlerss.epub.application.EpubImage;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -49,8 +50,9 @@ import org.springframework.stereotype.Component;
  * <p>生成器只读取批次不可变书稿输入，不访问网络、不调用邮件发送。ZIP 第一项为 STORED 的
  * {@code mimetype}，其余资源使用 POSIX 相对路径；所有 ZIP 条目时间与 {@code dcterms:modified}
  * 均由批次稳定字段派生，保证同一书稿重跑得到相同字节与 SHA-256。生成后执行内存结构校验，
- * 包含 mimetype 位置/压缩方式、XML 良构、OPF manifest/spine 与 nav 本地链接；EPUBCheck 作为
- * 测试/验收工具独立运行。
+ * 包含 mimetype 位置/压缩方式、XML 良构、OPF manifest/spine、nav 本地链接与本地图片引用；
+ * 正文图片仅来自批次不可变快照，按内容哈希命名并登记到 OPF manifest，不访问网络。
+ * EPUBCheck 作为测试/验收工具独立运行。
  *
  * @author zhangjie
  */
@@ -61,7 +63,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
     public static final String GENERATOR_VERSION = "epub3-java-1";
 
     /** 模板版本，写入 {@code delivery_batch.epub_template_version}。 */
-    public static final String TEMPLATE_VERSION = "v5";
+    public static final String TEMPLATE_VERSION = "v7";
 
     private static final String MIMETYPE = "application/epub+zip";
     private static final byte[] MIMETYPE_BYTES = MIMETYPE.getBytes(StandardCharsets.US_ASCII);
@@ -122,6 +124,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
 
         String bookTitle = bookTitle(book);
         String fileName = fileName(book);
+        Map<String, EpubImage> imageResources = collectImageResources(book);
         List<NavEntry> navigation = new ArrayList<>();
         List<ChapterFile> chapters = new ArrayList<>();
         int chapterNumber = 1;
@@ -129,8 +132,9 @@ public class DefaultEpubGenerator implements EpubGenerator {
             String title = displayTitle(article.title());
             List<String> blocks = new ArrayList<>(articleHeader(article, title));
             if (article.contentSource() == EpubContentSource.FULL_TEXT) {
+                Map<String, String> embeddedImages = embeddedImages(article);
                 blocks.addAll(EpubHtmlRenderer.renderFullText(
-                    article.content(), "正文内容为空或不可用。"));
+                    article.content(), "正文内容为空或不可用。", embeddedImages));
             } else {
                 blocks.addAll(EpubHtmlRenderer.renderSummary(
                     article.content(), "（无可用摘要，请查看原文链接）"));
@@ -148,7 +152,7 @@ public class DefaultEpubGenerator implements EpubGenerator {
             navigation.add(new NavEntry(title, firstHref));
         }
 
-        int totalEntries = 7 + chapters.size();
+        int totalEntries = 7 + chapters.size() + imageResources.size();
         if (totalEntries > epubProperties.getMaxZipEntries()) {
             throw new EpubBuildException(
                 "EPUB_LIMIT_EXCEEDED", "EPUB ZIP entry count exceeds configured limit");
@@ -156,11 +160,15 @@ public class DefaultEpubGenerator implements EpubGenerator {
 
         Map<String, byte[]> files = new LinkedHashMap<>();
         files.put("META-INF/container.xml", utf8(buildContainerXml()));
-        files.put("EPUB/package.opf", utf8(buildPackageOpf(book, bookTitle, chapters)));
+        files.put("EPUB/package.opf",
+            utf8(buildPackageOpf(book, bookTitle, chapters, imageResources)));
         files.put("EPUB/nav.xhtml", utf8(buildNavXhtml(navigation)));
         files.put("EPUB/styles/book.css", utf8(BOOK_CSS));
         files.put("EPUB/images/cover.png", EpubCoverImage.png(bookTitle));
         files.put("EPUB/text/cover.xhtml", utf8(buildCoverXhtml(bookTitle)));
+        for (EpubImage image : imageResources.values()) {
+            files.put("EPUB/images/" + image.resourceName(), image.bytesCopy());
+        }
         for (ChapterFile chapter : chapters) {
             files.put("EPUB/text/" + chapter.name(), utf8(chapter.document()));
         }
@@ -184,6 +192,40 @@ public class DefaultEpubGenerator implements EpubGenerator {
             bytes.length,
             GENERATOR_VERSION,
             TEMPLATE_VERSION);
+    }
+
+    /**
+     * 汇总全书已验证图片资源并按内容哈希去重；资源名与哈希不一致时拒绝生成。
+     */
+    private static Map<String, EpubImage> collectImageResources(EpubBook book) {
+        Map<String, EpubImage> resources = new LinkedHashMap<>();
+        for (EpubArticle article : book.articles()) {
+            for (EpubImage image : article.images()) {
+                String actualHash = sha256Hex(image.bytes());
+                if (!actualHash.equals(image.contentHash())) {
+                    throw new EpubBuildException(
+                        "EPUB_GENERATION_FAILED", "EPUB image content hash mismatch");
+                }
+                EpubImage existing = resources.putIfAbsent(image.contentHash(), image);
+                if (existing != null && !existing.mediaType().equals(image.mediaType())) {
+                    throw new EpubBuildException(
+                        "EPUB_GENERATION_FAILED", "EPUB image media type conflict");
+                }
+            }
+        }
+        return resources;
+    }
+
+    /**
+     * 生成单篇文章内原始图片地址到本地章节相对路径的映射。
+     */
+    private static Map<String, String> embeddedImages(EpubArticle article) {
+        Map<String, String> embedded = new LinkedHashMap<>();
+        for (EpubImage image : article.images()) {
+            String localSrc = "../images/" + image.resourceName();
+            embedded.putIfAbsent(image.sourceUrl(), localSrc);
+        }
+        return embedded;
     }
 
     private static String bookTitle(EpubBook book) {
@@ -343,7 +385,10 @@ public class DefaultEpubGenerator implements EpubGenerator {
     }
 
     private static String buildPackageOpf(
-        EpubBook book, String title, List<ChapterFile> chapters) {
+        EpubBook book,
+        String title,
+        List<ChapterFile> chapters,
+        Map<String, EpubImage> imageResources) {
         String modified = MODIFIED_FORMAT.format(
             book.createdAt().truncatedTo(ChronoUnit.SECONDS));
         return writeXml(writer -> {
@@ -385,6 +430,14 @@ public class DefaultEpubGenerator implements EpubGenerator {
                 "image/png", "cover-image");
             writeManifestItem(writer, "cover", "text/cover.xhtml",
                 "application/xhtml+xml", null);
+            for (EpubImage image : imageResources.values()) {
+                writeManifestItem(
+                    writer,
+                    "img-" + image.contentHash(),
+                    "images/" + image.resourceName(),
+                    image.mediaType(),
+                    null);
+            }
             for (ChapterFile chapter : chapters) {
                 String id = chapter.name().substring(0, chapter.name().length() - ".xhtml".length());
                 writeManifestItem(writer, id, "text/" + chapter.name(),
@@ -558,6 +611,15 @@ public class DefaultEpubGenerator implements EpubGenerator {
 
     private static byte[] utf8(String value) {
         return value.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        byte[] digest = sha256(bytes);
+        StringBuilder builder = new StringBuilder(digest.length * 2);
+        for (byte value : digest) {
+            builder.append(String.format(Locale.ROOT, "%02x", value & 0xff));
+        }
+        return builder.toString();
     }
 
     private static byte[] sha256(byte[] bytes) {

@@ -27,7 +27,8 @@ public interface ArticleContentStore {
         String ownerId, Instant now, Duration leaseDuration, int limit);
 
     /**
-     * 保存成功提取的净化正文，并更新条目的内容哈希。
+     * 保存成功提取的净化正文与通过校验的正文图片，并更新条目的内容哈希。
+     * 同一事务内替换该条目既有图片。
      */
     void markReady(
         UUID entryId,
@@ -37,7 +38,8 @@ public interface ArticleContentStore {
         String extractorName,
         String processorVersion,
         byte[] contentHash,
-        Instant fetchedAt);
+        Instant fetchedAt,
+        List<ArticleImage> images);
 
     /**
      * 临时失败进入 RETRY_WAIT。

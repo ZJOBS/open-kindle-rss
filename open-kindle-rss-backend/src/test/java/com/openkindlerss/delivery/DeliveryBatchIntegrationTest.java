@@ -97,12 +97,14 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
         jdbcTemplate.update("UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
+        jdbcTemplate.update("DELETE FROM app.delivery_batch_item_image");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
         jdbcTemplate.update("DELETE FROM app.delivery_backlog_release");
         jdbcTemplate.update("DELETE FROM app.delivery_plan");
         jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.favorite");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.subscription");
         jdbcTemplate.update("DELETE FROM app.poll_run");
@@ -811,6 +813,79 @@ class DeliveryBatchIntegrationTest extends PostgresIntegrationTest {
         batchService.cancel(userId, cancelledBatchId);
         assertThat(buildService.claimNext("owner-c", t1.plusSeconds(201))).isEmpty();
         verifyNoInteractions(mailSender);
+    }
+
+    @Test
+    void manualBatchSnapshotsArticleImagesImmutably() throws Exception {
+        UserSession alice = createUserWithSession("alice-images");
+        String csrf = csrfTokenFor(alice);
+        putPlan(alice, csrf,
+            "{\"enabled\":true,\"kindleEmail\":\"alice@kindle.example\","
+                + "\"timezone\":\"America/New_York\",\"localTime\":\"08:00\"}")
+            .andExpect(status().isOk());
+        UUID source = insertSource("Image Source");
+        subscribe(alice.userId(), source, true);
+        UUID entry = insertEntry(
+            source, "Image Entry", "Author", "Summary", "https://example.test/image-entry",
+            "2026-06-15T10:00:00Z", "2026-06-15T10:00:00Z");
+        String imageUrl = "https://images.example.test/a.png";
+        insertContent(
+            entry, "READY",
+            "<p>正文</p><img src=\"" + imageUrl + "\" alt=\"图\"/>", "正文");
+
+        byte[] payload = new byte[] {
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01, 0x02
+        };
+        String hash = java.util.HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(payload));
+        insertArticleImage(entry, 0, imageUrl, hash, payload);
+
+        UUID batchId = createManualBatch(alice, csrf, UUID.randomUUID().toString());
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            Integer.class,
+            batchId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT source_url FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            String.class,
+            batchId)).isEqualTo(imageUrl);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT content_hash FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            String.class,
+            batchId)).isEqualTo(hash);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT payload FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            byte[].class,
+            batchId)).isEqualTo(payload);
+
+        // 批次创建后的源正文图片删除/变化不影响不可变快照，生成仍可读取快照字节。
+        jdbcTemplate.update("DELETE FROM app.article_image WHERE feed_entry_id = ?", entry);
+        DeliveryBatch ready = buildService.buildNext(
+            "image-owner", Instant.parse("2030-01-01T00:00:00Z")).orElseThrow();
+        assertThat(ready.id()).isEqualTo(batchId);
+        assertThat(ready.status()).isEqualTo(DeliveryBatchStatus.READY);
+        assertThat(ready.epubTemplateVersion()).isEqualTo("v7");
+        var snapshotImages = batchStore.listItems(batchId).get(0).images();
+        assertThat(snapshotImages).hasSize(1);
+        assertThat(snapshotImages.get(0).sourceUrl()).isEqualTo(imageUrl);
+        assertThat(snapshotImages.get(0).contentHash()).isEqualTo(hash);
+        assertThat(snapshotImages.get(0).bytes()).isEqualTo(payload);
+        verifyNoInteractions(mailSender);
+    }
+
+    private void insertArticleImage(
+        UUID entryId, int ordinal, String sourceUrl, String hash, byte[] payload) {
+        jdbcTemplate.update(
+            "INSERT INTO app.article_image ("
+                + "feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, size_bytes, payload, created_at) "
+                + "VALUES (?, ?, ?, ?, 'image/png', 1, 1, ?, ?, now())",
+            entryId,
+            ordinal,
+            sourceUrl,
+            hash,
+            payload.length,
+            payload);
     }
 
     private ResultActions putPlan(UserSession user, String csrf, String body) throws Exception {

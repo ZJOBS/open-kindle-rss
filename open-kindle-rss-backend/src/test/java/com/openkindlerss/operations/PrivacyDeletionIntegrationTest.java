@@ -67,16 +67,19 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
         jdbcTemplate.update("UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
+        jdbcTemplate.update("DELETE FROM app.delivery_batch_item_image");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
         jdbcTemplate.update("DELETE FROM app.delivery_backlog_release");
         jdbcTemplate.update("DELETE FROM app.delivery_plan");
         jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.favorite");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.subscription");
         jdbcTemplate.update("DELETE FROM app.user_feed_group");
         jdbcTemplate.update("DELETE FROM app.poll_run");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.feed_source");
         jdbcTemplate.update("DELETE FROM app.login_token");
@@ -248,6 +251,7 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
         UUID entryB = insertEntry(sourceA, "Shared Entry B", "shared body B");
         insertContent(entryA, "secret alice body A");
         insertContent(entryB, "shared body B");
+        insertArticleImage(entryA);
 
         // Alice 的各类个人数据。
         insertLoginToken(alice.userId());
@@ -270,6 +274,7 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
         insertBatchItem(aliceSent, entryA, 0);
         insertBatchItem(aliceUncertain, entryA, 0);
         insertBatchItem(aliceReady, entryB, 0);
+        insertBatchItemImage(aliceSent, entryA, 0);
         insertAttempt(aliceSent, 1, "ACCEPTED");
         insertAttempt(aliceUncertain, 1, "UNKNOWN");
         insertScheduleRun(alice.userId(), 1, 1, "BATCH_CREATED", aliceSent);
@@ -285,6 +290,7 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
         ArtifactFile bobArtifact = insertBatchWithArtifact(bob.userId(), "SENT", aliceSent);
         UUID bobBatch = bobArtifact.batchId();
         insertBatchItem(bobBatch, entryA, 0);
+        insertBatchItemImage(bobBatch, entryA, 0);
         insertAttempt(bobBatch, 1, "ACCEPTED");
 
         // 预检只读，仅返回当前用户计数。
@@ -370,6 +376,22 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
             aliceUncertain,
             aliceReady,
             aliceCancelled)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch_item_image WHERE batch_id IN (?, ?, ?, ?)",
+            Integer.class,
+            aliceSent,
+            aliceUncertain,
+            aliceReady,
+            aliceCancelled)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            Integer.class,
+            bobBatch)).isEqualTo(1);
+        // 共享正文图片属于共享内容，不随单个用户隐私删除删除。
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryA)).isEqualTo(1);
         assertThat(jdbcTemplate.queryForObject(
             "SELECT count(*) FROM app.delivery_attempt WHERE batch_id IN (?, ?, ?, ?)",
             Integer.class,
@@ -734,6 +756,46 @@ class PrivacyDeletionIntegrationTest extends PostgresIntegrationTest {
             batchId,
             entryId,
             ordinal);
+    }
+
+    private void insertArticleImage(UUID entryId) {
+        byte[] payload = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        String hash = java.util.HexFormat.of().formatHex(sha256Bytes(payload));
+        jdbcTemplate.update(
+            "INSERT INTO app.article_image ("
+                + "feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, size_bytes, payload, created_at) "
+                + "VALUES (?, 0, ?, ?, 'image/png', 1, 1, ?, ?, now())",
+            entryId,
+            "https://privacy.example/image-" + entryId + ".png",
+            hash,
+            payload.length,
+            payload);
+    }
+
+    private void insertBatchItemImage(UUID batchId, UUID entryId, int ordinal) {
+        byte[] payload = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        String hash = java.util.HexFormat.of().formatHex(sha256Bytes(payload));
+        jdbcTemplate.update(
+            "INSERT INTO app.delivery_batch_item_image ("
+                + "batch_id, feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, size_bytes, payload, created_at) "
+                + "VALUES (?, ?, ?, ?, ?, 'image/png', 1, 1, ?, ?, now())",
+            batchId,
+            entryId,
+            ordinal,
+            "https://privacy.example/snapshot-" + batchId + "-" + ordinal + ".png",
+            hash,
+            payload.length,
+            payload);
+    }
+
+    private static byte[] sha256Bytes(byte[] value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private void insertAttempt(UUID batchId, int attemptNo, String status) {

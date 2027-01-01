@@ -213,6 +213,11 @@ content:
     max-dom-nodes: ${CONTENT_FETCH_MAX_DOM_NODES:50000}
     max-sanitized-chars: ${CONTENT_FETCH_MAX_SANITIZED_CHARS:500000}
     max-plain-text-chars: ${CONTENT_FETCH_MAX_PLAIN_TEXT_CHARS:500000}
+    images-enabled: ${CONTENT_FETCH_IMAGES_ENABLED:true}
+    max-images-per-article: ${CONTENT_FETCH_MAX_IMAGES_PER_ARTICLE:8}
+    max-image-bytes: ${CONTENT_FETCH_MAX_IMAGE_BYTES:2097152}
+    max-total-image-bytes-per-article: ${CONTENT_FETCH_MAX_TOTAL_IMAGE_BYTES_PER_ARTICLE:6291456}
+    max-image-pixels: ${CONTENT_FETCH_MAX_IMAGE_PIXELS:16000000}
 
 management:
   endpoints:

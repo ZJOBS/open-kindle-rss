@@ -93,6 +93,7 @@ public class JdbcFeedEntryStore implements FeedEntryStore {
         if (hasActiveContent) {
             return false;
         }
+        jdbcTemplate.update("DELETE FROM app.article_image WHERE feed_entry_id = ?", entryId);
         jdbcTemplate.update("DELETE FROM app.article_content WHERE feed_entry_id = ?", entryId);
         int deleted = jdbcTemplate.update("DELETE FROM app.feed_entry WHERE id = ?", entryId);
         if (deleted != 1) {

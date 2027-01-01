@@ -122,6 +122,10 @@ public class JdbcDeliveryPrivacyDeletionStore implements DeliveryPrivacyDeletion
                 + "(SELECT id FROM app.delivery_batch WHERE user_id = ?)",
             userId);
         jdbcTemplate.update(
+            "DELETE FROM app.delivery_batch_item_image WHERE batch_id IN "
+                + "(SELECT id FROM app.delivery_batch WHERE user_id = ?)",
+            userId);
+        jdbcTemplate.update(
             "DELETE FROM app.delivery_batch_item WHERE batch_id IN "
                 + "(SELECT id FROM app.delivery_batch WHERE user_id = ?)",
             userId);

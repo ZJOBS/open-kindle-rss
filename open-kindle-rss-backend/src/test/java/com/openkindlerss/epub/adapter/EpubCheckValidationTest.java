@@ -11,14 +11,21 @@ import com.openkindlerss.epub.application.EpubArticle;
 import com.openkindlerss.epub.application.EpubArtifact;
 import com.openkindlerss.epub.application.EpubBook;
 import com.openkindlerss.epub.application.EpubContentSource;
+import com.openkindlerss.epub.application.EpubImage;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+
+import javax.imageio.ImageIO;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -36,6 +43,11 @@ class EpubCheckValidationTest {
         DeliveryProperties delivery = new DeliveryProperties();
         EpubProperties epub = new EpubProperties();
         DefaultEpubGenerator generator = new DefaultEpubGenerator(delivery, epub);
+        byte[] pngBytes = pngBytes(8, 6);
+        String pngHash = HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(pngBytes));
+        EpubImage embeddedImage = new EpubImage(
+            "https://remote.test/x.png", pngHash, "image/png", 8, 6, pngBytes);
         List<EpubArticle> articles = List.of(
             new EpubArticle(
                 0,
@@ -45,10 +57,13 @@ class EpubCheckValidationTest {
                 "https://example.test/article?a=1&b=2",
                 Instant.parse("2026-06-15T10:00:00Z"),
                 "<h2>小标题</h2><p>正文 <a href=\"https://example.test/a?x=1&amp;y=2\">链接</a>"
-                    + "<img src=\"https://remote.test/x.png\" alt=\"远程图\"/></p>"
+                    + "<img src=\"https://remote.test/x.png\" alt=\"远程图\"/>"
+                    + "<img src=\"https://remote.test/missing.gif\" alt=\"缺图\"/></p>"
                     + "<blockquote><p>引用</p></blockquote><table><thead><tr><th>列</th></tr></thead>"
-                    + "<tbody><tr><td>值</td></tr></tbody></table>",
-                EpubContentSource.FULL_TEXT),
+                    + "<tbody><tr><td>值</td></tr></tbody></table>"
+                    + "<ul><span></span><li>合法项</li><span>补充文本</span></ul>",
+                EpubContentSource.FULL_TEXT,
+                List.of(embeddedImage)),
             new EpubArticle(
                 1,
                 "",
@@ -104,5 +119,12 @@ class EpubCheckValidationTest {
         assertThat(result & 0b111)
             .as("EPUBCheck result bitmask %s output:%n%s", result, output)
             .isZero();
+    }
+
+    private static byte[] pngBytes(int width, int height) throws Exception {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, "png", output)).isTrue();
+        return output.toByteArray();
     }
 }

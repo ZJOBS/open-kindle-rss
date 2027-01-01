@@ -119,6 +119,31 @@ class RomeFeedParserTest {
     }
 
     @Test
+    void parsesChineseTextUsingResponseCharset() {
+        String rss = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <rss version="2.0">
+              <channel>
+                <title>钛媒体：引领未来商业与生活新知</title>
+                <link>https://www.tmtpost.com/</link>
+                <description>中文描述</description>
+                <item>
+                  <title>中文标题</title>
+                  <link>https://www.tmtpost.com/1.html</link>
+                  <description>中文摘要</description>
+                </item>
+              </channel>
+            </rss>
+            """;
+        ParsedFeed parsed = parse(rss, "text/xml; charset=UTF-8").orElseThrow();
+
+        assertThat(parsed.title()).isEqualTo("钛媒体：引领未来商业与生活新知");
+        assertThat(parsed.description()).isEqualTo("中文描述");
+        assertThat(parsed.entries().get(0).title()).isEqualTo("中文标题");
+        assertThat(parsed.entries().get(0).summary()).isEqualTo("中文摘要");
+    }
+
+    @Test
     void malformedXmlAndHtmlAreNotFeeds() {
         assertThat(parse("<rss><channel>", "application/xml")).isEmpty();
         assertThat(parse("<!doctype html><html><head><title>x</title></head></html>", "text/html"))

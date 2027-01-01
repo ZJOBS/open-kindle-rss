@@ -28,6 +28,7 @@ import com.openkindlerss.mail.application.MailSender;
 import com.openkindlerss.support.PostgresIntegrationTest;
 import jakarta.servlet.http.Cookie;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Timestamp;
@@ -77,12 +78,14 @@ class DeliverySendIntegrationTest extends PostgresIntegrationTest {
             "UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
+        jdbcTemplate.update("DELETE FROM app.delivery_batch_item_image");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
         jdbcTemplate.update("DELETE FROM app.delivery_backlog_release");
         jdbcTemplate.update("DELETE FROM app.delivery_plan");
         jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.favorite");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.subscription");
         jdbcTemplate.update("DELETE FROM app.poll_run");
@@ -328,7 +331,23 @@ class DeliverySendIntegrationTest extends PostgresIntegrationTest {
         UUID entry = insertEntry(
             source, "Resend Entry", "Author", "Summary", "https://example.test/resend",
             "2026-06-15T10:00:00Z");
-        insertContent(entry, "READY", "<p>Body</p>", "Body");
+        insertContent(
+            entry, "READY",
+            "<p>Body</p><img src=\"https://images.example.test/resend.png\" alt=\"图\"/>",
+            "Body");
+        byte[] payload = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        String hash = java.util.HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(payload));
+        jdbcTemplate.update(
+            "INSERT INTO app.article_image ("
+                + "feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, size_bytes, payload, created_at) "
+                + "VALUES (?, 0, 'https://images.example.test/resend.png', ?, 'image/png', "
+                + "1, 1, ?, ?, now())",
+            entry,
+            hash,
+            payload.length,
+            payload);
         UUID batchId = createReadyBatch(user, csrf);
 
         // 活跃的 SENDING 租约不允许并发发送，也不改变状态。
@@ -379,6 +398,14 @@ class DeliverySendIntegrationTest extends PostgresIntegrationTest {
         assertThat(jdbcTemplate.queryForObject(
             "SELECT count(*) FROM app.delivery_batch_item WHERE batch_id = ?", Long.class, newBatchId))
             .isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            Long.class,
+            newBatchId)).isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT content_hash FROM app.delivery_batch_item_image WHERE batch_id = ?",
+            String.class,
+            newBatchId)).isEqualTo(hash);
         assertThat(jdbcTemplate.queryForObject(
             "SELECT status FROM app.delivery_batch WHERE id = ?", String.class, newBatchId))
             .isEqualTo("SENT");

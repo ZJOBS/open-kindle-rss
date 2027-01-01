@@ -28,7 +28,7 @@ import org.xml.sax.SAXParseException;
 
 /**
  * 生成后 EPUB 结构校验：检查 ZIP 首项 mimetype（STORED、无 extra 字段）、路径安全、XML 良构、
- * container 根文件、OPF 唯一标识/元数据/manifest/spine 与 nav 本地链接。
+ * container 根文件、OPF 唯一标识/元数据/manifest/spine、nav 本地链接与 XHTML 本地图片引用。
  *
  * <p>该校验在内存中完成，不执行外部程序、不访问网络；EPUBCheck 作为独立验收/测试工具运行。
  *
@@ -64,6 +64,7 @@ final class EpubValidator {
         Document opf = parseXml(required(files, "EPUB/package.opf"), "EPUB/package.opf");
         validatePackage(opf, files);
         validateNav(parseXml(required(files, "EPUB/nav.xhtml"), "EPUB/nav.xhtml"), files);
+        validateXhtmlImages(files);
     }
 
     private static Map<String, byte[]> readZip(byte[] epubBytes) {
@@ -203,6 +204,7 @@ final class EpubValidator {
             throw new InvalidEpubException("OPF manifest is missing");
         }
         Map<String, String> manifestTypes = new HashMap<>();
+        Set<String> manifestPaths = new HashSet<>();
         boolean hasNav = false;
         boolean hasCover = false;
         NodeList items = manifest.getElementsByTagNameNS(OPF_NS, "item");
@@ -220,6 +222,12 @@ final class EpubValidator {
             if (!files.containsKey(resolved)) {
                 throw new InvalidEpubException("OPF manifest item target is missing");
             }
+            manifestPaths.add(resolved);
+            if (resolved.startsWith("EPUB/images/")
+                && !"image/png".equals(mediaType)
+                && !"image/jpeg".equals(mediaType)) {
+                throw new InvalidEpubException("OPF image item media type is invalid");
+            }
             if (containsProperty(properties, "nav")) {
                 hasNav = true;
             }
@@ -229,6 +237,11 @@ final class EpubValidator {
         }
         if (!hasNav || !hasCover) {
             throw new InvalidEpubException("OPF must declare nav and cover-image items");
+        }
+        for (String path : files.keySet()) {
+            if (path.startsWith("EPUB/images/") && !manifestPaths.contains(path)) {
+                throw new InvalidEpubException("EPUB image file is not declared in manifest");
+            }
         }
 
         Element spine = firstElement(root, OPF_NS, "spine");
@@ -276,6 +289,39 @@ final class EpubValidator {
             String withoutFragment = href.contains("#") ? href.substring(0, href.indexOf('#')) : href;
             if (withoutFragment.isBlank() || !files.containsKey(resolvePath("EPUB", withoutFragment))) {
                 throw new InvalidEpubException("nav.xhtml link target is missing");
+            }
+        }
+    }
+
+    /**
+     * 校验所有 XHTML 文档中的图片引用均指向包内本地文件，拒绝远程地址、脚本或越界路径。
+     */
+    private static void validateXhtmlImages(Map<String, byte[]> files) {
+        for (Map.Entry<String, byte[]> file : files.entrySet()) {
+            if (!file.getKey().endsWith(".xhtml")) {
+                continue;
+            }
+            Document document = parseXml(file.getValue(), file.getKey());
+            NodeList images = document.getElementsByTagNameNS(XHTML_NS, "img");
+            int slash = file.getKey().lastIndexOf('/');
+            String baseDir = slash < 0 ? "" : file.getKey().substring(0, slash);
+            for (int index = 0; index < images.getLength(); index++) {
+                Element image = (Element) images.item(index);
+                String src = image.getAttribute("src");
+                if (src.isBlank() || src.contains(":") || src.contains("\\")
+                    || src.contains("\0") || src.startsWith("/")) {
+                    throw new InvalidEpubException("XHTML image reference is invalid");
+                }
+                String resolved;
+                try {
+                    resolved = Path.of(baseDir).resolve(src).normalize()
+                        .toString().replace('\\', '/');
+                } catch (RuntimeException exception) {
+                    throw new InvalidEpubException("XHTML image reference is invalid");
+                }
+                if (!resolved.startsWith("EPUB/") || !files.containsKey(resolved)) {
+                    throw new InvalidEpubException("XHTML image target is missing");
+                }
             }
         }
     }

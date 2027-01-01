@@ -10,14 +10,17 @@ import com.openkindlerss.epub.application.EpubArtifact;
 import com.openkindlerss.epub.application.EpubBook;
 import com.openkindlerss.epub.application.EpubBuildException;
 import com.openkindlerss.epub.application.EpubContentSource;
+import com.openkindlerss.epub.application.EpubImage;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -81,7 +84,7 @@ class DefaultEpubGeneratorTest {
 
         assertThat(first.fileName()).isEqualTo("open-kindle-rss-2026-06-14-11111111.epub");
         assertThat(first.generatorVersion()).isEqualTo("epub3-java-1");
-        assertThat(first.templateVersion()).isEqualTo("v5");
+        assertThat(first.templateVersion()).isEqualTo("v7");
         assertThat(first.sizeBytes()).isEqualTo(first.bytes().length);
         assertThat(first.sha256()).isEqualTo(second.sha256());
         assertThat(first.bytes()).isEqualTo(second.bytes());
@@ -194,6 +197,85 @@ class DefaultEpubGeneratorTest {
     }
 
     @Test
+    void embedsValidatedImagesByContentHashDeduplicatesAndKeepsPlaceholderForMissing()
+        throws IOException {
+        DeliveryProperties delivery = new DeliveryProperties();
+        EpubProperties epub = new EpubProperties();
+        DefaultEpubGenerator generator = new DefaultEpubGenerator(delivery, epub);
+        byte[] pngBytes = pngBytes(6, 4);
+        String hash = sha256Hex(pngBytes);
+        EpubImage first = new EpubImage(
+            "https://remote.test/a.png", hash, "image/png", 6, 4, pngBytes);
+        EpubImage duplicate = new EpubImage(
+            "https://remote.test/b.png", hash, "image/png", 6, 4, pngBytes);
+        EpubArticle article = new EpubArticle(
+            0,
+            "图文文章",
+            "作者",
+            "来源",
+            "https://example.test/images",
+            Instant.parse("2026-06-15T10:00:00Z"),
+            "<p>正文</p><img src=\"https://remote.test/a.png\" alt=\"图 A\"/>"
+                + "<img src=\"https://remote.test/b.png\"/>"
+                + "<img src=\"https://remote.test/missing.png\" alt=\"缺图\"/>",
+            EpubContentSource.FULL_TEXT,
+            List.of(first, duplicate));
+        EpubBook book = book(BATCH_ID, CREATED_AT, List.of(article));
+
+        EpubArtifact result = generator.generate(book);
+
+        assertThat(result.templateVersion()).isEqualTo("v7");
+        assertThat(result.bytes()).isEqualTo(generator.generate(book).bytes());
+        Map<String, byte[]> entries = readZip(result.bytes());
+        assertThat(entries)
+            .containsKey("EPUB/images/" + hash + ".png");
+        assertThat(entries.get("EPUB/images/" + hash + ".png")).isEqualTo(pngBytes);
+        assertThat(entries.keySet().stream()
+            .filter(name -> name.startsWith("EPUB/images/") && !name.endsWith("cover.png"))
+            .count()).isEqualTo(1);
+        String opf = utf8(entries.get("EPUB/package.opf"));
+        assertThat(opf)
+            .contains("<item id=\"img-" + hash + "\" href=\"images/" + hash
+                + ".png\" media-type=\"image/png\"/>");
+        String chapter = utf8(entries.get("EPUB/text/chapter-0001.xhtml"));
+        assertThat(chapter)
+            .contains("<img src=\"../images/" + hash + ".png\" alt=\"图 A\"/>")
+            .contains("<img src=\"../images/" + hash + ".png\" alt=\"正文图片\"/>")
+            .contains("<span class=\"image-placeholder\">[图片：缺图]</span>")
+            .doesNotContain("remote.test/a.png")
+            .doesNotContain("remote.test/b.png")
+            .doesNotContain("remote.test/missing.png");
+
+        // 哈希与字节不一致时生成失败，不产出指向错误资源的 manifest。
+        byte[] otherBytes = pngBytes(3, 3);
+        EpubImage mismatched = new EpubImage(
+            "https://remote.test/x.png", hash, "image/png", 6, 4, otherBytes);
+        EpubBook badBook = book(BATCH_ID, CREATED_AT, List.of(new EpubArticle(
+            0, "坏图", null, null, null, null,
+            "<img src=\"https://remote.test/x.png\"/>",
+            EpubContentSource.FULL_TEXT, List.of(mismatched))));
+        assertBuildError(generator, badBook, "EPUB_GENERATION_FAILED");
+
+        // 图片资源同样计入 ZIP 条目上限。
+        EpubProperties limited = new EpubProperties();
+        limited.setMaxZipEntries(20);
+        DefaultEpubGenerator limitedGenerator = new DefaultEpubGenerator(delivery, limited);
+        List<EpubImage> manyImages = new ArrayList<>();
+        StringBuilder manyImageHtml = new StringBuilder("<p>正文</p>");
+        for (int index = 1; index <= 13; index++) {
+            byte[] bytes = pngBytes(index, 1);
+            String imageUrl = "https://remote.test/" + index + ".png";
+            manyImages.add(new EpubImage(
+                imageUrl, sha256Hex(bytes), "image/png", index, 1, bytes));
+            manyImageHtml.append("<img src=\"").append(imageUrl).append("\"/>");
+        }
+        EpubBook manyImagesBook = book(BATCH_ID, CREATED_AT, List.of(new EpubArticle(
+            0, "多图", null, null, null, null, manyImageHtml.toString(),
+            EpubContentSource.FULL_TEXT, manyImages)));
+        assertBuildError(limitedGenerator, manyImagesBook, "EPUB_LIMIT_EXCEEDED");
+    }
+
+    @Test
     void splitsOversizedArticleIntoSeveralChapterFilesWithinLimit() throws IOException {
         DeliveryProperties delivery = new DeliveryProperties();
         EpubProperties epub = new EpubProperties();
@@ -284,6 +366,18 @@ class DefaultEpubGeneratorTest {
     }
 
     @Test
+    void normalizesMalformedListChildrenIntoValidListItems() {
+        List<String> blocks = EpubHtmlRenderer.renderFullText(
+            "<ul><span></span><li>合法项</li><span>补充文本</span></ul>"
+                + "<ol><p>列表说明</p></ol>",
+            "空内容");
+
+        assertThat(blocks).containsExactly(
+            "<ul><li><span></span></li><li>合法项</li><li><span>补充文本</span></li></ul>",
+            "<ol><li><p>列表说明</p></li></ol>");
+    }
+
+    @Test
     void safeHttpUrlAcceptsOnlyHttpAndHttpsWithHost() {
         assertThat(EpubHtmlRenderer.safeHttpUrl("https://example.test/a?b=1")).isNotNull();
         assertThat(EpubHtmlRenderer.safeHttpUrl("http://example.test/")).isNotNull();
@@ -325,6 +419,22 @@ class DefaultEpubGeneratorTest {
     private static EpubArticle summaryArticle(int ordinal, String title) {
         return new EpubArticle(
             ordinal, title, null, "来源", null, null, "摘要内容", EpubContentSource.SUMMARY);
+    }
+
+    private static byte[] pngBytes(int width, int height) throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, "png", output)).isTrue();
+        return output.toByteArray();
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private static Map<String, byte[]> readZip(byte[] bytes) throws IOException {

@@ -7,6 +7,7 @@ import com.openkindlerss.delivery.domain.DeliveryAttempt;
 import com.openkindlerss.delivery.domain.DeliveryAttemptStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
 import com.openkindlerss.delivery.domain.DeliveryBatchItem;
+import com.openkindlerss.delivery.domain.DeliveryBatchItemImage;
 import com.openkindlerss.delivery.domain.DeliveryBatchStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatchTriggerType;
 import com.openkindlerss.delivery.domain.DeliveryPlan;
@@ -156,6 +157,18 @@ public class DeliveryBatchSendService {
             original.id());
         List<DeliveryBatchItem> clonedItems = new ArrayList<>(originalItems.size());
         for (DeliveryBatchItem item : originalItems) {
+            List<DeliveryBatchItemImage> clonedImages = item.images().stream()
+                .map(image -> new DeliveryBatchItemImage(
+                    newBatchId,
+                    item.feedEntryId(),
+                    image.ordinal(),
+                    image.sourceUrl(),
+                    image.contentHash(),
+                    image.mediaType(),
+                    image.width(),
+                    image.height(),
+                    image.bytes()))
+                .toList();
             clonedItems.add(new DeliveryBatchItem(
                 newBatchId,
                 item.feedEntryId(),
@@ -166,7 +179,8 @@ public class DeliveryBatchSendService {
                 item.urlSnapshot(),
                 item.publishedAtSnapshot(),
                 item.sanitizedContentSnapshot(),
-                item.contentSource()));
+                item.contentSource(),
+                clonedImages));
         }
         DeliveryBatchCreateOutcome created = batches.createManual(newBatch, clonedItems);
         UUID createdId = created.batch().id();

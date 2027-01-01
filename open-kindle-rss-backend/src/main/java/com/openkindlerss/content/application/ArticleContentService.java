@@ -5,17 +5,24 @@ import com.openkindlerss.config.ContentFetchProperties;
 import com.openkindlerss.content.domain.ArticleContentStatus;
 
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 
+import org.jsoup.Jsoup;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,11 +40,12 @@ import org.springframework.stereotype.Service;
 public class ArticleContentService {
 
     private static final Logger log = LoggerFactory.getLogger(ArticleContentService.class);
-    private static final String PROCESSOR_VERSION = "v1";
+    private static final String PROCESSOR_VERSION = "v2";
 
     private final ArticleContentStore store;
     private final ArticleFetcher fetcher;
     private final ArticleExtractor extractor;
+    private final ArticleImageFetcher imageFetcher;
     private final ContentFetchProperties properties;
     private final Clock clock;
 
@@ -45,11 +53,13 @@ public class ArticleContentService {
         ArticleContentStore store,
         ArticleFetcher fetcher,
         ArticleExtractor extractor,
+        ArticleImageFetcher imageFetcher,
         ContentFetchProperties properties,
         Clock clock) {
         this.store = store;
         this.fetcher = fetcher;
         this.extractor = extractor;
+        this.imageFetcher = imageFetcher;
         this.properties = properties;
         this.clock = clock;
     }
@@ -144,6 +154,7 @@ public class ArticleContentService {
             return;
         }
         ArticleExtractor.ExtractedArticle article = extracted.get();
+        List<ArticleImage> images = fetchImages(article.sanitizedHtml());
         Instant fetchedAt = clock.instant();
         store.markReady(
             target.entryId(),
@@ -153,7 +164,78 @@ public class ArticleContentService {
             article.extractorName(),
             PROCESSOR_VERSION,
             sha256(article.plainText()),
-            fetchedAt);
+            fetchedAt,
+            images);
+    }
+
+    /**
+     * 按净化 HTML 中出现的顺序抓取受支持的正文图片；单张失败或超限仅跳过，
+     * 不导致正文抓取失败，剩余图片在 EPUB 中显示占位文本。
+     */
+    private List<ArticleImage> fetchImages(String sanitizedHtml) {
+        if (!properties.isImagesEnabled()) {
+            return List.of();
+        }
+        Document document = Jsoup.parseBodyFragment(sanitizedHtml);
+        Set<String> urls = new LinkedHashSet<>();
+        for (Element image : document.select("img[src]")) {
+            String sourceUrl = image.attr("src");
+            if (isEmbeddableImageUrl(sourceUrl)) {
+                urls.add(sourceUrl);
+                if (urls.size() >= properties.getMaxImagesPerArticle()) {
+                    break;
+                }
+            }
+        }
+        List<ArticleImage> images = new ArrayList<>();
+        int totalBytes = 0;
+        for (String sourceUrl : urls) {
+            if (images.size() >= properties.getMaxImagesPerArticle()) {
+                break;
+            }
+            try {
+                Optional<ArticleImage> fetched = imageFetcher.fetch(sourceUrl);
+                if (fetched.isEmpty()) {
+                    continue;
+                }
+                ArticleImage image = fetched.get();
+                int imageBytes = image.bytes().length;
+                if (!sourceUrl.equals(image.sourceUrl())
+                    || (long) image.width() * image.height() > properties.getMaxImagePixels()
+                    || imageBytes > properties.getMaxImageBytes()
+                    || totalBytes + imageBytes > properties.getMaxTotalImageBytesPerArticle()) {
+                    continue;
+                }
+                images.add(image);
+                totalBytes += imageBytes;
+            } catch (RuntimeException exception) {
+                // 不记录远端图片地址或异常消息。
+                log.debug("Article image skipped type={}", exception.getClass().getSimpleName());
+            }
+        }
+        return List.copyOf(images);
+    }
+
+    private static boolean isEmbeddableImageUrl(String raw) {
+        if (raw == null || raw.isBlank() || raw.length() > 2048) {
+            return false;
+        }
+        for (int index = 0; index < raw.length(); index++) {
+            char ch = raw.charAt(index);
+            if (Character.isISOControl(ch) || Character.isWhitespace(ch) || ch == '\\') {
+                return false;
+            }
+        }
+        try {
+            URI uri = new URI(raw);
+            String scheme = uri.getScheme();
+            return scheme != null
+                && ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                && uri.getHost() != null
+                && !uri.getHost().isBlank();
+        } catch (URISyntaxException exception) {
+            return false;
+        }
     }
 
     private void handleFailure(

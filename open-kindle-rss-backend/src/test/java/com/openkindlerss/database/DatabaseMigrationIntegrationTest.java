@@ -19,11 +19,13 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     private static final List<String> BUSINESS_TABLES = List.of(
         "app_user",
         "article_content",
+        "article_image",
         "cleanup_run",
         "delivery_attempt",
         "delivery_backlog_release",
         "delivery_batch",
         "delivery_batch_item",
+        "delivery_batch_item_image",
         "delivery_plan",
         "delivery_safety_event",
         "delivery_safety_state",
@@ -47,12 +49,12 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
     void baselineAndCommentMigrationsAreApplied() {
         List<String> applied = jdbcTemplate.queryForList(
             "SELECT version FROM app.flyway_schema_history "
-                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11') "
+                + "WHERE success = true AND version IN ('1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12') "
                 + "ORDER BY installed_rank",
             String.class);
 
         assertThat(applied)
-            .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+            .containsExactly("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12");
     }
 
     @Test
@@ -506,6 +508,93 @@ class DatabaseMigrationIntegrationTest extends PostgresIntegrationTest {
                 + "WHERE schemaname = 'app' AND indexname = 'idx_cleanup_run_started_at'",
             String.class);
         assertThat(index).contains("started_at");
+    }
+
+    @Test
+    void articleAndBatchImagesMigrationHasConstraintsCommentsAndNoCascade() {
+        Map<String, Map<String, Object>> articleImage = columns("article_image");
+        assertThat(articleImage.keySet()).containsExactlyInAnyOrder(
+            "feed_entry_id", "image_ordinal", "source_url", "content_hash", "media_type",
+            "width", "height", "size_bytes", "payload", "created_at");
+        assertThat(articleImage.get("feed_entry_id").get("data_type")).isEqualTo("uuid");
+        assertThat(articleImage.get("image_ordinal").get("data_type")).isEqualTo("integer");
+        assertThat(articleImage.get("source_url").get("data_type")).isEqualTo("text");
+        assertThat(articleImage.get("content_hash").get("data_type")).isEqualTo("character");
+        assertThat(articleImage.get("content_hash").get("character_maximum_length")).isEqualTo(64);
+        assertThat(articleImage.get("media_type").get("data_type")).isEqualTo("character varying");
+        assertThat(articleImage.get("media_type").get("character_maximum_length")).isEqualTo(32);
+        assertThat(articleImage.get("payload").get("data_type")).isEqualTo("bytea");
+        assertThat(articleImage.get("created_at").get("data_type"))
+            .isEqualTo("timestamp with time zone");
+
+        assertThat(constraintDefinition("article_image_pkey")).contains("PRIMARY KEY")
+            .contains("feed_entry_id").contains("image_ordinal");
+        assertThat(constraintDefinition("uq_article_image_source_url")).contains("UNIQUE")
+            .contains("source_url");
+        assertThat(constraintDefinition("ck_article_image_media_type"))
+            .contains("image/jpeg").contains("image/png");
+        assertThat(constraintDefinition("ck_article_image_content_hash"))
+            .contains("[0-9a-f]{64}");
+        assertThat(constraintDefinition("ck_article_image_size"))
+            .contains("size_bytes > 0").contains("octet_length(payload) = size_bytes");
+        assertThat(constraintDefinition("ck_article_image_dimensions"))
+            .contains("width > 0").contains("height > 0");
+        assertThat(constraintDefinition("ck_article_image_ordinal"))
+            .contains("image_ordinal >= 0");
+        assertThat(constraintDefinition("ck_article_image_source_url_not_blank"))
+            .contains("length(btrim(source_url)) > 0");
+
+        Map<String, Map<String, Object>> snapshotImage = columns("delivery_batch_item_image");
+        assertThat(snapshotImage.keySet()).containsExactlyInAnyOrder(
+            "batch_id", "feed_entry_id", "image_ordinal", "source_url", "content_hash",
+            "media_type", "width", "height", "size_bytes", "payload", "created_at");
+        assertThat(snapshotImage.get("batch_id").get("data_type")).isEqualTo("uuid");
+        assertThat(snapshotImage.get("feed_entry_id").get("data_type")).isEqualTo("uuid");
+        assertThat(constraintDefinition("delivery_batch_item_image_pkey"))
+            .contains("PRIMARY KEY").contains("batch_id").contains("feed_entry_id")
+            .contains("image_ordinal");
+        assertThat(constraintDefinition("fk_delivery_batch_item_image_item"))
+            .contains("FOREIGN KEY (batch_id, feed_entry_id)")
+            .contains("delivery_batch_item");
+        assertThat(constraintDefinition("uq_delivery_batch_item_image_source_url"))
+            .contains("UNIQUE").contains("source_url");
+
+        List<Map<String, Object>> foreignKeys = jdbcTemplate.queryForList(
+            "SELECT conname, confdeltype FROM pg_catalog.pg_constraint "
+                + "WHERE conname IN ("
+                + "'article_image_feed_entry_id_fkey', 'fk_delivery_batch_item_image_item')");
+        assertThat(foreignKeys).hasSize(2);
+        for (Map<String, Object> foreignKey : foreignKeys) {
+            assertThat(foreignKey.get("confdeltype")).isEqualTo("a");
+            assertThat(foreignKey.get("conname")).isNotNull();
+        }
+
+        Integer savedImageComments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "WHERE n.nspname = 'app' AND c.relname IN ('article_image', 'delivery_batch_item_image') "
+                + "AND pg_catalog.obj_description(c.oid, 'pg_class') IS NOT NULL",
+            Integer.class);
+        assertThat(savedImageComments).isEqualTo(2);
+        Integer savedImageColumnComments = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM pg_catalog.pg_class c "
+                + "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace "
+                + "JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid "
+                + "WHERE n.nspname = 'app' AND c.relname IN ('article_image', 'delivery_batch_item_image') "
+                + "AND a.attnum > 0 AND NOT a.attisdropped "
+                + "AND col_description(c.oid, a.attnum) IS NOT NULL "
+                + "AND btrim(col_description(c.oid, a.attnum)) <> ''",
+            Integer.class);
+        assertThat(savedImageColumnComments).isEqualTo(21);
+
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_article_image_entry_ordinal'",
+            String.class)).contains("feed_entry_id").contains("image_ordinal");
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT indexdef FROM pg_catalog.pg_indexes "
+                + "WHERE schemaname = 'app' AND indexname = 'idx_delivery_batch_item_image_batch'",
+            String.class)).contains("batch_id").contains("feed_entry_id");
     }
 
     private int columnCount(String table) {

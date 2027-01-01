@@ -106,18 +106,18 @@
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|
-| AC-09 | EPUB 3 结构校验与固定版本 EPUBCheck 自动化通过；Kindle 实机阅读未验证 | `DefaultEpubGeneratorTest`（4 项）覆盖 ZIP 首项 STORED `mimetype`、`META-INF/container.xml`、OPF 3.0 元数据/manifest/spine、nav、XHTML 安全净化、摘要回退、空标题、分章、限制与字节确定性；`EpubCheckValidationTest`（1 项）与 `DeliveryEpubIntegrationTest`（1 项下载产物复检）使用真实 `org.w3c:epubcheck:5.4.0` API 断言 fatal/error/warning 为 0；目标 Kindle 投递、转换、目录/字体/图片/多篇实际阅读未执行（docs/17） |
+| AC-09 | EPUB 3 结构校验与固定版本 EPUBCheck 自动化通过；Kindle 实机阅读未验证 | `DefaultEpubGeneratorTest`（4 项）覆盖 ZIP 首项 STORED `mimetype`、`META-INF/container.xml`、OPF 3.0 元数据/manifest/spine、nav、XHTML 安全净化、摘要回退、空标题、分章、限制与字节确定性；`EpubCheckValidationTest`（1 项）与 `DeliveryEpubIntegrationTest`（1 项下载产物复检）使用真实 `org.w3c:epubcheck:5.4.0` API 断言 fatal/error/warning 为 0；模板 `v5`/`v6`、真实 19 篇批次与 EPUBCheck `RSC-005` 修复见 §10.14；目标 Kindle 投递、转换、目录/字体/图片/多篇实际阅读未执行（docs/17） |
 | AC-07 | EPUB 生成、artifact 记录与受保护下载后端自动化通过；发送与 UI 未验证 | `DeliveryEpubIntegrationTest` 验证 `PLANNED`→`BUILDING`→`READY`、EPUB 元数据/SHA/大小/版本落库、下载响应头、artifact 篡改/缺失/元数据不完整 409/410、空快照 `EPUB_EMPTY_BATCH` 失败且无残留；`DeliveryBatchBuildServiceTest`（7 项）覆盖生成/存储失败错误码与清理；`FilesystemEpubArtifactStoreTest` 覆盖路径安全；mock `MailSender` 全程无交互；自动调度/真实 SMTP 与前端未接入；V-06/V-08/V-10 仍 TBD |
 | AC-08 | 数据库 `V5` 迁移与构建状态转换自动化通过 | `DatabaseMigrationIntegrationTest`（8 项）断言 Flyway `1,2,3,4,5` 与 `delivery_batch` EPUB 元数据列类型/可空/中文注释/`ck_delivery_batch_epub_size`；`DeliveryBatchIntegrationTest` 既有幂等/唯一键/快照稳定/租约测试保持通过；`DeliveryEpubIntegrationTest` 覆盖构建条件完成与失败路径 |
 | SEC-01 | EPUB 下载认证、用户隔离与路径防护自动化通过 | `DeliveryEpubIntegrationTest` 验证下载端点未认证 401、他人批次 404 `DELIVERY_BATCH_NOT_FOUND`、所有者未就绪 409；响应/错误不包含 `artifactLocation` 或存储根目录；`FilesystemEpubArtifactStoreTest` 验证绝对路径/`..`/反斜杠/符号链接拒绝；真实反向代理/容器权限未验证 |
-| SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面为内置确定性 PNG（签名与 600x800 尺寸校验，不含 SVG）；真实 Kindle 阅读器行为未验证 |
+| SEC-03 | EPUB 输出净化自动化覆盖；Kindle 渲染未验证 | `DefaultEpubGeneratorTest` 与 `DeliveryEpubIntegrationTest` 验证 `FULL_TEXT` 章节不含 script/事件属性/内联样式/iframe/`javascript:`/远程图片，`SUMMARY` 去除混入标签，原文链接仅安全 http/https 且带 `rel`，封面为内置确定性 PNG（签名与 1200x1600 尺寸校验，不含 SVG，含 legacy cover 元数据与 landmarks）；真实 Kindle 阅读器行为未验证 |
 | SEC-04 | 下载不暴露存储路径、构建/下载不发送邮件自动化通过；独立日志审查未执行 | `DeliveryEpubIntegrationTest` 断言详情/下载/错误响应不含 `artifact_location`/目录/完整正文，mock `MailSender` 无交互；`DeliveryPropertiesTest`/`EpubPropertiesTest` 覆盖配置范围；`DeliveryBatchBuildService` 失败日志仅记录批次 ID/错误码/异常类型；独立日志审计与真实 SMTP 未执行 |
 
 ## 10.4 阶段 6 当前覆盖（截至 2026-12-24，不代表首版验收）
 
 | ID | 当前状态 | 证据/阻塞 |
 |---|---|---|
-| AC-10 | 手动 SMTP 发送成功/明确失败/未配置/不确定状态区分自动化通过；真实 SMTP 服务商与独立日志审查未验证 | `SmtpMailSenderTest`（6 项）覆盖 UTF-8 EPUB 附件、Message-ID、未配置、头注入拒绝、附件校验、认证/拒绝/准备失败与超时/断连/未知异常分类且异常不泄露 secret；`DeliverySendIntegrationTest`（5 项）验证 `READY`→`SENDING`→`SENT`/`FAILED`/`UNCERTAIN` 与 attempt `ACCEPTED`/`REJECTED`/`UNKNOWN`、错误码映射、租约过期核对不自动重发、显式确认重发审计、活跃租约/不可发送/跨用户/CSRF 保护及响应脱敏；`DeliverySmtpDeliveryIntegrationTest`（1 项）通过本地 GreenMail 动态端口真实 SMTP sink 接收 EPUB 附件并核对 MIME/文件名/字节/Message-ID/状态；真实外部 SMTP/Kindle 设备与独立日志审查未执行（docs/17） |
+| AC-10 | 手动 SMTP 发送成功/明确失败/未配置/不确定状态区分自动化通过；真实 SMTP 服务商与独立日志审查未验证 | `SmtpMailSenderTest`（6 项）覆盖 UTF-8 EPUB 附件、Message-ID、未配置、头注入拒绝、附件校验、认证/拒绝/准备失败与超时/断连/未知异常分类且异常不泄露 secret；`DeliverySendIntegrationTest`（5 项）验证 `READY`→`SENDING`→`SENT`/`FAILED`/`UNCERTAIN` 与 attempt `ACCEPTED`/`REJECTED`/`UNKNOWN`、错误码映射、租约过期核对不自动重发、显式确认重发审计、活跃租约/不可发送/跨用户/CSRF 保护及响应脱敏；`DeliverySmtpDeliveryIntegrationTest`（1 项）通过本地 GreenMail 动态端口真实 SMTP sink 接收 EPUB 附件并核对 MIME/文件名/字节/Message-ID/状态；2026-12-31 真实外部 SMTP 已成功发送测试书与 19 篇真实 RSS 批次（见 §10.14），但 Kindle 19 篇批次/模板 `v6` 设备确认与独立日志审查未执行（docs/17） |
 | AC-07 | 预览/快照/EPUB/显式发送与重发后端自动化通过；Quartz 自动发送、前端与实机未验证 | `DeliverySendIntegrationTest` 验证 `READY` 批次发送前复核 artifact 大小/SHA-256、篡改时 `DELIVERY_EPUB_UNAVAILABLE` 且不调用发送器、发送成功/失败/不确定回写显式状态、显式重发克隆不可变快照；`DeliverySmtpDeliveryIntegrationTest` 验证实际投递的附件内容与受控 artifact 一致；自动调度/真实 Kindle 与 UI 未验证；V-06/V-08/V-10 仍 TBD |
 | SEC-01 | 发送/重发授权与用户隔离自动化通过；真实反向代理/容器未验证 | `DeliverySendIntegrationTest` 验证 `/send` 未认证 401、缺失 CSRF 403、两用户批次隔离（他人批次 404 `DELIVERY_BATCH_NOT_FOUND`）、响应不含完整 Kindle 邮箱/`recipient_hash`/正文/artifact 路径/异常内部细节；`DeliverySmtpDeliveryIntegrationTest` 响应不泄露收件邮箱与 artifact 路径 |
 | SEC-04 | 发送日志/错误/响应脱敏与 SQL/租约保护自动化通过；独立日志审查未执行 | `SmtpMailSenderTest` 断言异常仅含稳定错误码且不泄露测试 secret/收件地址/正文/附件；`DeliverySendIntegrationTest` 与 `DeliverySmtpDeliveryIntegrationTest` 断言响应不含完整邮箱/`recipient_hash`/正文/artifact 路径，`delivery_attempt` 仅存 32 字节 `recipient_hash`；`DeliveryPropertiesTest` 覆盖发送租约范围校验；独立日志审计与真实 SMTP 未执行 |
@@ -222,3 +222,27 @@
 | OPS-04 | 受会话保护的只读脱敏诊断摘要汇总应用/数据库/迁移/健康/运维状态自动化通过；真实数据库不可用、Actuator 故障注入与 ZIP 诊断包未执行 | `JdbcDatabaseStatusReaderTest`（2 项）、`FlywayMigrationStatusReaderTest`（2 项）、`ActuatorHealthStatusReaderTest`（2 项）、`OperationsDiagnosticsServiceTest`（1 项）验证版本/产品/迁移计数/探针状态码读取、各观测点独立降级与不调用聚合 `health()`；`OperationsDiagnosticsIntegrationTest`（1 项，嵌入式 PostgreSQL 17.12.0 + MockMvc）验证未认证 401、授权 200 摘要内容与不修改状态；`OpenApiIntegrationTest` 断言快照为 8 标签/38 路径/45 操作/84 schema；全量 `./mvnw -B clean verify` 通过 324 项；真实 DB/Actuator 故障注入、ZIP 诊断包下载、错误码样例、配置存在性布尔导出与运维前端未实现或未执行 |
 | AC-11 | 诊断摘要仅读取 liveness/readiness 探针状态码与既有 Quartz 等运维状态摘要，不读取聚合健康避免触发邮件健康检查自动化通过；真实 misfire/重启/集群未执行 | `ActuatorHealthStatusReaderTest` 验证仅读取两项探针状态码、不调用聚合健康 `health()`、失败降级 `UNKNOWN`；`OperationsDiagnosticsIntegrationTest` 验证响应 `health` 仅含 `livenessStatus`/`readinessStatus`；`OperationsDiagnosticsServiceTest` 验证既有 `OperationsStatus` 读取失败隔离为 `null`；真实 Quartz 调度器故障、进程重启与多实例集群未验证 |
 | SEC-04 | 诊断摘要认证保护、脱敏输出与异常隔离自动化通过；独立日志审查未执行 | `OperationsDiagnosticsIntegrationTest` 断言未认证 401、响应不含邮箱、正文、token、凭据、JDBC URL/用户名/密码、迁移脚本路径或异常消息；`JdbcDatabaseStatusReaderTest`/`FlywayMigrationStatusReaderTest`/`ActuatorHealthStatusReaderTest`/`OperationsDiagnosticsServiceTest` 验证失败仅记录异常类名并降级为安全默认值；`OpenApiIntegrationTest` 断言诊断端点声明 `cookieSession` 且写操作仍要求 CSRF；真实数据库不可用/Actuator 故障注入、独立日志审查、容器与反向代理未验证 |
+
+## 10.14 2026-12-31 真实 RSS 全链路、响应字符集与模板 `v6` 覆盖（不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-03 | 真实 `https://www.tmtpost.com/rss.xml` 单次轮询入库与字符集修复通过；条件请求/重启故障注入未执行 | `SafeFeedFetcherTest`（7 项）与 `RomeFeedParserTest`（6 项）覆盖响应 `Content-Type` 保留/规范化 `charset`（`text/xml;charset=UTF-8`/`text/html; charset=gbk`）及中文 RSS 解析；真实轮询 `SUCCESS`/HTTP 200、`entriesSeen=19`、`entriesInserted=19`；真实公网 304/ETag 与进程重启/Quartz misfire 未验证 |
+| AC-04 | 真实 RSS 19 篇正文抓取与净化 `READY=19` 通过；前端与恶意压力样本未验证 | 临时验证类（已删除）复用真实 `SafeArticleFetcher`/`ReadabilityArticleExtractor`，19 篇正文全部 `READY`；前端未接入，真实 HTTP 客户端异常/重定向与超大恶意页面未执行 |
+| SEC-02 | tmtpost 真实 Feed/文章抓取通过；其他真实网络边界未验证 | 真实抓取复用既有 SSRF/重定向/超时/响应体限制；真实 DNS rebinding/跨域重定向服务器与容器出站策略仍未验证 |
+| AC-09 | 自动化与真实 19 篇 `v5` EPUBCheck 复检暴露 2 个 `RSC-005`，模板 `v6` 修复通过自动化/EPUBCheck 测试；真实 `v6` 重生成与 Kindle 设备确认未执行 | `DefaultEpubGeneratorTest`（5 项）断言模板 `v6` 并覆盖 `ul`/`ol` 非法直接子元素归并；`EpubCheckValidationTest` 覆盖非法列表输入且 EPUBCheck `5.4.0` 为 0 fatal/error/warning；真实 `v5` EPUB `chapter-0012.xhtml`/`chapter-0016.xhtml` 报 2 个 `RSC-005`，修复后尚未重新生成/发送该真实批次；全量 `./mvnw -B clean verify` 通过 327 项（2026-12-31T23:13:07+08:00） |
+| AC-10 | 手动真实 SMTP 发送 `SENT`/`ACCEPTED` 通过；长期服务商行为、独立日志审查未验证 | 真实 19 篇 `v5` 批次发送记录 `SEND_BATCH_STATUS=SENT`、`SEND_ATTEMPT_STATUS=ACCEPTED`、Message-ID `<1838057990.2.1798729751365@mac>`；SMTP 接受不等同于 Kindle 设备收到，设备接收/阅读未确认；自动化仍覆盖 mock/GreenMail 失败/不确定分类 |
+| SEC-03 | EPUB 输出净化与 `v6` 列表规范化自动化通过；Kindle 渲染未验证 | `EpubCheckValidationTest` 与 `DefaultEpubGeneratorTest` 验证非法列表归并、脚本/事件/远程资源移除；真实 `v5` 19 篇在 EPUBCheck 发现列表结构错误，`v6` 修复后尚未设备验证；真实 Kindle 渲染未验证 |
+| SEC-04 | 真实发送日志脱敏检查未发现 secret，独立日志审查仍未执行 | 真实链路临时日志已检查无 secret/异常泄露（唯一 WARN 为 Flyway schema 已存在），临时类与日志已清理；未执行独立日志审计，真实 `v5` 19 篇批次响应/日志未做独立第三方审查 |
+
+## 10.15 2027-01-01 正文图片抓取、图片快照与模板 `v7` 覆盖（不代表首版验收）
+
+| ID | 当前状态 | 证据/阻塞 |
+|---|---|---|
+| AC-04 | 正文图片受限抓取、校验、重编码、持久化与失败隔离自动化通过；真实公网图片抓取与 Kindle 显示未执行 | `SafeArticleImageFetcherTest`（3 项）验证 JPEG/PNG 重编码、内容哈希、MIME/实际格式不符、畸形/空字节、超字节/超像素、禁用开关、SSRF 与非法 URL；`ContentFetchPropertiesTest`（2 项）验证图片配置默认值/边界/非法组合；`ArticleContentIntegrationTest`（7 项）验证 `article_image` 持久化、重试清除、单篇数量/总字节上限及单张失败仍 `READY`；真实公网文章图片尚未重新抓取/发送到 Kindle |
+| AC-09 | 模板 `v7` 图片按哈希去重、manifest 登记、URL 精确映射、缺失占位、哈希/MIME 冲突失败与 EPUBCheck 通过；真实 `v7` 批次未生成/发送 | `DefaultEpubGeneratorTest`（6 项）断言模板 `v7` 与图片资源/mapping/确定性字节；`EpubCheckValidationTest` 使用真实 PNG 内嵌通过 EPUBCheck `5.4.0`（0 fatal/error/warning）；`DeliveryBatchIntegrationTest`（5 项）验证批次图片快照不可变、源图片删除后仍可生成 `v7` EPUB；真实 19 篇批次与 Kindle 实机确认未执行 |
+| SEC-02 | 图片抓取复用 SSRF/重定向/超时/响应体限制并仅接受 JPEG/PNG、拒绝超像素/畸形图片自动化通过；真实恶意图片/网络边界未验证 | `SafeArticleImageFetcher` 委托 `FeedFetcher`/`SafeFeedFetcher`，单张失败返回空不影响正文；`SafeArticleImageFetcherTest` 覆盖 SSRF 拦截与非法 URL；真实 DNS rebinding/恶意超大图片/解码炸弹与容器出站策略未执行 |
+| SEC-03 | EPUB 拒绝脚本/远程资源/SVG 与未登记或越界图片引用，正文图片经重编码去除元数据自动化通过；Kindle 渲染未验证 | `EpubValidator`/`DefaultEpubGenerator` 校验 manifest 图片 MIME、所有 `EPUB/images/*` 登记、XHTML `<img>` 仅本地有效路径、哈希与 MIME 冲突失败；`DefaultEpubGeneratorTest`/`EpubCheckValidationTest` 通过；真实 Kindle 渲染未验证 |
+| OPS-03 | 正文保留期清理、条目删除与手动重试同步清理 `article_image` 自动化通过；真实清理部署未执行 | `CleanupIntegrationTest`（3 项）断言超期正文清理与旧条目删除删除 `article_image`，收藏/批次引用仍受保护；`ArticleContentIntegrationTest` 验证手动重试清空图片；真实 NAS 数据量与磁盘压力未执行 |
+| OPS-02 | 用户隐私删除清理本人批次图片快照并保留共享源图片与他批次快照自动化通过；真实部署未执行 | `PrivacyDeletionIntegrationTest`（3 项）断言 `delivery_batch_item_image` 随本人投递数据先于条目删除、`article_image` 与其他用户/批次图片保留；真实进程并发删除与备份副本清理未执行 |
+| AC-10 | 重发克隆图片快照自动化通过；真实 `v7` 批次尚未通过 SMTP 发送到 Kindle | `DeliverySendIntegrationTest`（5 项）验证显式重发克隆原批次图片快照并归属新批次；真实 `v7` 含图片批次发送与 Kindle 接收确认未执行 |

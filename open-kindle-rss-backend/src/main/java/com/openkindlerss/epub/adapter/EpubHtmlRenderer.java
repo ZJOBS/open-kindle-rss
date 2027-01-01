@@ -5,6 +5,7 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -18,7 +19,8 @@ import org.jsoup.nodes.TextNode;
  * 将批次快照正文或摘要转换为安全的 XHTML 片段。
  *
  * <p>快照 HTML 仍按不可信输入处理：只重新输出白名单语义元素和安全 http/https 链接，
- * 丢弃脚本、事件属性、内联样式、表单与嵌入内容；图片不下载远程资源，统一替换为可读占位文本。
+ * 丢弃脚本、事件属性、内联样式、表单与嵌入内容；仅当图片原始地址与批次快照已验证图片
+ * 精确匹配时改写为本地 EPUB 资源，否则统一输出可读占位文本，生成阶段不访问网络。
  * 每个输出片段自身是平衡的 XML 片段，并可被按块拆分到多个章节文件。
  *
  * @author zhangjie
@@ -44,9 +46,20 @@ final class EpubHtmlRenderer {
     }
 
     /**
-     * 渲染 {@code FULL_TEXT} 快照 HTML 为安全 XHTML 片段列表。
+     * 渲染 {@code FULL_TEXT} 快照 HTML 为安全 XHTML 片段列表；无本地图片映射时图片显示占位文本。
      */
     static List<String> renderFullText(String html, String emptyNotice) {
+        return renderFullText(html, emptyNotice, Map.of());
+    }
+
+    /**
+     * 渲染 {@code FULL_TEXT} 快照 HTML 为安全 XHTML 片段列表。
+     *
+     * @param embeddedImages 原始图片绝对地址到章节内本地相对路径（如 {@code ../images/<hash>.png}）的映射
+     */
+    static List<String> renderFullText(
+        String html, String emptyNotice, Map<String, String> embeddedImages) {
+        Map<String, String> images = embeddedImages == null ? Map.of() : embeddedImages;
         Document document = Jsoup.parseBodyFragment(html == null ? "" : html);
         document.outputSettings().prettyPrint(false);
         List<String> blocks = new ArrayList<>();
@@ -57,7 +70,7 @@ final class EpubHtmlRenderer {
                     blocks.add("<p>" + EpubXml.escape(text) + "</p>");
                 }
             } else if (node instanceof Element element) {
-                String rendered = renderNode(element);
+                String rendered = renderNode(element, images);
                 if (!rendered.isBlank()) {
                     blocks.add(rendered);
                 }
@@ -141,7 +154,7 @@ final class EpubHtmlRenderer {
         return WHITESPACE.matcher(value).replaceAll(" ");
     }
 
-    private static String renderNode(Node node) {
+    private static String renderNode(Node node, Map<String, String> embeddedImages) {
         if (node instanceof TextNode textNode) {
             return EpubXml.escape(textNode.getWholeText());
         }
@@ -153,7 +166,7 @@ final class EpubHtmlRenderer {
             return "";
         }
         if ("img".equals(tag)) {
-            return renderImagePlaceholder(element);
+            return renderImage(element, embeddedImages);
         }
         if ("br".equals(tag)) {
             return "<br/>";
@@ -162,7 +175,7 @@ final class EpubHtmlRenderer {
             return "<hr/>";
         }
         if ("a".equals(tag)) {
-            String inner = renderChildren(element);
+            String inner = renderChildren(element, embeddedImages);
             String href = safeHttpUrl(element.attr("href"));
             if (href == null) {
                 return inner;
@@ -171,7 +184,10 @@ final class EpubHtmlRenderer {
                 + "\" rel=\"nofollow noopener noreferrer\">" + inner + "</a>";
         }
         if (!ALLOWED_ELEMENTS.contains(tag)) {
-            return renderChildren(element);
+            return renderChildren(element, embeddedImages);
+        }
+        if ("ul".equals(tag) || "ol".equals(tag)) {
+            return renderList(element, tag, embeddedImages);
         }
         StringBuilder builder = new StringBuilder();
         builder.append('<').append(tag);
@@ -180,15 +196,46 @@ final class EpubHtmlRenderer {
             appendSpanAttribute(builder, element, "rowspan");
         }
         builder.append('>');
-        builder.append(renderChildren(element));
+        builder.append(renderChildren(element, embeddedImages));
         builder.append("</").append(tag).append('>');
         return builder.toString();
     }
 
-    private static String renderImagePlaceholder(Element image) {
+    /**
+     * 列表只允许直接包含 {@code li} 子元素；将文本或非法子元素归并到 {@code li} 内，
+     * 丢弃空白与空元素，避免生成 EPUBCheck 拒绝的 XHTML 结构。
+     */
+    private static String renderList(
+        Element list, String tag, Map<String, String> embeddedImages) {
+        StringBuilder builder = new StringBuilder();
+        builder.append('<').append(tag).append('>');
+        for (Node child : list.childNodes()) {
+            if (child instanceof Element element
+                && "li".equals(element.normalName().toLowerCase(Locale.ROOT))) {
+                builder.append(renderNode(element, embeddedImages));
+                continue;
+            }
+            String rendered = renderNode(child, embeddedImages);
+            if (rendered.isBlank()) {
+                continue;
+            }
+            builder.append("<li>").append(rendered).append("</li>");
+        }
+        builder.append("</").append(tag).append('>');
+        return builder.toString();
+    }
+
+    private static String renderImage(Element image, Map<String, String> embeddedImages) {
         String alt = cleanOptional(image.attr("alt"));
         if (alt == null) {
             alt = cleanOptional(image.attr("title"));
+        }
+        String sourceUrl = image.attr("src");
+        String localSrc = embeddedImages.get(sourceUrl);
+        if (localSrc != null && safeHttpUrl(sourceUrl) != null) {
+            String altText = alt == null ? "正文图片" : alt;
+            return "<img src=\"" + EpubXml.escape(localSrc)
+                + "\" alt=\"" + EpubXml.escape(altText) + "\"/>";
         }
         if (alt == null) {
             alt = "未嵌入图片";
@@ -211,10 +258,10 @@ final class EpubHtmlRenderer {
         }
     }
 
-    private static String renderChildren(Element element) {
+    private static String renderChildren(Element element, Map<String, String> embeddedImages) {
         StringBuilder builder = new StringBuilder();
         for (Node child : element.childNodes()) {
-            builder.append(renderNode(child));
+            builder.append(renderNode(child, embeddedImages));
         }
         return builder.toString();
     }

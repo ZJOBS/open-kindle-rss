@@ -12,6 +12,8 @@ import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.content.application.ArticleContentService;
 import com.openkindlerss.content.application.ArticleDocument;
 import com.openkindlerss.content.application.ArticleFetcher;
+import com.openkindlerss.content.application.ArticleImage;
+import com.openkindlerss.content.application.ArticleImageFetcher;
 import com.openkindlerss.identity.adapter.web.AuthController;
 import com.openkindlerss.support.PostgresIntegrationTest;
 import jakarta.servlet.http.Cookie;
@@ -22,6 +24,7 @@ import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
@@ -90,6 +93,9 @@ class ArticleContentIntegrationTest extends PostgresIntegrationTest {
     @Autowired
     private StubArticleFetcher fetcher;
 
+    @Autowired
+    private StubArticleImageFetcher imageFetcher;
+
     @DynamicPropertySource
     static void registerProperties(DynamicPropertyRegistry registry) {
         registry.add("app.public-base-url", () -> "https://reader.example.test");
@@ -106,17 +112,22 @@ class ArticleContentIntegrationTest extends PostgresIntegrationTest {
         registry.add("content.fetch.jitter-ratio", () -> "0");
         registry.add("content.fetch.min-text-length", () -> "20");
         registry.add("content.fetch.batch-size", () -> "10");
+        registry.add("content.fetch.max-images-per-article", () -> "2");
+        registry.add("content.fetch.max-image-bytes", () -> "1024");
+        registry.add("content.fetch.max-total-image-bytes-per-article", () -> "1500");
     }
 
     @BeforeEach
     void cleanTables() {
         jdbcTemplate.update("DELETE FROM app.favorite");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.subscription");
         jdbcTemplate.update("DELETE FROM app.poll_run");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.feed_source");
         fetcher.reset();
+        imageFetcher.reset();
     }
 
     @Test
@@ -196,6 +207,126 @@ class ArticleContentIntegrationTest extends PostgresIntegrationTest {
         assertThat(articleContentService.fetchDue()).isEqualTo(1);
         assertThat(articleRow(entryId).status()).isEqualTo("READY");
         assertThat(fetcher.requests()).hasSize(2);
+    }
+
+    @Test
+    void fetchDuePersistsValidatedImagesAndManualRetryClearsThem() throws Exception {
+        UUID sourceId = insertSource();
+        UUID entryId = insertEntry(sourceId, ARTICLE_URL);
+        fetcher.respond(uri -> htmlDocument(uri, HTML_BODY));
+        byte[] pngBytes = {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01};
+        String imageUrl = "https://articles.example.test/image.png";
+        String hash = java.util.HexFormat.of().formatHex(
+            MessageDigest.getInstance("SHA-256").digest(pngBytes));
+        imageFetcher.respond(url -> Optional.of(new ArticleImage(
+            url, hash, "image/png", 1, 1, pngBytes)));
+
+        assertThat(articleContentService.fetchDue()).isEqualTo(1);
+        assertThat(articleRow(entryId).status()).isEqualTo("READY");
+        assertThat(imageFetcher.requests()).containsExactly(imageUrl);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryId)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT source_url FROM app.article_image WHERE feed_entry_id = ?",
+            String.class,
+            entryId)).isEqualTo(imageUrl);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT media_type FROM app.article_image WHERE feed_entry_id = ?",
+            String.class,
+            entryId)).isEqualTo("image/png");
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT payload FROM app.article_image WHERE feed_entry_id = ?",
+            byte[].class,
+            entryId)).isEqualTo(pngBytes);
+
+        // 手动重试先清空旧正文与图片，重新抓取后再次保存。
+        assertThat(articleContentService.retryForEntry(entryId).status()).isEqualTo("PENDING");
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryId)).isZero();
+        assertThat(articleContentService.fetchDue()).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryId)).isEqualTo(1);
+    }
+
+    @Test
+    void fetchDueEnforcesImageCountTotalBytesAndKeepsArticleReadyWhenImageFails()
+        throws Exception {
+        UUID sourceId = insertSource();
+        UUID limitEntry = insertEntry(sourceId, ARTICLE_URL + "?case=limit");
+        UUID totalEntry = insertEntry(sourceId, ARTICLE_URL + "?case=total");
+        UUID failedEntry = insertEntry(sourceId, ARTICLE_URL + "?case=failed");
+        String a1 = "https://articles.example.test/a1.png";
+        String a2 = "https://articles.example.test/a2.png";
+        String a3 = "https://articles.example.test/a3.png";
+        String b1 = "https://articles.example.test/b1.png";
+        String b2 = "https://articles.example.test/b2.png";
+        String c1 = "https://articles.example.test/c1.png";
+        String limitHtml = HTML_BODY.replace(
+            "<img src=\"/image.png\" alt=\"示意图\" onerror=\"alert(2)\">",
+            "<img src=\"/a1.png\"/><img src=\"/a2.png\"/><img src=\"/a3.png\"/>");
+        String totalHtml = HTML_BODY.replace(
+            "<img src=\"/image.png\" alt=\"示意图\" onerror=\"alert(2)\">",
+            "<img src=\"/b1.png\"/><img src=\"/b2.png\"/>");
+        String failedHtml = HTML_BODY.replace(
+            "<img src=\"/image.png\" alt=\"示意图\" onerror=\"alert(2)\">",
+            "<img src=\"/c1.png\"/>");
+        fetcher.respond(uri -> switch (uri.getQuery() == null ? "" : uri.getQuery()) {
+            case "case=limit" -> htmlDocument(uri, limitHtml);
+            case "case=total" -> htmlDocument(uri, totalHtml);
+            case "case=failed" -> htmlDocument(uri, failedHtml);
+            default -> throw new AssertionError("unexpected article fetch " + uri);
+        });
+        imageFetcher.respond(url -> switch (url) {
+            case "https://articles.example.test/a1.png",
+                 "https://articles.example.test/a2.png" -> Optional.of(
+                image(url, new byte[100]));
+            case "https://articles.example.test/b1.png",
+                 "https://articles.example.test/b2.png" -> Optional.of(
+                image(url, new byte[800]));
+            case "https://articles.example.test/c1.png" ->
+                throw new IllegalStateException("remote image failure");
+            default -> Optional.empty();
+        });
+
+        assertThat(articleContentService.fetchDue()).isEqualTo(3);
+
+        assertThat(articleRow(limitEntry).status()).isEqualTo("READY");
+        assertThat(articleRow(totalEntry).status()).isEqualTo("READY");
+        assertThat(articleRow(failedEntry).status()).isEqualTo("READY");
+        assertThat(imageFetcher.requests()).containsExactlyInAnyOrder(
+            a1, a2, b1, b2, c1);
+        assertThat(imageCount(limitEntry)).isEqualTo(2);
+        assertThat(imageCount(totalEntry)).isEqualTo(1);
+        assertThat(imageCount(failedEntry)).isZero();
+        assertThat(a3).isNotIn(imageFetcher.requests());
+    }
+
+    private static ArticleImage image(String url, byte[] bytes) {
+        String hash = java.util.HexFormat.of().formatHex(
+            sha256Bytes(bytes));
+        return new ArticleImage(url, hash, "image/png", 1, 1, bytes);
+    }
+
+    private static byte[] sha256Bytes(byte[] bytes) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
+    }
+
+    private int imageCount(UUID entryId) {
+        Integer count = jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryId);
+        return count == null ? 0 : count;
     }
 
     @Test
@@ -470,6 +601,32 @@ class ArticleContentIntegrationTest extends PostgresIntegrationTest {
         }
     }
 
+    static class StubArticleImageFetcher implements ArticleImageFetcher {
+
+        private final List<String> requests = new CopyOnWriteArrayList<>();
+        private volatile Function<String, Optional<ArticleImage>> handler =
+            url -> Optional.empty();
+
+        void reset() {
+            requests.clear();
+            handler = url -> Optional.empty();
+        }
+
+        void respond(Function<String, Optional<ArticleImage>> handler) {
+            this.handler = handler;
+        }
+
+        List<String> requests() {
+            return List.copyOf(requests);
+        }
+
+        @Override
+        public Optional<ArticleImage> fetch(String sourceUrl) {
+            requests.add(sourceUrl);
+            return handler.apply(sourceUrl);
+        }
+    }
+
     @TestConfiguration
     static class ArticleTestConfig {
 
@@ -477,6 +634,12 @@ class ArticleContentIntegrationTest extends PostgresIntegrationTest {
         @Primary
         StubArticleFetcher stubArticleFetcher() {
             return new StubArticleFetcher();
+        }
+
+        @Bean
+        @Primary
+        StubArticleImageFetcher stubArticleImageFetcher() {
+            return new StubArticleImageFetcher();
         }
     }
 }

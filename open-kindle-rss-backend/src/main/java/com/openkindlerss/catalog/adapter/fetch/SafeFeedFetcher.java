@@ -200,7 +200,8 @@ public class SafeFeedFetcher implements FeedFetcher {
             String contentType = null;
             HttpEntity entity = response.getEntity();
             if (entity != null && entity.getContentType() != null) {
-                contentType = ContentType.parse(entity.getContentType()).getMimeType();
+                // 保留 charset 参数，避免 text/xml 等响应按 US-ASCII 解码导致非 ASCII 内容损坏。
+                contentType = normalizeResponseContentType(entity.getContentType());
             }
             byte[] body = new byte[0];
             if (status >= 200 && status < 300) {
@@ -222,6 +223,11 @@ public class SafeFeedFetcher implements FeedFetcher {
         }
         String trimmed = value.strip();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    static String normalizeResponseContentType(String rawContentType) {
+        // ContentType 规范化输出会保留 charset 等参数，供 Rome XmlReader 正确识别编码。
+        return ContentType.parse(rawContentType).toString();
     }
 
     private ApiException mapIOException(IOException exception) {

@@ -68,9 +68,11 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.delivery_schedule_run");
         jdbcTemplate.update("UPDATE app.delivery_batch SET resent_from_batch_id = NULL");
+        jdbcTemplate.update("DELETE FROM app.delivery_batch_item_image");
         jdbcTemplate.update("DELETE FROM app.delivery_batch_item");
         jdbcTemplate.update("DELETE FROM app.delivery_batch");
         jdbcTemplate.update("DELETE FROM app.favorite");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.article_content");
         jdbcTemplate.update("DELETE FROM app.filter_rule");
         jdbcTemplate.update("DELETE FROM app.subscription");
@@ -106,9 +108,11 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
         // A：无收藏/批次引用，正文与条目均可清理。
         UUID entryA = insertEntry(sourceId, "A", old, "hash-a");
         insertContent(entryA, "READY", old, "<p>secret article body A</p>", "secret body A");
+        insertArticleImage(entryA);
         // B：收藏引用，正文与条目均不可清理。
         UUID entryB = insertEntry(sourceId, "B", old, "hash-b");
         insertContent(entryB, "READY", old, "<p>secret article body B</p>", "secret body B");
+        insertArticleImage(entryB);
         jdbcTemplate.update(
             "INSERT INTO app.favorite (user_id, feed_entry_id, created_at) VALUES (?, ?, ?)",
             user.userId(),
@@ -117,6 +121,7 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
         // C：被终态批次引用，条目不可删除，但正文清理允许（批次有独立不可变快照）。
         UUID entryC = insertEntry(sourceId, "C", old, "hash-c");
         insertContent(entryC, "READY", old, "<p>secret article body C</p>", "secret body C");
+        insertArticleImage(entryC);
         // D：被 UNCERTAIN 批次引用，正文与条目均不可清理。
         UUID entryD = insertEntry(sourceId, "D", old, "hash-d");
         insertContent(entryD, "READY", old, "<p>secret article body D</p>", "secret body D");
@@ -293,6 +298,18 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
             "SELECT count(*) FROM app.article_content WHERE feed_entry_id = ?",
             Integer.class,
             entryA)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryA)).isZero();
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryB)).isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+            "SELECT count(*) FROM app.article_image WHERE feed_entry_id = ?",
+            Integer.class,
+            entryC)).isZero();
         // C 正文被清空载荷并标记保留期过期，feed_entry.content_hash 清空。
         Map<String, Object> contentC = jdbcTemplate.queryForMap(
             "SELECT status, sanitized_html, plain_text, last_error_code "
@@ -658,6 +675,29 @@ class CleanupIntegrationTest extends PostgresIntegrationTest {
             plainText,
             "READY".equals(status) ? Timestamp.from(updatedAt) : null,
             Timestamp.from(updatedAt));
+    }
+
+    private void insertArticleImage(UUID entryId) {
+        byte[] payload = new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A};
+        String hash = java.util.HexFormat.of().formatHex(sha256(payload));
+        jdbcTemplate.update(
+            "INSERT INTO app.article_image ("
+                + "feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, size_bytes, payload, created_at) "
+                + "VALUES (?, 0, ?, ?, 'image/png', 1, 1, ?, ?, now())",
+            entryId,
+            "https://cleanup.example/image-" + entryId + ".png",
+            hash,
+            payload.length,
+            payload);
+    }
+
+    private static byte[] sha256(byte[] value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value);
+        } catch (Exception exception) {
+            throw new IllegalStateException(exception);
+        }
     }
 
     private void insertPollRun(

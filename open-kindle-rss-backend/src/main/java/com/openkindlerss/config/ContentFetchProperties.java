@@ -56,6 +56,21 @@ public class ContentFetchProperties {
     /** 单个正文纯文本的最大字符数，超过时截断后再保存。 */
     private int maxPlainTextChars = 500_000;
 
+    /** 是否在正文抓取阶段下载并嵌入通过校验的正文图片；关闭时全部图片在 EPUB 中显示占位文本。 */
+    private boolean imagesEnabled = true;
+
+    /** 单篇文章最多尝试下载并嵌入的不同图片地址数量。 */
+    private int maxImagesPerArticle = 8;
+
+    /** 单张图片下载与重新编码后的最大字节数；外层传输仍受 feed-fetch.max-response-bytes 限制。 */
+    private int maxImageBytes = 2_097_152;
+
+    /** 单篇文章成功嵌入图片的总字节数上限。 */
+    private int maxTotalImageBytesPerArticle = 6_291_456;
+
+    /** 单张图片允许的最大像素数（宽 × 高），用于避免解码内存放大。 */
+    private long maxImagePixels = 16_000_000L;
+
     @PostConstruct
     void validate() {
         if (scheduleInterval == null
@@ -102,6 +117,24 @@ public class ContentFetchProperties {
         if (maxPlainTextChars < 1_000 || maxPlainTextChars > 5_000_000) {
             throw new IllegalArgumentException(
                 "content.fetch.max-plain-text-chars must be between 1000 and 5000000");
+        }
+        if (maxImagesPerArticle < 1 || maxImagesPerArticle > 50) {
+            throw new IllegalArgumentException(
+                "content.fetch.max-images-per-article must be between 1 and 50");
+        }
+        if (maxImageBytes < 1_024 || maxImageBytes > 2_097_152) {
+            throw new IllegalArgumentException(
+                "content.fetch.max-image-bytes must be between 1024 and 2097152");
+        }
+        if (maxTotalImageBytesPerArticle < maxImageBytes
+            || maxTotalImageBytesPerArticle > 67_108_864) {
+            throw new IllegalArgumentException(
+                "content.fetch.max-total-image-bytes-per-article must be between "
+                    + "content.fetch.max-image-bytes and 67108864");
+        }
+        if (maxImagePixels < 1 || maxImagePixels > 100_000_000L) {
+            throw new IllegalArgumentException(
+                "content.fetch.max-image-pixels must be between 1 and 100000000");
         }
     }
 
@@ -207,5 +240,45 @@ public class ContentFetchProperties {
 
     public void setMaxPlainTextChars(int maxPlainTextChars) {
         this.maxPlainTextChars = maxPlainTextChars;
+    }
+
+    public boolean isImagesEnabled() {
+        return imagesEnabled;
+    }
+
+    public void setImagesEnabled(boolean imagesEnabled) {
+        this.imagesEnabled = imagesEnabled;
+    }
+
+    public int getMaxImagesPerArticle() {
+        return maxImagesPerArticle;
+    }
+
+    public void setMaxImagesPerArticle(int maxImagesPerArticle) {
+        this.maxImagesPerArticle = maxImagesPerArticle;
+    }
+
+    public int getMaxImageBytes() {
+        return maxImageBytes;
+    }
+
+    public void setMaxImageBytes(int maxImageBytes) {
+        this.maxImageBytes = maxImageBytes;
+    }
+
+    public int getMaxTotalImageBytesPerArticle() {
+        return maxTotalImageBytesPerArticle;
+    }
+
+    public void setMaxTotalImageBytesPerArticle(int maxTotalImageBytesPerArticle) {
+        this.maxTotalImageBytesPerArticle = maxTotalImageBytesPerArticle;
+    }
+
+    public long getMaxImagePixels() {
+        return maxImagePixels;
+    }
+
+    public void setMaxImagePixels(long maxImagePixels) {
+        this.maxImagePixels = maxImagePixels;
     }
 }

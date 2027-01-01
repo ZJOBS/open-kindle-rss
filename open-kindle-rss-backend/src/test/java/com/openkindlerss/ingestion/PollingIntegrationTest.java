@@ -109,6 +109,7 @@ class PollingIntegrationTest extends PostgresIntegrationTest {
     void cleanTables() {
         jdbcTemplate.update("DELETE FROM app.delivery_attempt");
         jdbcTemplate.update("DELETE FROM app.poll_run");
+        jdbcTemplate.update("DELETE FROM app.article_image");
         jdbcTemplate.update("DELETE FROM app.feed_entry");
         jdbcTemplate.update("DELETE FROM app.subscription");
         jdbcTemplate.update("DELETE FROM app.feed_source");

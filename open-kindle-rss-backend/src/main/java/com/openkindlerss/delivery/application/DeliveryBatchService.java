@@ -2,11 +2,15 @@ package com.openkindlerss.delivery.application;
 
 import com.openkindlerss.common.web.ApiException;
 import com.openkindlerss.config.DeliveryProperties;
+import com.openkindlerss.content.application.ArticleImage;
+import com.openkindlerss.content.application.ArticleImageQuery;
 import com.openkindlerss.delivery.domain.DeliveryAttempt;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
 import com.openkindlerss.delivery.domain.DeliveryBatchItem;
+import com.openkindlerss.delivery.domain.DeliveryBatchItemImage;
 import com.openkindlerss.delivery.domain.DeliveryBatchStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatchTriggerType;
+import com.openkindlerss.delivery.domain.DeliveryItemContentSource;
 import com.openkindlerss.delivery.domain.DeliveryPlan;
 import com.openkindlerss.delivery.domain.DeliveryWindow;
 import com.openkindlerss.library.application.WindowEntryCandidate;
@@ -17,8 +21,10 @@ import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,6 +47,7 @@ public class DeliveryBatchService {
     private final DeliveryPlanStore plans;
     private final DeliveryBatchStore batches;
     private final DeliveryCandidateSelector candidateSelector;
+    private final ArticleImageQuery articleImages;
     private final DeliveryProperties properties;
     private final Clock clock;
 
@@ -48,11 +55,13 @@ public class DeliveryBatchService {
         DeliveryPlanStore plans,
         DeliveryBatchStore batches,
         DeliveryCandidateSelector candidateSelector,
+        ArticleImageQuery articleImages,
         DeliveryProperties properties,
         Clock clock) {
         this.plans = plans;
         this.batches = batches;
         this.candidateSelector = candidateSelector;
+        this.articleImages = articleImages;
         this.properties = properties;
         this.clock = clock;
     }
@@ -263,12 +272,19 @@ public class DeliveryBatchService {
             attempts.stream().map(DeliveryBatchService::toAttemptView).toList());
     }
 
-    private static List<DeliveryBatchItem> snapshotItems(
+    private List<DeliveryBatchItem> snapshotItems(
         UUID batchId, List<WindowEntryCandidate> candidates) {
+        List<UUID> entryIds = candidates.stream()
+            .map(candidate -> candidate.entry().id())
+            .toList();
+        Map<UUID, List<ArticleImage>> imagesByEntry = new HashMap<>(
+            articleImages.findByEntryIds(entryIds));
         List<DeliveryBatchItem> items = new ArrayList<>(candidates.size());
         for (int ordinal = 0; ordinal < candidates.size(); ordinal++) {
             WindowEntryCandidate candidate = candidates.get(ordinal);
             DeliverySelectedContent selected = DeliverySelectedContent.from(candidate);
+            List<DeliveryBatchItemImage> images = snapshotImages(
+                batchId, candidate.entry().id(), selected.source(), imagesByEntry);
             items.add(new DeliveryBatchItem(
                 batchId,
                 candidate.entry().id(),
@@ -279,9 +295,39 @@ public class DeliveryBatchService {
                 candidate.entry().canonicalUrl(),
                 candidate.entry().publishedAt(),
                 selected.content(),
-                selected.source()));
+                selected.source(),
+                images));
         }
         return items;
+    }
+
+    private static List<DeliveryBatchItemImage> snapshotImages(
+        UUID batchId,
+        UUID feedEntryId,
+        DeliveryItemContentSource contentSource,
+        Map<UUID, List<ArticleImage>> imagesByEntry) {
+        if (contentSource != DeliveryItemContentSource.FULL_TEXT) {
+            return List.of();
+        }
+        List<ArticleImage> sourceImages = imagesByEntry.get(feedEntryId);
+        if (sourceImages == null || sourceImages.isEmpty()) {
+            return List.of();
+        }
+        List<DeliveryBatchItemImage> images = new ArrayList<>(sourceImages.size());
+        for (int index = 0; index < sourceImages.size(); index++) {
+            ArticleImage image = sourceImages.get(index);
+            images.add(new DeliveryBatchItemImage(
+                batchId,
+                feedEntryId,
+                index,
+                image.sourceUrl(),
+                image.contentHash(),
+                image.mediaType(),
+                image.width(),
+                image.height(),
+                image.bytes()));
+        }
+        return List.copyOf(images);
     }
 
     private int pageSize(Integer limit) {

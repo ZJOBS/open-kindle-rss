@@ -12,6 +12,7 @@ import com.openkindlerss.delivery.domain.DeliveryAttempt;
 import com.openkindlerss.delivery.domain.DeliveryAttemptStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatch;
 import com.openkindlerss.delivery.domain.DeliveryBatchItem;
+import com.openkindlerss.delivery.domain.DeliveryBatchItemImage;
 import com.openkindlerss.delivery.domain.DeliveryBatchStatus;
 import com.openkindlerss.delivery.domain.DeliveryBatchTriggerType;
 import com.openkindlerss.delivery.domain.DeliveryItemContentSource;
@@ -23,7 +24,9 @@ import java.sql.Timestamp;
 import java.sql.Types;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -155,7 +158,7 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
 
     @Override
     public List<DeliveryBatchItem> listItems(UUID batchId) {
-        return jdbcTemplate.query(
+        List<DeliveryBatchItem> items = jdbcTemplate.query(
             "SELECT batch_id, feed_entry_id, ordinal, title_snapshot, author_snapshot, "
                 + "source_title_snapshot, url_snapshot, published_at_snapshot, "
                 + "sanitized_content_snapshot, content_source "
@@ -172,6 +175,56 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
                 rs.getString("sanitized_content_snapshot"),
                 DeliveryItemContentSource.valueOf(rs.getString("content_source"))),
             batchId);
+        if (items.isEmpty()) {
+            return items;
+        }
+        Map<UUID, List<DeliveryBatchItemImage>> imagesByEntry = new HashMap<>();
+        jdbcTemplate.query(
+            "SELECT batch_id, feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+                + "width, height, payload FROM app.delivery_batch_item_image "
+                + "WHERE batch_id = ? ORDER BY feed_entry_id, image_ordinal",
+            rs -> {
+                DeliveryBatchItemImage image = new DeliveryBatchItemImage(
+                    rs.getObject("batch_id", UUID.class),
+                    rs.getObject("feed_entry_id", UUID.class),
+                    rs.getInt("image_ordinal"),
+                    rs.getString("source_url"),
+                    rs.getString("content_hash"),
+                    rs.getString("media_type"),
+                    rs.getInt("width"),
+                    rs.getInt("height"),
+                    rs.getBytes("payload"));
+                imagesByEntry.computeIfAbsent(image.feedEntryId(), key -> new ArrayList<>())
+                    .add(image);
+            },
+            batchId);
+        List<DeliveryBatchItem> result = new ArrayList<>(items.size());
+        for (DeliveryBatchItem item : items) {
+            List<DeliveryBatchItemImage> images = imagesByEntry.getOrDefault(
+                item.feedEntryId(), List.of());
+            result.add(new DeliveryBatchItem(
+                item.batchId(),
+                item.feedEntryId(),
+                item.ordinal(),
+                item.titleSnapshot(),
+                item.authorSnapshot(),
+                item.sourceTitleSnapshot(),
+                item.urlSnapshot(),
+                item.publishedAtSnapshot(),
+                item.sanitizedContentSnapshot(),
+                item.contentSource(),
+                images.stream().map(image -> new DeliveryBatchItemImage(
+                    image.batchId(),
+                    image.feedEntryId(),
+                    image.ordinal(),
+                    image.sourceUrl(),
+                    image.contentHash(),
+                    image.mediaType(),
+                    image.width(),
+                    image.height(),
+                    image.bytes())).toList()));
+        }
+        return result;
     }
 
     @Override
@@ -698,6 +751,45 @@ public class JdbcDeliveryBatchStore implements DeliveryBatchStore {
             @Override
             public int getBatchSize() {
                 return items.size();
+            }
+        });
+        insertItemImages(batchId, items);
+    }
+
+    private void insertItemImages(UUID batchId, List<DeliveryBatchItem> items) {
+        List<DeliveryBatchItemImage> images = items.stream()
+            .flatMap(item -> item.images().stream())
+            .toList();
+        if (images.isEmpty()) {
+            return;
+        }
+        String sql = "INSERT INTO app.delivery_batch_item_image ("
+            + "batch_id, feed_entry_id, image_ordinal, source_url, content_hash, media_type, "
+            + "width, height, size_bytes, payload, created_at) "
+            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement ps, int index) throws SQLException {
+                DeliveryBatchItemImage image = images.get(index);
+                if (!batchId.equals(image.batchId())) {
+                    throw new SQLException("Batch image batch id mismatch");
+                }
+                ps.setObject(1, image.batchId());
+                ps.setObject(2, image.feedEntryId());
+                ps.setInt(3, image.ordinal());
+                ps.setString(4, image.sourceUrl());
+                ps.setString(5, image.contentHash());
+                ps.setString(6, image.mediaType());
+                ps.setInt(7, image.width());
+                ps.setInt(8, image.height());
+                ps.setInt(9, image.bytes().length);
+                ps.setBytes(10, image.bytes());
+                ps.setTimestamp(11, Timestamp.from(Instant.now()));
+            }
+
+            @Override
+            public int getBatchSize() {
+                return images.size();
             }
         });
     }

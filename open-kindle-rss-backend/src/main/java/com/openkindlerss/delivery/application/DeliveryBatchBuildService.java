@@ -9,6 +9,7 @@ import com.openkindlerss.epub.application.EpubBook;
 import com.openkindlerss.epub.application.EpubBuildException;
 import com.openkindlerss.epub.application.EpubContentSource;
 import com.openkindlerss.epub.application.EpubGenerator;
+import com.openkindlerss.epub.application.EpubImage;
 
 import java.io.IOException;
 import java.time.Instant;
@@ -243,6 +244,15 @@ public class DeliveryBatchBuildService {
                 case FULL_TEXT -> EpubContentSource.FULL_TEXT;
                 case SUMMARY -> EpubContentSource.SUMMARY;
             };
+            List<EpubImage> images = item.images().stream()
+                .map(image -> new EpubImage(
+                    image.sourceUrl(),
+                    image.contentHash(),
+                    image.mediaType(),
+                    image.width(),
+                    image.height(),
+                    image.bytes()))
+                .toList();
             articles.add(new EpubArticle(
                 item.ordinal(),
                 item.titleSnapshot(),
@@ -251,7 +261,8 @@ public class DeliveryBatchBuildService {
                 item.urlSnapshot(),
                 item.publishedAtSnapshot(),
                 item.sanitizedContentSnapshot(),
-                contentSource));
+                contentSource,
+                images));
         }
         return new EpubBook(
             batch.id(),

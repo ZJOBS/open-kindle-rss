@@ -4,6 +4,7 @@ import com.openkindlerss.content.application.ArticleContentRecord;
 import com.openkindlerss.content.application.ArticleContentStatusSummary;
 import com.openkindlerss.content.application.ArticleContentStore;
 import com.openkindlerss.content.application.ArticleFetchTarget;
+import com.openkindlerss.content.application.ArticleImage;
 import com.openkindlerss.content.domain.ArticleContentStatus;
 
 import java.sql.PreparedStatement;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+import org.springframework.jdbc.core.BatchPreparedStatementSetter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -114,6 +116,8 @@ public class JdbcArticleContentStore implements ArticleContentStore {
         if (updated != 1) {
             return false;
         }
+        jdbcTemplate.update(
+            "DELETE FROM app.article_image WHERE feed_entry_id = ?", entryId);
         jdbcTemplate.update(
             "UPDATE app.feed_entry SET content_hash = NULL WHERE id = ?", entryId);
         return true;
@@ -211,7 +215,8 @@ public class JdbcArticleContentStore implements ArticleContentStore {
         String extractorName,
         String processorVersion,
         byte[] contentHash,
-        Instant fetchedAt) {
+        Instant fetchedAt,
+        List<ArticleImage> images) {
         int updated = jdbcTemplate.update(
             "UPDATE app.article_content SET status = 'READY', sanitized_html = ?, plain_text = ?, "
                 + "extractor_name = ?, processor_version = ?, fetched_at = ?, next_attempt_at = NULL, "
@@ -227,8 +232,42 @@ public class JdbcArticleContentStore implements ArticleContentStore {
             ownerId);
         if (updated == 1) {
             jdbcTemplate.update(
+                "DELETE FROM app.article_image WHERE feed_entry_id = ?", entryId);
+            insertImages(entryId, images, fetchedAt);
+            jdbcTemplate.update(
                 "UPDATE app.feed_entry SET content_hash = ? WHERE id = ?", contentHash, entryId);
         }
+    }
+
+    private void insertImages(UUID entryId, List<ArticleImage> images, Instant createdAt) {
+        if (images == null || images.isEmpty()) {
+            return;
+        }
+        List<ArticleImage> immutable = List.copyOf(images);
+        String sql = "INSERT INTO app.article_image ("
+            + "feed_entry_id, image_ordinal, source_url, content_hash, media_type, width, height, "
+            + "size_bytes, payload, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
+            @Override
+            public void setValues(PreparedStatement ps, int index) throws SQLException {
+                ArticleImage image = immutable.get(index);
+                ps.setObject(1, entryId);
+                ps.setInt(2, index);
+                ps.setString(3, image.sourceUrl());
+                ps.setString(4, image.contentHash());
+                ps.setString(5, image.mediaType());
+                ps.setInt(6, image.width());
+                ps.setInt(7, image.height());
+                ps.setInt(8, image.bytes().length);
+                ps.setBytes(9, image.bytes());
+                ps.setTimestamp(10, Timestamp.from(createdAt));
+            }
+
+            @Override
+            public int getBatchSize() {
+                return immutable.size();
+            }
+        });
     }
 
     @Override
@@ -271,6 +310,8 @@ public class JdbcArticleContentStore implements ArticleContentStore {
     @Override
     @Transactional
     public void resetForRetry(UUID entryId, Instant now) {
+        jdbcTemplate.update(
+            "DELETE FROM app.article_image WHERE feed_entry_id = ?", entryId);
         jdbcTemplate.update(
             "INSERT INTO app.article_content ("
                 + "feed_entry_id, status, attempt_count, next_attempt_at, updated_at"
