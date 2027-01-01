@@ -1,8 +1,9 @@
-import { Button, Card, Result, Spin, Typography } from 'antd'
+import { Button, Result, Spin } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import { useAuth } from '../auth/useAuth'
+import { BrandMark } from '../components/BrandMark'
 
 function describeVerifyError(cause: unknown): string {
   if (cause instanceof ApiError) {
@@ -47,7 +48,11 @@ export function VerifyPage() {
   if (error) {
     return (
       <div className="auth-page">
-        <Card className="auth-card">
+        <div className="auth-card-panel">
+          <div className="auth-brand-row">
+            <BrandMark />
+            <span>Open Kindle RSS</span>
+          </div>
           <Result
             status="error"
             title="登录链接无效或已失效"
@@ -58,22 +63,24 @@ export function VerifyPage() {
               </Link>
             }
           />
-        </Card>
+        </div>
       </div>
     )
   }
 
   return (
     <div className="auth-page">
-      <Card className="auth-card">
+      <div className="auth-card-panel">
+        <div className="auth-brand-row">
+          <BrandMark />
+          <span>Open Kindle RSS</span>
+        </div>
         <div className="auth-loading">
           <Spin size="large" />
-          <Typography.Title level={4} className="auth-title">
-            正在验证登录链接…
-          </Typography.Title>
-          <Typography.Text type="secondary">验证完成后将自动进入应用。</Typography.Text>
+          <h4>正在验证登录链接…</h4>
+          <p>验证完成后将自动进入应用。</p>
         </div>
-      </Card>
+      </div>
     </div>
   )
 }

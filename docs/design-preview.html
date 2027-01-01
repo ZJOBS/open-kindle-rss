@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Open Kindle RSS · 界面设计预览</title>
+  <style>
+    :root {
+      --paper: #f5f2ea;
+      --paper-deep: #ede8dc;
+      --surface: #ffffff;
+      --surface-soft: #fbf9f4;
+      --ink: #1f2a24;
+      --ink-soft: #46534b;
+      --muted: #777c70;
+      --line: #e7e1d5;
+      --line-strong: #d8d1c2;
+      --brand: #2f6f4e;
+      --brand-deep: #1f3a2d;
+      --brand-dark: #24563d;
+      --brand-soft: #e8f0e9;
+      --accent: #c77b36;
+      --accent-soft: #f8ebdd;
+      --gold: #d6b06a;
+      --danger: #b4493f;
+      --danger-soft: #f7e8e6;
+      --radius-sm: 10px;
+      --radius: 16px;
+      --radius-lg: 22px;
+      --shadow-sm: 0 1px 2px rgba(31, 42, 36, 0.04);
+      --shadow: 0 10px 30px rgba(31, 42, 36, 0.06);
+      --sidebar-w: 236px;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      --serif: "Songti SC", "Noto Serif CJK SC", "STSong", "SimSun", Georgia, serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: var(--sans);
+      color: var(--ink);
+      background: var(--paper);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    a { color: inherit; text-decoration: none; }
+    svg.icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+    .app { min-height: 100vh; display: flex; }
+
+    /* ---------- Sidebar ---------- */
+    .sidebar {
+      width: var(--sidebar-w);
+      flex: none;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 26px 18px 18px;
+      background:
+        radial-gradient(120% 60% at 0% 0%, rgba(99, 148, 112, 0.22), transparent 60%),
+        var(--brand-deep);
+      color: #e9efe8;
+      overflow: hidden;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 26px; }
+    .brand-mark {
+      width: 40px; height: 40px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: linear-gradient(145deg, #f4ecda, #d9c9a9);
+      color: var(--brand-deep);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.45), 0 5px 14px rgba(0,0,0,.18);
+    }
+    .brand-mark svg { width: 21px; height: 21px; stroke-width: 1.8; }
+    .brand-name { font-size: 15px; font-weight: 650; letter-spacing: .01em; color: #fbfaf5; line-height: 1.2; }
+    .brand-sub { margin-top: 4px; font-size: 9px; letter-spacing: .16em; color: rgba(233,239,232,.5); text-transform: uppercase; }
+
+    .nav-label { padding: 10px 12px 8px; font-size: 10px; letter-spacing: .16em; color: rgba(233,239,232,.42); text-transform: uppercase; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      width: 100%;
+      display: flex; align-items: center; gap: 11px;
+      border: 0; background: transparent; color: rgba(239,244,236,.7);
+      padding: 10px 12px; border-radius: 11px;
+      font-size: 13.5px; font-weight: 500; text-align: left;
+      transition: background .18s ease, color .18s ease;
+    }
+    .nav-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .nav-item.active {
+      background: #f5f1e5;
+      color: var(--brand-deep);
+      box-shadow: 0 4px 14px rgba(0,0,0,.16);
+      font-weight: 650;
+    }
+    .nav-item .badge {
+      margin-left: auto; font-size: 10.5px; line-height: 1;
+      padding: 4px 7px; border-radius: 99px;
+      background: rgba(255,255,255,.12); color: rgba(255,255,255,.76);
+    }
+    .nav-item.active .badge { background: var(--brand-soft); color: var(--brand-dark); }
+
+    .sidebar-note {
+      margin-top: 26px; padding: 14px;
+      border-radius: 14px;
+      background: rgba(255,255,255,.055);
+      border: 1px solid rgba(255,255,255,.08);
+    }
+    .sidebar-note .dot-line { display: flex; align-items: center; gap: 7px; font-size: 11.5px; color: rgba(239,244,236,.86); font-weight: 600; }
+    .sidebar-note p { margin: 7px 0 0; font-size: 11px; line-height: 1.55; color: rgba(233,239,232,.55); }
+    .pulse { width: 7px; height: 7px; border-radius: 50%; background: #8fd5a2; box-shadow: 0 0 0 4px rgba(143,213,162,.14); }
+
+    .sidebar-user {
+      margin-top: auto; padding: 12px 10px 4px;
+      border-top: 1px solid rgba(255,255,255,.09);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .avatar {
+      width: 32px; height: 32px; border-radius: 50%;
+      background: #d9c7a2; color: #2b2518;
+      display: grid; place-items: center; font-weight: 700; font-size: 12px;
+    }
+    .user-meta { min-width: 0; flex: 1; }
+    .user-name { font-size: 11.5px; color: #f4f3ec; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .user-role { margin-top: 3px; font-size: 10px; color: rgba(233,239,232,.45); }
+    .icon-btn {
+      width: 32px; height: 32px; display: grid; place-items: center;
+      border-radius: 9px; border: 0; background: transparent; color: inherit;
+    }
+    .icon-btn:hover { background: rgba(255,255,255,.08); }
+    .sidebar .icon-btn { color: rgba(239,244,236,.62); }
+
+    /* ---------- Main ---------- */
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      height: 64px; flex: none;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 0 38px;
+      border-bottom: 1px solid rgba(216,209,194,.65);
+      background: rgba(245,242,234,.82);
+      backdrop-filter: blur(10px);
+      position: sticky; top: 0; z-index: 10;
+    }
+    .crumbs { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+    .crumbs strong { color: var(--ink-soft); font-weight: 600; }
+    .topbar-right { display: flex; align-items: center; gap: 10px; }
+    .top-search {
+      position: relative; width: 224px;
+    }
+    .top-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); }
+    .top-search input {
+      width: 100%; height: 36px; border-radius: 10px;
+      border: 1px solid var(--line); background: rgba(255,255,255,.72);
+      padding: 0 12px 0 34px; font-size: 12.5px; color: var(--ink); outline: none;
+    }
+    .top-search input:focus { border-color: #a8c1ae; box-shadow: 0 0 0 3px rgba(47,111,78,.1); background: #fff; }
+    .kbd {
+      position: absolute; right: 9px; top: 50%; transform: translateY(-50%);
+      font-size: 10px; color: var(--muted); border: 1px solid var(--line);
+      border-radius: 5px; padding: 1px 5px; background: var(--surface-soft);
+    }
+    .topbar-date { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
+    .content { padding: 34px 38px 48px; max-width: 1440px; width: 100%; margin: 0 auto; }
+    .view { display: none; animation: fadeUp .28s ease; }
+    .view.active { display: block; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+
+    .page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
+    .eyebrow { font-size: 10px; letter-spacing: .18em; text-transform: uppercase; color: var(--brand); font-weight: 700; margin-bottom: 9px; }
+    .page-head h1 { margin: 0; font-family: var(--serif); font-weight: 700; font-size: 34px; letter-spacing: -.01em; line-height: 1.15; }
+    .page-head p { margin: 9px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .head-actions { display: flex; align-items: center; gap: 10px; flex: none; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      height: 38px; padding: 0 15px; border-radius: 10px;
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink-soft);
+      font-size: 12.5px; font-weight: 600; white-space: nowrap;
+      box-shadow: var(--shadow-sm);
+      transition: transform .15s ease, box-shadow .15s ease, background .15s ease;
+    }
+    .btn:hover { background: var(--surface-soft); }
+    .btn:active { transform: translateY(1px); }
+    .btn svg.icon { width: 15px; height: 15px; }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; box-shadow: 0 5px 14px rgba(47,111,78,.22); }
+    .btn.primary:hover { background: var(--brand-dark); }
+    .btn.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--muted); }
+    .btn.small { height: 32px; padding: 0 11px; font-size: 11.5px; border-radius: 8px; }
+
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 24px; }
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 17px 18px 16px;
+      box-shadow: var(--shadow-sm);
+      position: relative; overflow: hidden;
+    }
+    .stat-card.accent {
+      background: linear-gradient(135deg, #214233 0%, #2f6550 100%);
+      color: #f4f3eb; border-color: transparent;
+    }
+    .stat-card.accent::after {
+      content: ""; position: absolute; right: -34px; top: -48px; width: 130px; height: 130px;
+      border-radius: 50%; background: rgba(255,255,255,.07); border: 24px solid rgba(255,255,255,.035);
+    }
+    .stat-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .stat-label { font-size: 11.5px; color: var(--muted); font-weight: 550; }
+    .stat-card.accent .stat-label { color: rgba(244,243,235,.72); }
+    .stat-icon { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: var(--brand-soft); color: var(--brand); }
+    .stat-icon svg.icon { width: 15px; height: 15px; }
+    .stat-card.accent .stat-icon { background: rgba(255,255,255,.12); color: #efe8d6; }
+    .stat-value { margin-top: 12px; display: flex; align-items: baseline; gap: 6px; font-family: var(--serif); font-size: 29px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+    .stat-value small { font-family: var(--sans); font-size: 11.5px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+    .stat-card.accent .stat-value small { color: rgba(244,243,235,.65); }
+    .stat-foot { margin-top: 9px; font-size: 10.5px; color: var(--muted); display: flex; align-items: center; gap: 5px; }
+    .stat-card.accent .stat-foot { color: rgba(244,243,235,.58); }
+    .trend-up { color: var(--brand); font-weight: 650; }
+    .stat-card.accent .trend-up { color: #b7e3c2; }
+
+    .library-grid { display: grid; grid-template-columns: minmax(0, 1fr) 294px; gap: 22px; align-items: start; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+    }
+    .filter-bar { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .tabs { display: flex; align-items: center; gap: 2px; background: var(--paper); border-radius: 9px; padding: 3px; }
+    .tab {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 6px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .tab.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(31,42,36,.1); }
+    .tab span { font-size: 10px; color: var(--muted); font-weight: 500; }
+    .tab.active span { color: var(--brand); }
+    .filter-select {
+      height: 31px; border-radius: 8px; border: 1px solid var(--line);
+      background: var(--surface-soft); color: var(--ink-soft);
+      font-size: 11.5px; padding: 0 9px; outline: none;
+    }
+    .filter-spacer { flex: 1; }
+    .view-toggle { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+    .view-toggle button { width: 30px; height: 29px; border: 0; background: var(--surface); color: var(--muted); display: grid; place-items: center; }
+    .view-toggle button.active { background: var(--brand-soft); color: var(--brand-dark); }
+    .view-toggle svg.icon { width: 14px; height: 14px; }
+
+    .article-list { display: flex; flex-direction: column; }
+    .article {
+      display: flex; gap: 18px; padding: 19px 20px;
+      border-bottom: 1px solid var(--line);
+      transition: background .16s ease;
+      cursor: pointer;
+    }
+    .article:last-child { border-bottom: 0; }
+    .article:hover { background: #fcfbf7; }
+    .article-body { flex: 1; min-width: 0; }
+    .article-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; font-size: 10.5px; color: var(--muted); }
+    .source-chip {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 8px; border-radius: 6px;
+      background: var(--brand-soft); color: var(--brand-dark); font-size: 10px; font-weight: 700;
+    }
+    .source-chip::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .75; }
+    .source-chip.warm { background: var(--accent-soft); color: #955920; }
+    .source-chip.blue { background: #e7eef5; color: #3a6488; }
+    .dot-sep { opacity: .45; }
+    .article h3 {
+      margin: 0 0 7px;
+      font-family: var(--serif);
+      font-size: 18.5px; font-weight: 700; line-height: 1.38; letter-spacing: -.005em; color: var(--ink);
+    }
+    .article p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .article-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 10.5px; color: var(--muted); }
+    .pill-status { display: inline-flex; align-items: center; gap: 4px; font-size: 10px; color: var(--brand); }
+    .pill-status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: #62a477; }
+    .pill-status.warn { color: #9a6a25; }
+    .pill-status.warn::before { background: var(--accent); }
+    .bookmark-btn {
+      width: 28px; height: 28px; border: 0; border-radius: 8px; background: transparent; color: #a8aa9f;
+      display: grid; place-items: center; flex: none;
+    }
+    .bookmark-btn:hover { background: var(--paper); color: var(--brand); }
+    .bookmark-btn.active { color: var(--accent); }
+    .bookmark-btn.active svg { fill: currentColor; }
+    .thumb {
+      width: 128px; height: 86px; flex: none; border-radius: 11px; overflow: hidden; position: relative;
+      background: linear-gradient(135deg, #dfe8dc, #c7d6c4);
+      border: 1px solid rgba(31,42,36,.06);
+    }
+    .thumb::before, .thumb::after { content: ""; position: absolute; border-radius: 50%; }
+    .thumb::before { width: 78px; height: 78px; right: -20px; top: -22px; background: rgba(255,255,255,.35); }
+    .thumb::after { width: 46px; height: 46px; left: 18px; bottom: -18px; background: rgba(47,111,78,.22); }
+    .thumb.alt { background: linear-gradient(135deg, #f0dfcf, #e8c9aa); }
+    .thumb.alt::after { background: rgba(199,123,54,.25); }
+    .thumb.alt2 { background: linear-gradient(135deg, #d9e2ec, #b7c8db); }
+    .thumb.alt2::after { background: rgba(58,100,136,.22); }
+    .thumb.art { display: grid; place-items: center; background: #f0eadf; }
+    .thumb.art::before, .thumb.art::after { display: none; }
+    .thumb.art svg { width: 46px; height: 46px; stroke: rgba(47,111,78,.42); stroke-width: 1.2; fill: none; }
+    .thumb-label { position: absolute; left: 9px; bottom: 8px; font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: rgba(31,42,36,.56); font-weight: 700; z-index: 1; }
+
+    .list-footer { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+    .pagination { display: flex; gap: 5px; }
+    .page-btn { width: 27px; height: 27px; border-radius: 7px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 11px; display: grid; place-items: center; }
+    .page-btn.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+    .rail { display: flex; flex-direction: column; gap: 16px; }
+    .rail-card { padding: 18px; }
+    .rail-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 13px; }
+    .rail-title { font-size: 11px; letter-spacing: .11em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    .rail-link { font-size: 11px; color: var(--brand); font-weight: 600; }
+    .delivery-time { display: flex; align-items: baseline; gap: 8px; }
+    .delivery-time strong { font-family: var(--serif); font-size: 32px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
+    .delivery-time span { font-size: 11.5px; color: var(--muted); }
+    .delivery-date { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
+    .delivery-progress { margin: 17px 0 13px; height: 6px; border-radius: 99px; background: var(--paper); overflow: hidden; }
+    .delivery-progress i { display: block; width: 64%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #3f8461, #7db592); }
+    .delivery-meta { display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--muted); }
+    .delivery-meta strong { color: var(--ink-soft); font-weight: 650; }
+    .rail-card .btn { width: 100%; margin-top: 14px; }
+
+    .status-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .status-row:first-of-type { border-top: 0; padding-top: 0; }
+    .status-dot { width: 8px; height: 8px; border-radius: 50%; margin-top: 4px; background: #65a77c; box-shadow: 0 0 0 3px rgba(101,167,124,.13); flex: none; }
+    .status-dot.amber { background: var(--accent); box-shadow: 0 0 0 3px rgba(199,123,54,.13); }
+    .status-dot.gray { background: #aeb2a8; box-shadow: 0 0 0 3px rgba(174,178,168,.13); }
+    .status-title { font-size: 12px; font-weight: 600; color: var(--ink-soft); }
+    .status-desc { margin-top: 3px; font-size: 10.5px; color: var(--muted); line-height: 1.5; }
+    .tiny-tag { margin-left: auto; font-size: 9.5px; padding: 2px 6px; border-radius: 5px; background: var(--brand-soft); color: var(--brand-dark); font-weight: 650; white-space: nowrap; }
+    .tiny-tag.amber { background: var(--accent-soft); color: #955920; }
+
+    /* ---------- Subscriptions view ---------- */
+    .toolbar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; flex-wrap: wrap; }
+    .toolbar-search { position: relative; flex: 1; min-width: 220px; max-width: 360px; }
+    .toolbar-search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); width: 15px; height: 15px; color: var(--muted); }
+    .toolbar-search input { width: 100%; height: 36px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 0 12px 0 34px; font-size: 12px; outline: none; }
+    .source-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+    .source-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow-sm); }
+    .source-top { display: flex; gap: 12px; align-items: flex-start; }
+    .source-avatar {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      font-family: var(--serif); font-weight: 700; font-size: 17px;
+      background: var(--brand-soft); color: var(--brand-dark); flex: none;
+    }
+    .source-avatar.warm { background: var(--accent-soft); color: #955920; }
+    .source-avatar.blue { background: #e7eef5; color: #3a6488; }
+    .source-title { font-size: 14px; font-weight: 650; margin: 1px 0 3px; }
+    .source-url { font-size: 10.5px; color: var(--muted); word-break: break-all; }
+    .switch { margin-left: auto; width: 34px; height: 20px; border-radius: 99px; background: #c9cec5; position: relative; flex: none; border: 0; padding: 0; }
+    .switch::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; top: 3px; left: 3px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.18); transition: left .15s ease; }
+    .switch.on { background: var(--brand); }
+    .switch.on::after { left: 17px; }
+    .source-stats { display: flex; gap: 18px; margin-top: 16px; padding-top: 13px; border-top: 1px solid var(--line); font-size: 10.5px; color: var(--muted); }
+    .source-stats strong { display: block; margin-top: 3px; font-size: 12.5px; color: var(--ink-soft); font-weight: 650; }
+
+    /* ---------- Delivery view ---------- */
+    .delivery-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+    .plan-card { padding: 22px; }
+    .plan-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    .plan-title { font-family: var(--serif); font-size: 20px; font-weight: 700; }
+    .plan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .plan-field { padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+    .plan-field span { display: block; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+    .plan-field strong { font-size: 14px; font-weight: 650; font-family: var(--serif); }
+    .batch-table { margin-top: 20px; overflow: hidden; }
+    .batch-table-head, .batch-row { display: grid; grid-template-columns: 1.4fr .7fr .7fr .8fr .9fr; gap: 12px; align-items: center; padding: 12px 18px; }
+    .batch-table-head { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); background: var(--surface-soft); border-bottom: 1px solid var(--line); font-weight: 700; }
+    .batch-row { border-bottom: 1px solid var(--line); font-size: 12px; }
+    .batch-row:last-child { border-bottom: 0; }
+    .batch-main strong { display: block; font-size: 12.5px; font-weight: 650; }
+    .batch-main span { display: block; font-size: 10px; color: var(--muted); margin-top: 3px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .status-pill { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border-radius: 99px; font-size: 10px; font-weight: 650; background: var(--brand-soft); color: var(--brand-dark); }
+    .status-pill::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+    .status-pill.amber { background: var(--accent-soft); color: #955920; }
+    .status-pill.gray { background: #eef0ec; color: #6b7066; }
+
+    /* ---------- Rules / login view ---------- */
+    .rule-list { display: flex; flex-direction: column; gap: 10px; }
+    .rule-card { padding: 16px 18px; display: flex; align-items: center; gap: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+    .rule-icon { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: #955920; flex: none; }
+    .rule-card h4 { margin: 0 0 4px; font-size: 13px; font-weight: 650; }
+    .rule-card p { margin: 0; font-size: 10.5px; color: var(--muted); }
+    .rule-tag { margin-left: auto; padding: 4px 8px; border-radius: 7px; background: var(--surface-soft); border: 1px solid var(--line); font-size: 10px; color: var(--ink-soft); white-space: nowrap; }
+
+    .settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .settings-card { padding: 20px; }
+    .settings-card h3 { margin: 0 0 4px; font-family: var(--serif); font-size: 18px; }
+    .settings-card p { margin: 0 0 16px; font-size: 11.5px; color: var(--muted); line-height: 1.6; }
+    .field-preview { padding: 11px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-soft); margin-top: 10px; }
+    .field-preview span { display: block; font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+    .field-preview strong { font-size: 12.5px; font-weight: 600; }
+
+    .login-preview {
+      min-height: 460px; border-radius: var(--radius-lg); border: 1px solid var(--line);
+      background: linear-gradient(145deg, #1f3a2d 0%, #2c5a44 60%, #3b7054 100%);
+      display: grid; grid-template-columns: 1.05fr .95fr; overflow: hidden;
+    }
+    .login-art { padding: 38px; color: #f4f1e7; display: flex; flex-direction: column; justify-content: space-between; }
+    .login-art .brand-mark { background: #f5f0e2; }
+    .login-art h2 { font-family: var(--serif); font-size: 34px; line-height: 1.25; margin: 0 0 12px; max-width: 320px; }
+    .login-art p { margin: 0; color: rgba(244,241,231,.65); font-size: 12.5px; line-height: 1.7; max-width: 310px; }
+    .login-quote { font-size: 11px; color: rgba(244,241,231,.48); letter-spacing: .04em; }
+    .login-panel { background: #fbf9f4; margin: 16px; border-radius: 16px; padding: 34px; display: flex; flex-direction: column; justify-content: center; }
+    .login-panel h3 { font-family: var(--serif); font-size: 24px; margin: 0 0 8px; }
+    .login-panel p { font-size: 11.5px; color: var(--muted); line-height: 1.6; margin: 0 0 22px; }
+    .login-input { height: 40px; border: 1px solid var(--line-strong); background: #fff; border-radius: 10px; display: flex; align-items: center; padding: 0 12px; gap: 9px; color: var(--muted); font-size: 12px; margin-bottom: 12px; }
+    .login-panel .btn { width: 100%; height: 40px; }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 1120px) {
+      .library-grid { grid-template-columns: 1fr; }
+      .rail { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .delivery-layout { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 840px) {
+      .sidebar { width: 76px; padding: 20px 12px; align-items: center; }
+      .brand { padding: 0 0 20px; }
+      .brand-text, .nav-label, .nav-item span.label, .nav-item .badge, .sidebar-note, .user-meta, .sidebar-user .icon-btn { display: none; }
+      .nav-item { justify-content: center; padding: 11px; }
+      .sidebar-user { border-top: 0; padding: 10px 0; }
+      .topbar { padding: 0 20px; }
+      .top-search { width: 160px; }
+      .kbd, .topbar-date { display: none; }
+      .content { padding: 24px 20px 36px; }
+      .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .page-head { align-items: flex-start; flex-direction: column; }
+      .source-grid, .settings-grid { grid-template-columns: 1fr; }
+      .login-preview { grid-template-columns: 1fr; }
+      .login-art { padding: 26px; }
+      .login-art h2 { font-size: 26px; }
+      .login-quote { display: none; }
+    }
+    @media (max-width: 600px) {
+      .top-search { display: none; }
+      .stats { grid-template-columns: 1fr 1fr; gap: 10px; }
+      .rail { grid-template-columns: 1fr; }
+      .thumb { width: 88px; height: 68px; }
+      .article { padding: 16px; gap: 12px; }
+      .article h3 { font-size: 16px; }
+      .article p { -webkit-line-clamp: 1; }
+      .plan-grid { grid-template-columns: 1fr; }
+      .batch-table-head, .batch-row { grid-template-columns: 1.3fr .7fr .9fr; }
+      .batch-table-head > :nth-child(2), .batch-row > :nth-child(2),
+      .batch-table-head > :nth-child(4), .batch-row > :nth-child(4) { display: none; }
+      .page-head h1 { font-size: 28px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H19v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20v3H6.5A2.5 2.5 0 0 1 4 20.5z"/><path d="M8 7.5h7M8 11h5"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+    <symbol id="i-rss" viewBox="0 0 24 24"><path d="M5 19a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M21 3 10.5 13.5M21 3l-6.3 18-4.2-7.5L3 9.3z"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.66 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9c.7.3 1.2.95 1.3 1.72H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.03z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 6v5h-5"/><path d="M4 18v-5h5"/><path d="M6.1 9A7 7 0 0 1 18.5 7.5L20 11M4 13l1.5 3.5A7 7 0 0 0 17.9 15"/></symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 13h4l1.5 2h5L16 13h4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6 4.5h12v16l-6-3.6-6 3.6z"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-grid-sm" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="8.5" cy="9.5" r="1.5"/><path d="m20 15-4.5-4.5L6 20"/></symbol>
+  </svg>
+
+  <div class="app">
+    <!-- ================= Sidebar ================= -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><use href="#i-book"/></svg></div>
+        <div class="brand-text">
+          <div class="brand-name">Open Kindle RSS</div>
+          <div class="brand-sub">Reading Inbox</div>
+        </div>
+      </div>
+
+      <div class="nav-label">工作台</div>
+      <nav class="nav" aria-label="主导航">
+        <button class="nav-item active" data-view="library">
+          <svg class="icon"><use href="#i-grid"/></svg><span class="label">总览与文章库</span>
+        </button>
+        <button class="nav-item" data-view="subscriptions">
+          <svg class="icon"><use href="#i-rss"/></svg><span class="label">订阅管理</span><span class="badge">8</span>
+        </button>
+        <button class="nav-item" data-view="delivery">
+          <svg class="icon"><use href="#i-send"/></svg><span class="label">投递与批次</span><span class="badge">3</span>
+        </button>
+        <button class="nav-item" data-view="rules">
+          <svg class="icon"><use href="#i-filter"/></svg><span class="label">过滤规则</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <svg class="icon"><use href="#i-settings"/></svg><span class="label">系统设置</span>
+        </button>
+        <button class="nav-item" data-view="login">
+          <svg class="icon"><use href="#i-bookmark"/></svg><span class="label">登录页样式</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-note">
+        <div class="dot-line"><span class="pulse"></span>下一次投递 23:00</div>
+        <p>19 篇文章已就绪，含 45 张正文图片。投递前可随时预览并调整。</p>
+      </div>
+
+      <div class="sidebar-user">
+        <div class="avatar">Z</div>
+        <div class="user-meta">
+          <div class="user-name">reader@example.com</div>
+          <div class="user-role">个人实例 · 管理员</div>
+        </div>
+        <button class="icon-btn" title="退出登录" aria-label="退出登录">
+          <svg class="icon"><use href="#i-logout"/></svg>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ================= Main ================= -->
+    <div class="main">
+      <header class="topbar">
+        <div class="crumbs">
+          <span>工作台</span><span>/</span><strong id="crumb-current">总览与文章库</strong>
+        </div>
+        <div class="topbar-right">
+          <div class="top-search">
+            <svg class="icon"><use href="#i-search"/></svg>
+            <input placeholder="搜索标题、作者、正文…" aria-label="搜索" />
+            <span class="kbd">⌘ K</span>
+          </div>
+          <span class="topbar-date">2027年1月1日 · 周五</span>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ============ Library / Overview ============ -->
+        <section class="view active" id="view-library">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Library · 今日阅读</div>
+              <h1>文章库</h1>
+              <p>从 8 个订阅源收集内容，最近同步于 3 分钟前。正文与图片已提取，可随时预览今日投递。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn"><svg class="icon"><use href="#i-refresh"/></svg>刷新订阅</button>
+              <button class="btn primary"><svg class="icon"><use href="#i-eye"/></svg>预览今日投递</button>
+            </div>
+          </div>
+
+          <div class="stats">
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">今日新文章</span>
+                <span class="stat-icon"><svg class="icon"><use href="#i-inbox"/></svg></span>
+              </div>
+              <div class="stat-value">19<small>篇</small></div>
+              <div class="stat-foot"><span class="trend-up">+12</span> 较昨日 · 8 个来源</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">待读文章</span>
+                <span class="stat-icon"><svg class="icon"><use href="#i-list"/></svg></span>
+              </div>
+              <div class="stat-value">42<small>篇</small></div>
+              <div class="stat-foot">其中 12 篇来自今天</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-top">
+                <span class="stat-label">已收藏</span>
+                <span class="stat-icon"><svg class="icon"><use href="#i-star"/></svg></span>
+              </div>
+              <div class="stat-value">8<small>篇</small></div>
+              <div class="stat-foot">收藏不会被自动清理</div>
+            </div>
+            <div class="stat-card accent">
+              <div class="stat-top">
+                <span class="stat-label">下一次投递</span>
+                <span class="stat-icon"><svg class="icon"><use href="#i-send"/></svg></span>
+              </div>
+              <div class="stat-value">23:00<small>今天</small></div>
+              <div class="stat-foot">预计 19 篇 · 约 5.2 MB · 约 11 小时后</div>
+            </div>
+          </div>
+
+          <div class="library-grid">
+            <div class="panel">
+              <div class="filter-bar">
+                <div class="tabs" role="tablist">
+                  <button class="tab active">全部 <span>19</span></button>
+                  <button class="tab">未读 <span>12</span></button>
+                  <button class="tab">收藏 <span>8</span></button>
+                  <button class="tab">含图片 <span>16</span></button>
+                </div>
+                <select class="filter-select" aria-label="来源筛选">
+                  <option>全部来源</option>
+                  <option>钛媒体</option>
+                  <option>少数派</option>
+                </select>
+                <div class="filter-spacer"></div>
+                <div class="view-toggle" aria-label="视图切换">
+                  <button class="active" title="列表视图"><svg class="icon"><use href="#i-list"/></svg></button>
+                  <button title="卡片视图"><svg class="icon"><use href="#i-grid-sm"/></svg></button>
+                </div>
+              </div>
+
+              <div class="article-list">
+                <article class="article">
+                  <div class="article-body">
+                    <div class="article-meta">
+                      <span class="source-chip">钛媒体</span>
+                      <span>2 小时前</span><span class="dot-sep">·</span>
+                      <span>约 8 分钟阅读</span>
+                    </div>
+                    <h3>Grok 出息了！2.9 万个 Agent 造出曼哈顿，跨年夜杀回第一梯队</h3>
+                    <p>22 万卡狂飙 11 天，更大的还在路上。当多智能体协作开始建造整座城市，模型能力的边界正被重新定义。</p>
+                    <div class="article-foot">
+                      <span class="pill-status">正文已提取</span>
+                      <span class="pill-status">3 张图片已内嵌</span>
+                      <span>钛媒体</span>
+                    </div>
+                  </div>
+                  <div class="thumb" aria-label="文章配图预览">
+                    <span class="thumb-label">AI · 前沿</span>
+                  </div>
+                  <button class="bookmark-btn active" aria-label="取消收藏">
+                    <svg class="icon"><use href="#i-bookmark"/></svg>
+                  </button>
+                </article>
+
+                <article class="article">
+                  <div class="article-body">
+                    <div class="article-meta">
+                      <span class="source-chip warm">钛媒体</span>
+                      <span>5 小时前</span><span class="dot-sep">·</span>
+                      <span>约 12 分钟阅读</span>
+                    </div>
+                    <h3>赵何娟：关于 2027 年的十二个重要判断｜钛媒体新年献词</h3>
+                    <p>当技术周期、产业周期与资本周期在同一时间交汇，我们尝试用十二个判断，标记下一年的坐标与变量。</p>
+                    <div class="article-foot">
+                      <span class="pill-status">正文已提取</span>
+                      <span class="pill-status warn">图片部分跳过</span>
+                      <span>钛媒体</span>
+                    </div>
+                  </div>
+                  <div class="thumb alt">
+                    <span class="thumb-label">年度 · 判断</span>
+                  </div>
+                  <button class="bookmark-btn" aria-label="收藏">
+                    <svg class="icon"><use href="#i-bookmark"/></svg>
+                  </button>
+                </article>
+
+                <article class="article">
+                  <div class="article-body">
+                    <div class="article-meta">
+                      <span class="source-chip blue">少数派</span>
+                      <span>今天 09:20</span><span class="dot-sep">·</span>
+                      <span>约 6 分钟阅读</span>
+                    </div>
+                    <h3>我的 2026 年数字生活复盘：少即是多的信息流</h3>
+                    <p>删掉四个资讯 App、把 RSS 重新放回阅读中心之后，信息摄入终于回到了自己手里。</p>
+                    <div class="article-foot">
+                      <span class="pill-status">正文已提取</span>
+                      <span class="pill-status">2 张图片已内嵌</span>
+                      <span>少数派</span>
+                    </div>
+                  </div>
+                  <div class="thumb alt2">
+                    <span class="thumb-label">数字 · 生活</span>
+                  </div>
+                  <button class="bookmark-btn" aria-label="收藏">
+                    <svg class="icon"><use href="#i-bookmark"/></svg>
+                  </button>
+                </article>
+
+                <article class="article">
+                  <div class="article-body">
+                    <div class="article-meta">
+                      <span class="source-chip">钛媒体</span>
+                      <span>昨天 22:10</span><span class="dot-sep">·</span>
+                      <span>约 9 分钟阅读</span>
+                    </div>
+                    <h3>互联网大厂，全面重资产化</h3>
+                    <p>从轻资产平台到算力、能源与基础设施，互联网公司的资产负债表正在发生一次安静而深刻的重写。</p>
+                    <div class="article-foot">
+                      <span class="pill-status">正文已提取</span>
+                      <span class="pill-status warn">图片下载超时，已保留占位</span>
+                    </div>
+                  </div>
+                  <div class="thumb art" aria-label="无图文章占位">
+                    <svg viewBox="0 0 24 24"><use href="#i-book"/></svg>
+                    <span class="thumb-label">无图</span>
+                  </div>
+                  <button class="bookmark-btn" aria-label="收藏">
+                    <svg class="icon"><use href="#i-bookmark"/></svg>
+                  </button>
+                </article>
+              </div>
+
+              <div class="list-footer">
+                <span>显示 1–4 篇，共 19 篇</span>
+                <div class="pagination">
+                  <button class="page-btn">‹</button>
+                  <button class="page-btn active">1</button>
+                  <button class="page-btn">2</button>
+                  <button class="page-btn">3</button>
+                  <button class="page-btn">›</button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="rail">
+              <div class="panel rail-card">
+                <div class="rail-head">
+                  <span class="rail-title">下一次投递</span>
+                  <span class="rail-link">预览 →</span>
+                </div>
+                <div class="delivery-time"><strong>23:00</strong><span>今天 · 1月1日</span></div>
+                <div class="delivery-date">Asia/Shanghai · 每日投递计划</div>
+                <div class="delivery-progress"><i></i></div>
+                <div class="delivery-meta"><span>候选 <strong>19 篇</strong></span><span>预计 <strong>5.2 MB</strong></span></div>
+                <button class="btn primary small">查看投递预览</button>
+              </div>
+
+              <div class="panel rail-card">
+                <div class="rail-head">
+                  <span class="rail-title">投递状态</span>
+                  <span class="rail-link">批次记录 →</span>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div>
+                    <div class="status-title">Kindle 邮箱已配置</div>
+                    <div class="status-desc">r***@kindle.com · 最近发送成功</div>
+                  </div>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div>
+                    <div class="status-title">自动投递计划已启用</div>
+                    <div class="status-desc">每日 23:00 · 自动发送关闭，需手动确认</div>
+                  </div>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot gray"></span>
+                  <div>
+                    <div class="status-title">EPUB 模板 v7</div>
+                    <div class="status-desc">正文图片内嵌已开启 · EPUBCheck 通过</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel rail-card">
+                <div class="rail-head">
+                  <span class="rail-title">订阅源状态</span>
+                  <span class="rail-link">管理 →</span>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div><div class="status-title">钛媒体</div><div class="status-desc">3 分钟前同步 · 19 篇新文章</div></div>
+                  <span class="tiny-tag">正常</span>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div><div class="status-title">少数派</div><div class="status-desc">18 分钟前同步 · 3 篇新文章</div></div>
+                  <span class="tiny-tag">正常</span>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot amber"></span>
+                  <div><div class="status-title">Hacker News</div><div class="status-desc">上次轮询失败，将自动重试</div></div>
+                  <span class="tiny-tag amber">重试中</span>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============ Subscriptions ============ -->
+        <section class="view" id="view-subscriptions">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Sources · 订阅管理</div>
+              <h1>订阅管理</h1>
+              <p>管理 RSS / Atom 来源、查看最近同步与抓取状态，支持启停与批量操作。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn"><svg class="icon"><use href="#i-plus"/></svg>添加订阅 URL</button>
+              <button class="btn primary"><svg class="icon"><use href="#i-search"/></svg>发现来源</button>
+            </div>
+          </div>
+
+          <div class="toolbar-row">
+            <div class="toolbar-search">
+              <svg class="icon"><use href="#i-search"/></svg>
+              <input placeholder="搜索来源标题或 Feed 地址…" aria-label="搜索订阅源" />
+            </div>
+            <select class="filter-select"><option>全部状态</option><option>正常</option><option>异常</option><option>已禁用</option></select>
+            <div class="filter-spacer"></div>
+            <span style="font-size:11.5px;color:var(--muted)">共 8 个订阅源 · 7 个正常</span>
+          </div>
+
+          <div class="source-grid">
+            <div class="source-card">
+              <div class="source-top">
+                <div class="source-avatar">钛</div>
+                <div>
+                  <div class="source-title">钛媒体</div>
+                  <div class="source-url">https://www.tmtpost.com/rss.xml</div>
+                </div>
+                <button class="switch on" aria-label="启用钛媒体"></button>
+              </div>
+              <div class="source-stats">
+                <div>最近同步<strong>3 分钟前</strong></div>
+                <div>已入库条目<strong>19 篇</strong></div>
+                <div>状态<strong style="color:var(--brand)">正常</strong></div>
+              </div>
+            </div>
+
+            <div class="source-card">
+              <div class="source-top">
+                <div class="source-avatar blue">少</div>
+                <div>
+                  <div class="source-title">少数派</div>
+                  <div class="source-url">https://sspai.com/feed</div>
+                </div>
+                <button class="switch on" aria-label="启用少数派"></button>
+              </div>
+              <div class="source-stats">
+                <div>最近同步<strong>18 分钟前</strong></div>
+                <div>已入库条目<strong>36 篇</strong></div>
+                <div>状态<strong style="color:var(--brand)">正常</strong></div>
+              </div>
+            </div>
+
+            <div class="source-card">
+              <div class="source-top">
+                <div class="source-avatar warm">H</div>
+                <div>
+                  <div class="source-title">Hacker News</div>
+                  <div class="source-url">https://hnrss.org/frontpage</div>
+                </div>
+                <button class="switch on" aria-label="启用 Hacker News"></button>
+              </div>
+              <div class="source-stats">
+                <div>最近同步<strong>6 分钟前</strong></div>
+                <div>已入库条目<strong>28 篇</strong></div>
+                <div>状态<strong style="color:#9a6a25">重试中</strong></div>
+              </div>
+            </div>
+
+            <div class="source-card">
+              <div class="source-top">
+                <div class="source-avatar">A</div>
+                <div>
+                  <div class="source-title">Ars Technica</div>
+                  <div class="source-url">https://feeds.arstechnica.com/arstechnica/index</div>
+                </div>
+                <button class="switch on" aria-label="启用 Ars Technica"></button>
+              </div>
+              <div class="source-stats">
+                <div>最近同步<strong>41 分钟前</strong></div>
+                <div>已入库条目<strong>64 篇</strong></div>
+                <div>状态<strong style="color:var(--brand)">正常</strong></div>
+              </div>
+            </div>
+
+            <div class="source-card">
+              <div class="source-top">
+                <div class="source-avatar warm">P</div>
+                <div>
+                  <div class="source-title">Pragmatic Engineer</div>
+                  <div class="source-url">https://newsletter.pragmaticengineer.com/feed</div>
+                </div>
+                <button class="switch" aria-label="启用 Pragmatic Engineer"></button>
+              </div>
+              <div class="source-stats">
+                <div>最近同步<strong>2 小时前</strong></div>
+                <div>已入库条目<strong>12 篇</strong></div>
+                <div>状态<strong style="color:var(--muted)">已禁用</strong></div>
+              </div>
+            </div>
+
+            <div class="source-card" style="display:flex;align-items:center;justify-content:center;min-height:150px;border-style:dashed;background:transparent;box-shadow:none">
+              <button class="btn ghost"><svg class="icon"><use href="#i-plus"/></svg>添加新的 RSS 来源</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Delivery ============ -->
+        <section class="view" id="view-delivery">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Delivery · Kindle 投递</div>
+              <h1>投递与批次</h1>
+              <p>按每日窗口生成 EPUB 并通过 SMTP 发送到 Kindle 邮箱；所有发送与重发均可审计。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn"><svg class="icon"><use href="#i-eye"/></svg>候选预览</button>
+              <button class="btn primary"><svg class="icon"><use href="#i-plus"/></svg>创建手动批次</button>
+            </div>
+          </div>
+
+          <div class="delivery-layout">
+            <div>
+              <div class="panel plan-card">
+                <div class="plan-title-row">
+                  <div>
+                    <div class="eyebrow" style="margin-bottom:5px">Delivery Plan</div>
+                    <div class="plan-title">每日 23:00 投递</div>
+                  </div>
+                  <button class="switch on" aria-label="启用自动投递计划"></button>
+                </div>
+                <div class="plan-grid">
+                  <div class="plan-field"><span>Kindle 收件邮箱</span><strong>r***@kindle.com</strong></div>
+                  <div class="plan-field"><span>时区</span><strong>Asia/Shanghai</strong></div>
+                  <div class="plan-field"><span>自动发送</span><strong>关闭 · 仅生成批次</strong></div>
+                </div>
+              </div>
+
+              <div class="panel batch-table">
+                <div class="batch-table-head">
+                  <div>批次</div>
+                  <div>条目</div>
+                  <div>大小</div>
+                  <div>状态</div>
+                  <div>发送时间</div>
+                </div>
+                <div class="batch-row">
+                  <div class="batch-main"><strong>2027-01-01 日常投递</strong><span>959d25f0 · v7</span></div>
+                  <div>19 篇</div>
+                  <div>5.2 MB</div>
+                  <div><span class="status-pill">已发送</span></div>
+                  <div>今天 11:45</div>
+                </div>
+                <div class="batch-row">
+                  <div class="batch-main"><strong>2026-12-31 日常投递</strong><span>ecf08376 · v5</span></div>
+                  <div>19 篇</div>
+                  <div>123 KB</div>
+                  <div><span class="status-pill">已发送</span></div>
+                  <div>昨天 23:00</div>
+                </div>
+                <div class="batch-row">
+                  <div class="batch-main"><strong>2026-12-30 日常投递</strong><span>0a0eef7d · v5</span></div>
+                  <div>19 篇</div>
+                  <div>7.2 KB</div>
+                  <div><span class="status-pill amber">已就绪</span></div>
+                  <div>—</div>
+                </div>
+                <div class="batch-row">
+                  <div class="batch-main"><strong>2026-12-29 日常投递</strong><span>a13c90df · v7</span></div>
+                  <div>12 篇</div>
+                  <div>3.1 MB</div>
+                  <div><span class="status-pill gray">已取消</span></div>
+                  <div>—</div>
+                </div>
+              </div>
+            </div>
+
+            <aside class="rail">
+              <div class="panel rail-card">
+                <div class="rail-head"><span class="rail-title">投递配置检查</span></div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div><div class="status-title">SMTP 发件已配置</div><div class="status-desc">发件地址已验证 · 连接正常</div></div>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot"></span>
+                  <div><div class="status-title">Kindle 允许发件人</div><div class="status-desc">请在 Amazon 账户确认已添加当前发件地址</div></div>
+                </div>
+                <div class="status-row">
+                  <span class="status-dot amber"></span>
+                  <div><div class="status-title">自动发送默认关闭</div><div class="status-desc">需在设置中显式开启后，计划窗口才会自动发送</div></div>
+                </div>
+              </div>
+              <div class="panel rail-card">
+                <div class="rail-head"><span class="rail-title">本次预览摘要</span><span class="rail-link">查看 →</span></div>
+                <div class="delivery-time"><strong>19</strong><span>篇候选文章</span></div>
+                <div class="delivery-date" style="margin-top:10px">16 篇含正文图片 · 共 45 张去重图片</div>
+                <div class="delivery-progress"><i style="width:82%"></i></div>
+                <div class="delivery-meta"><span>预计大小 <strong>5.2 MB</strong></span><span>模板 <strong>v7</strong></span></div>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ============ Rules ============ -->
+        <section class="view" id="view-rules">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Rules · 内容过滤</div>
+              <h1>过滤规则</h1>
+              <p>命中的文章不会进入投递批次。规则可限定到具体订阅源，也可作用于用户全局。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn"><svg class="icon"><use href="#i-eye"/></svg>规则预览</button>
+              <button class="btn primary"><svg class="icon"><use href="#i-plus"/></svg>新建规则</button>
+            </div>
+          </div>
+
+          <div class="rule-list">
+            <div class="rule-card">
+              <div class="rule-icon"><svg class="icon"><use href="#i-filter"/></svg></div>
+              <div>
+                <h4>排除标题包含“周报”的内容</h4>
+                <p>TITLE 包含 “周报” · 用户全局 · 启用中</p>
+              </div>
+              <span class="rule-tag">TITLE · CONTAINS</span>
+            </div>
+            <div class="rule-card">
+              <div class="rule-icon" style="background:var(--brand-soft);color:var(--brand-dark)"><svg class="icon"><use href="#i-filter"/></svg></div>
+              <div>
+                <h4>排除作者为“编辑部”的教程</h4>
+                <p>AUTHOR 等于 “编辑部” · 仅少数派 · 启用中</p>
+              </div>
+              <span class="rule-tag">AUTHOR · EQUALS</span>
+            </div>
+            <div class="rule-card">
+              <div class="rule-icon" style="background:#eef0ec;color:#6b7066"><svg class="icon"><use href="#i-filter"/></svg></div>
+              <div>
+                <h4>广告软文关键词</h4>
+                <p>BODY 包含 “限时优惠” · 用户全局 · 已停用</p>
+              </div>
+              <span class="rule-tag">BODY · CONTAINS</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Settings ============ -->
+        <section class="view" id="view-settings">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Settings · 实例配置</div>
+              <h1>系统设置</h1>
+              <p>敏感配置由部署环境提供，页面只显示脱敏状态；所有授权仍在后端执行。</p>
+            </div>
+            <div class="head-actions">
+              <button class="btn"><svg class="icon"><use href="#i-refresh"/></svg>重新检查连接</button>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="panel settings-card">
+              <h3>Kindle 与投递</h3>
+              <p>收件邮箱、时区与每日投递时间。邮箱仅在接口中脱敏显示。</p>
+              <div class="field-preview"><span>Kindle 收件邮箱</span><strong>r***@kindle.com</strong></div>
+              <div class="field-preview"><span>投递时区 / 时间</span><strong>Asia/Shanghai · 每日 23:00</strong></div>
+              <div class="field-preview"><span>自动投递</span><strong>计划已启用 · 自动发送未开启</strong></div>
+            </div>
+            <div class="panel settings-card">
+              <h3>SMTP 与邮件</h3>
+              <p>SMTP 凭据只从部署环境变量或挂载密钥文件读取，不会返回给浏览器。</p>
+              <div class="field-preview"><span>SMTP 状态</span><strong style="color:var(--brand)">已配置</strong></div>
+              <div class="field-preview"><span>发件地址</span><strong>reader@example.com</strong></div>
+              <div class="field-preview"><span>最近发送结果</span><strong>SENT · ACCEPTED</strong></div>
+            </div>
+            <div class="panel settings-card">
+              <h3>正文与图片</h3>
+              <p>正文抓取与图片压缩策略由后端配置控制，用于生成可离线阅读的 EPUB。</p>
+              <div class="field-preview"><span>正文图片内嵌</span><strong>已开启 · 单篇最多 8 张</strong></div>
+              <div class="field-preview"><span>单图 / 单篇上限</span><strong>2 MiB / 6 MiB</strong></div>
+              <div class="field-preview"><span>支持格式</span><strong>JPEG · PNG（重编码去元数据）</strong></div>
+            </div>
+            <div class="panel settings-card">
+              <h3>EPUB 与运行状态</h3>
+              <p>当前模板版本与生成器状态；旧模板批次不会自动重建。</p>
+              <div class="field-preview"><span>EPUB 模板</span><strong>v7 · 正文图片内嵌</strong></div>
+              <div class="field-preview"><span>EPUBCheck</span><strong style="color:var(--brand)">5.4.0 · 0 错误 / 0 警告</strong></div>
+              <div class="field-preview"><span>数据库迁移</span><strong>V12 · 已是最新</strong></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Login preview ============ -->
+        <section class="view" id="view-login">
+          <div class="page-head">
+            <div>
+              <div class="eyebrow">Auth · 登录页</div>
+              <h1>登录页样式</h1>
+              <p>延续纸张与墨绿的书刊气质，登录仅需邮箱魔法链接。</p>
+            </div>
+          </div>
+          <div class="login-preview">
+            <div class="login-art">
+              <div class="brand">
+                <div class="brand-mark"><svg class="icon" viewBox="0 0 24 24"><use href="#i-book"/></svg></div>
+                <div class="brand-text">
+                  <div class="brand-name">Open Kindle RSS</div>
+                  <div class="brand-sub">Reading Inbox</div>
+                </div>
+              </div>
+              <div>
+                <h2>把今天的文章，<br/>安静地送到 Kindle。</h2>
+                <p>订阅、筛选、生成 EPUB，并通过你自己的 SMTP 投递。数据与节奏都由你掌控。</p>
+              </div>
+              <div class="login-quote">“少即是多的信息流” · 个人 RSS 阅读收件箱</div>
+            </div>
+            <div class="login-panel">
+              <h3>登录你的实例</h3>
+              <p>输入允许登录的邮箱，我们会发送一次性登录链接。首次登录会自动创建账户。</p>
+              <div class="login-input"><svg class="icon"><use href="#i-rss"/></svg>you@example.com</div>
+              <button class="btn primary">发送登录链接</button>
+              <p style="margin:14px 0 0;font-size:10.5px;text-align:center">未开放匿名注册；如需调整允许邮箱，请联系部署管理员。</p>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const navItems = document.querySelectorAll('.nav-item[data-view]');
+    const views = document.querySelectorAll('.view');
+    const crumb = document.getElementById('crumb-current');
+    const titles = {
+      library: '总览与文章库',
+      subscriptions: '订阅管理',
+      delivery: '投递与批次',
+      rules: '过滤规则',
+      settings: '系统设置',
+      login: '登录页样式'
+    };
+    navItems.forEach((item) => {
+      item.addEventListener('click', () => {
+        const view = item.dataset.view;
+        navItems.forEach((n) => n.classList.toggle('active', n === item));
+        views.forEach((v) => v.classList.toggle('active', v.id === `view-${view}`));
+        crumb.textContent = titles[view] || view;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+
+    // demo interactions: tabs, bookmark, switches
+    document.querySelectorAll('.tabs').forEach((tabs) => {
+      tabs.addEventListener('click', (e) => {
+        const tab = e.target.closest('.tab');
+        if (!tab) return;
+        tabs.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+      });
+    });
+    document.querySelectorAll('.bookmark-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        btn.classList.toggle('active');
+      });
+    });
+    document.querySelectorAll('.switch').forEach((sw) => {
+      sw.addEventListener('click', () => sw.classList.toggle('on'));
+    });
+  </script>
+</body>
+</html>

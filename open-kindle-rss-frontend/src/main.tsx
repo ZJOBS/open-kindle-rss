@@ -15,7 +15,20 @@ createRoot(document.getElementById('root')!).render(
       theme={{
         token: {
           colorPrimary: '#2f6f4e',
-          borderRadius: 6,
+          colorInfo: '#2f6f4e',
+          colorSuccess: '#2f6f4e',
+          colorWarning: '#c77b36',
+          colorError: '#b4493f',
+          colorText: '#1f2a24',
+          colorTextSecondary: '#777c70',
+          colorBorder: '#e7e1d5',
+          colorBgLayout: '#f5f2ea',
+          colorBgContainer: '#ffffff',
+          colorBgElevated: '#ffffff',
+          borderRadius: 10,
+          fontFamily:
+            '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif',
+          fontSize: 13,
         },
       }}
     >
